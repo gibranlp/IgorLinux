@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+project_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+channel=stable
+source_kind=public
+action=plan
+from_current=false
+
+usage() {
+    printf 'Usage: %s [--channel edge|testing|stable] [--local|--igor] [--from-current] [--probe|--apply]\n' "$0"
+}
+
+while (($#)); do
+    case $1 in
+        --channel)
+            (($# >= 2)) || { usage >&2; exit 2; }
+            channel=$2
+            shift 2
+            ;;
+        --igor)
+            [[ $source_kind != local ]] || { usage >&2; exit 2; }
+            source_kind=igor
+            shift
+            ;;
+        --local)
+            [[ $source_kind != igor ]] || { usage >&2; exit 2; }
+            source_kind=local
+            shift
+            ;;
+        --from-current)
+            from_current=true
+            shift
+            ;;
+        --probe)
+            [[ $action == plan ]] || { usage >&2; exit 2; }
+            action=probe
+            shift
+            ;;
+        --apply)
+            [[ $action == plan ]] || { usage >&2; exit 2; }
+            action=apply
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            printf 'Unknown option: %s\n' "$1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+if [[ $action == probe && $source_kind != igor ]]; then
+    usage
+    exit 2
+fi
+
+if [[ $from_current == true ]]; then
+    [[ $source_kind == igor ]] || { usage >&2; exit 2; }
+    current_server=$(pacman-conf --repo spectrumos Server 2>/dev/null) || exit 1
+    case $current_server in
+        "https://spectrum.gibranlp.dev/repo/edge/$(uname -m)") channel=edge ;;
+        "https://spectrum.gibranlp.dev/repo/testing/$(uname -m)") channel=testing ;;
+        "https://spectrum.gibranlp.dev/repo/stable/$(uname -m)") channel=stable ;;
+        *) printf 'No managed SpectrumOS repository was found.\n' >&2; exit 1 ;;
+    esac
+    expected=$(printf '[spectrumos]\nSigLevel = Required DatabaseRequired TrustedOnly\nServer = https://spectrum.gibranlp.dev/repo/%s/$arch' "$channel")
+    installed=$(sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' /etc/pacman.d/spectrumos.conf) || exit 1
+    [[ $installed == "$expected" ]] || { printf 'The SpectrumOS repository has custom settings. Review them before switching hosts.\n' >&2; exit 1; }
+fi
+
+case $channel in
+    edge|testing|stable) ;;
+    *) printf 'Invalid channel: %s\n' "$channel" >&2; exit 2 ;;
+esac
+
+public_key=$project_root/repo/keys/spectrumos-production.asc
+fingerprint_file=$project_root/repo/keys/spectrumos-production.fingerprint
+if [[ ! -s $public_key && -r /usr/share/spectrumos/upgrade-keys/spectrumos-production.asc ]]; then
+    public_key=/usr/share/spectrumos/upgrade-keys/spectrumos-production.asc
+    fingerprint_file=/usr/share/spectrumos/upgrade-keys/spectrumos-production.fingerprint
+fi
+signing_fingerprint_file=${fingerprint_file%.fingerprint}-signing.fingerprint
+[[ -s $public_key && -s $fingerprint_file ]] || {
+    printf 'The production repository public key or fingerprint is missing.\n' >&2
+    exit 1
+}
+fingerprint=$(tr -d '[:space:]' < "$fingerprint_file")
+[[ $fingerprint =~ ^[0-9A-Fa-f]{40}$ ]] || { printf 'Invalid repository fingerprint.\n' >&2; exit 1; }
+
+if [[ $source_kind == local ]]; then
+    local_source="$project_root/repo/output/$channel/x86_64"
+    local_repository="/var/lib/spectrumos/repository/$channel/x86_64"
+    server="file:///var/lib/spectrumos/repository/$channel/\$arch"
+elif [[ $source_kind == igor ]]; then
+    server="https://igor.gibranlp.dev/repo/$channel/\$arch"
+else
+    server="https://spectrum.gibranlp.dev/repo/$channel/\$arch"
+fi
+
+printf 'Repository: spectrumos\nChannel: %s\nServer: %s\nSigning fingerprint: %s\n' \
+    "$channel" "$server" "$fingerprint"
+if [[ $action == plan ]]; then
+    printf 'Dry-run only; add --apply as root to trust this key and configure pacman.\n'
+    exit 0
+fi
+
+if [[ $source_kind == igor ]]; then
+    verification=$(mktemp -d)
+    trap 'rm -rf -- "$verification"' EXIT
+    signing_fingerprint=$(tr -d '[:space:]' < "$signing_fingerprint_file")
+    [[ $signing_fingerprint =~ ^[0-9A-Fa-f]{40}$ ]] || { printf 'Invalid signing subkey fingerprint.\n' >&2; exit 1; }
+    gpg --homedir "$verification" --batch --yes --dearmor -o "$verification/production.gpg" "$public_key"
+    database="https://igor.gibranlp.dev/repo/$channel/$(uname -m)/spectrumos.db"
+    # Primero valida el nuevo canal en archivos temporales para conservar la configuración activa si el servidor falla.
+    for suffix in '' .sig; do
+        curl --proto '=https' --fail --silent --show-error --max-time 30 --max-filesize 16777216 \
+            --output "$verification/spectrumos.db$suffix" "$database$suffix" || {
+            printf 'The Igor Linux %s repository is unavailable.\n' "$channel" >&2; exit 1;
+        }
+    done
+    status=$(gpgv --homedir "$verification" --keyring "$verification/production.gpg" --status-fd 1 \
+        "$verification/spectrumos.db.sig" "$verification/spectrumos.db") || exit 1
+    if ! awk -v signer="$signing_fingerprint" -v primary="$fingerprint" \
+        '$2 == "VALIDSIG" && $3 == signer && $NF == primary { valid = 1 } END { exit !valid }' <<< "$status"; then
+        printf 'The Igor Linux repository signature does not match the production signing key.\n' >&2
+        exit 1
+    fi
+    rm -rf -- "$verification"
+    trap - EXIT
+fi
+
+if [[ $action == probe ]]; then
+    printf 'The selected Igor Linux channel has a verified production database.\n'
+    exit 0
+fi
+((EUID == 0)) || { printf 'Client repository configuration must run as root.\n' >&2; exit 1; }
+command -v pacman-key >/dev/null || { printf 'pacman-key is required.\n' >&2; exit 1; }
+
+if [[ $source_kind == local ]]; then
+    [[ -s $local_source/spectrumos.db.tar.zst && -s $local_source/spectrumos.db.tar.zst.sig ]] || {
+        printf 'No signed local repository exists for channel %s.\n' "$channel" >&2
+        exit 1
+    }
+    install -d -m 0755 "$local_repository"
+    cp -a -- "$local_source/." "$local_repository/"
+    find "/var/lib/spectrumos/repository" -type d -exec chmod 0755 {} +
+    find "/var/lib/spectrumos/repository" -type f -exec chmod 0644 {} +
+fi
+
+installed_fingerprint=$(gpg --homedir /etc/pacman.d/gnupg --with-colons --fingerprint "$fingerprint" 2>/dev/null | \
+    awk -F: '$1 == "fpr" { print $10; exit }' || true)
+if [[ $installed_fingerprint != "$fingerprint" ]]; then
+    pacman-key --add "$public_key"
+fi
+pacman-key --finger "$fingerprint"
+pacman-key --lsign-key "$fingerprint"
+
+config=/etc/pacman.d/spectrumos.conf
+if [[ $source_kind == igor && -f $config && ! -e $config.pre-igor ]]; then
+    cp -a -- "$config" "$config.pre-igor"
+fi
+temporary=$(mktemp /etc/pacman.d/.spectrumos.conf.XXXXXX)
+trap 'rm -f -- "$temporary"' EXIT
+{
+    printf '[spectrumos]\n'
+    printf 'SigLevel = Required DatabaseRequired TrustedOnly\n'
+    printf 'Server = %s\n' "$server"
+} > "$temporary"
+chmod 0644 "$temporary"
+mv -f -- "$temporary" "$config"
+
+include='Include = /etc/pacman.d/spectrumos.conf'
+if ! grep -Fqx "$include" /etc/pacman.conf; then
+    printf '\n%s\n' "$include" >> /etc/pacman.conf
+fi
+printf 'Configured the signed SpectrumOS %s repository. Run pacman -Syu to synchronize it.\n' "$channel"

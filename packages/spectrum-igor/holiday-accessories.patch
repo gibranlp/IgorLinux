@@ -1,0 +1,65 @@
+--- a/Spectrum/Igor/IgorOutfits.js
++++ b/Spectrum/Igor/IgorOutfits.js
+@@ -3,11 +3,11 @@
+ var outfits = [
+     { id: "day-of-the-dead", month: 11, days: [1, 2], asset: "day-of-the-dead-mask.svg" },
+     // El gorro tiene la punta aparte para que rebote con el resorte de balanceo.
+-    { id: "christmas", month: 12, days: [25], asset: "santa-hat-body.svg",
++    { id: "christmas", asset: "santa-hat-body.svg",
+       layers: [{ image: "santa-hat-tip.svg", anchor: "head",
+                  motion: { type: "spring-hinge", pivot: [268.9, 23.9], gain: 1.8, max: 20 } }] },
+     // Las luces enredadas salen un poco por arriba y por abajo del marco de la cabeza.
+-    { id: "christmas-lights", month: 12, probability: 0.5, asset: "christmas-lights.svg", frame: [0, -20, 400, 200] },
++    { id: "christmas-lights", asset: "christmas-lights.svg", frame: [0, -20, 400, 200] },
+     {"id": "winter", "frame": [0, -10, 400, 190], "layers": [{"image": "winter-pompom.png", "anchor": "head", "frame": [180, -10, 42, 40], "motion": {"type": "bounce", "gain": 1.6}}, {"image": "winter-muff-left.png", "anchor": "ear-left", "frame": [100, 18, 44, 44]}, {"image": "winter-muff-right.png", "anchor": "ear-right", "frame": [278, 34, 44, 44]}, {"image": "winter-snow.png", "anchor": "world", "frame": [0, -80, 400, 260], "motion": {"type": "particles", "count": 34, "speed": 26, "sway": 10, "size": [5, 5]}}], "asset": "winter-base.png"},
+     {"id": "detective", "name": "Detective Igor", "asset": "detective-base.png", "layers": [{"image": "detective-magnifier.png", "anchor": "paw-right", "frame": [298, 16, 64, 140], "pawOnTop": true, "motion": {"type": "keyframes", "period": 6, "pivot": [346, 150], "keys": [{"t": 0, "rotation": 0}, {"t": 0.27, "rotation": 0}, {"t": 0.4, "rotation": -65}, {"t": 0.8, "rotation": -65}, {"t": 0.93, "rotation": 0}, {"t": 1, "rotation": 0}]}}, {"image": "detective-big-eye.png", "followBlink": true, "anchor": "paw-right", "frame": [298, 16, 64, 140], "motion": {"type": "keyframes", "period": 6, "pivot": [346, 150], "keys": [{"t": 0, "rotation": 0, "opacity": 0}, {"t": 0.27, "rotation": 0, "opacity": 0}, {"t": 0.4, "rotation": -65, "opacity": 1}, {"t": 0.8, "rotation": -65, "opacity": 1}, {"t": 0.93, "rotation": 0, "opacity": 0}, {"t": 1, "rotation": 0, "opacity": 0}]}}]},
+     {"id": "star-trooper", "name": "Star Trooper Igor", "asset": "star-trooper-base.png", "frame": [60, -10, 290, 180], "layers": [{"image": "star-trooper-accent.png", "anchor": "head", "frame": [60, -10, 290, 180], "tint": "accent"}, {"image": "star-trooper-glow.png", "anchor": "head", "frame": [60, -10, 290, 180], "tint": "accent", "motion": {"type": "pulse", "period": 2.1, "min": 0.2, "max": 0.38}}, {"image": "star-trooper-scan.png", "anchor": "head", "frame": [96, 76, 214, 84], "motion": {"type": "sprite", "frames": 20, "frameWidth": 428, "frameHeight": 168, "fps": 9}}, {"image": "star-trooper-pauldrons.png", "anchor": "behind-paws", "frame": [-10, 100, 420, 80]}, {"image": "star-trooper-pauldron-stripes.png", "anchor": "behind-paws", "frame": [-10, 100, 420, 80], "tint": "accent"}]},
+@@ -25,6 +25,20 @@
+     return null;
+ }
+ 
++const christmasHat = outfits.find(outfit => outfit.id === "christmas");
++const christmasLights = outfits.find(outfit => outfit.id === "christmas-lights");
++
++function holidayLayers(date, lightsRoll, hatRoll, selectedId) {
++    const month = date.getMonth();
++    const day = date.getDate();
++    const layers = [];
++    if ((month === 11 || month === 0) && lightsRoll < 0.5 && selectedId !== christmasLights.id)
++        layers.push({ image: christmasLights.asset, anchor: "head", frame: christmasLights.frame });
++    if (month === 11 && (day === 24 || day === 25) && hatRoll < 0.5 && selectedId !== christmasHat.id)
++        layers.push({ image: christmasHat.asset, anchor: "head" }, ...christmasHat.layers);
++    return layers;
++}
++
+ function forSelection(date, roll, selection) {
+     const mode = selection && selection.mode || "auto";
+     if (mode === "none") return null;
+--- a/Spectrum/Igor/IgorSeasonalOutfit.qml
++++ b/Spectrum/Igor/IgorSeasonalOutfit.qml
+@@ -9,12 +9,14 @@
+     property bool visitActive: false
+     property var randomSource: Math.random
+     property real visitRoll: randomSource()
++    property real lightsRoll: randomSource()
++    property real hatRoll: randomSource()
+     readonly property var selection: Outfits.forSelection(currentDate, visitRoll, outfitSelection)
+     readonly property string outfitId: selection ? selection.id : ""
+     // Marco de la imagen base en unidades del dibujo; puede salir por arriba para sombreros altos.
+     readonly property var frame: selection && selection.frame ? selection.frame : [0, 0, 400, 164]
+-    // Capas extra con movimiento (formato 2); las prendas sin capas siguen mostrando solo su imagen.
+-    readonly property var layers: selection && selection.layers ? selection.layers : []
++    readonly property var layers: (selection && selection.layers ? selection.layers : [])
++        .concat(Outfits.holidayLayers(currentDate, lightsRoll, hatRoll, outfitId))
+     source: selection ? selection.assetUrl || Qt.resolvedUrl("igor/" + selection.asset) : ""
+     sourceSize.width: Math.ceil(width * 2)
+ 
+@@ -23,6 +25,8 @@
+         if (visitActive) {
+             refreshDate();
+             visitRoll = randomSource();
++            lightsRoll = randomSource();
++            hatRoll = randomSource();
+         }
+     }
+     onVisibleChanged: { if (visible) refreshDate(); }

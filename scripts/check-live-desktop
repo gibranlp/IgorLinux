@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+def indexed_packages(database, packages):
+    entries = subprocess.check_output(["bsdtar", "-tf", str(database)], text=True).splitlines()
+    indexed = {}
+    for entry in entries:
+        if not entry.endswith("/desc") or not entry.startswith(tuple(f"{name}-" for name in packages)):
+            continue
+        description = subprocess.check_output(["bsdtar", "-xOf", str(database), entry], text=True).splitlines()
+        name = description[description.index("%NAME%") + 1]
+        if name in packages:
+            filename = description[description.index("%FILENAME%") + 1]
+            if Path(filename).name != filename:
+                raise ValueError(f"Invalid {name} package filename")
+            indexed[name] = filename
+    return indexed
+
+
+def stale_members(package, expected):
+    members = subprocess.check_output(["bsdtar", "-tf", str(package)], text=True).splitlines()
+    present = {name.removeprefix("./"): name for name in members}
+    matching = [present[name] for name in expected if name in present]
+    with tempfile.TemporaryDirectory(prefix="igor-live-desktop-") as directory:
+        if matching:
+            subprocess.run(["bsdtar", "-xf", str(package), "-C", directory, *matching], check=True)
+        return [
+            name for name, source in expected.items()
+            if not (installed := Path(directory) / name).is_file() or installed.read_bytes() != source.read_bytes()
+        ]
+
+
+def check(project, repository):
+    shell = project / "configs/spectrum-shell"
+    frames = project / "IgorLinux/plymouth"
+    theme = (*[frames / f"ilp{number:04}.png" for number in range(1, 150)],
+             frames / "igorlinux.plymouth", frames / "igorlinux.script")
+    wallpapers = sorted((project / "IgorLinux/Wallpapers").glob("[0-9]*.png"))
+    packages = {
+        "spectrum-desktop": {
+            "usr/lib/spectrumos/wallpaper-restore": project / "scripts/wallpaper-restore",
+            **{f"usr/share/spectrumos/spectrum-shell/{path.name}": path
+               for path in shell.iterdir() if path.is_file() and path.suffix in {".qml", ".js", ".qsb"}},
+            "usr/share/spectrumos/branding/logo.svg": project / "assets/branding/logo.svg",
+        },
+        "spectrum-base": {
+            **{f"usr/share/backgrounds/spectrumos/{path.name}": path for path in wallpapers},
+            "usr/lib/spectrumos/appearance-stage": project / "scripts/appearance-stage",
+            "usr/share/spectrumos/branding/igor-linux.png": project / "assets/branding/igor-linux.png",
+            "usr/share/spectrumos/release.toml": project / "system/release/release.toml",
+        },
+        "spectrum-plymouth": {f"usr/share/plymouth/themes/igorlinux/{path.name}": path for path in theme},
+    }
+    indexed = indexed_packages(repository / "spectrumos.db.tar.zst", packages)
+    errors = []
+    for name, expected in packages.items():
+        if name not in indexed:
+            errors.append(f"The signed repository must contain {name}.")
+            continue
+        stale = stale_members(repository / indexed[name], expected)
+        if stale:
+            examples = ", ".join(sorted(stale)[:5])
+            errors.append(f"Rebuild and sign {name} before building the ISO; {len(stale)} stale or missing files: {examples}")
+    if errors:
+        raise ValueError("\n".join(errors))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Require current Igor Linux desktop and branding files in the signed live-image repository")
+    parser.add_argument("repository", type=Path)
+    arguments = parser.parse_args()
+    try:
+        check(Path(__file__).resolve().parents[1], arguments.repository.resolve())
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        raise SystemExit(str(error))
+    print("Live desktop and branding match current source.")

@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+import base64
+import ipaddress
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+
+TITLE = "Spectrum Android Mirror"
+
+
+def network_address(value):
+    host, separator, port = value.rpartition(":")
+    if not separator or not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
+        raise ValueError("Enter an IP address and port.")
+    address = ipaddress.ip_address(host.strip("[]"))
+    return f"[{address}]:{port}" if address.version == 6 else f"{address}:{port}"
+
+
+def devices():
+    result = subprocess.run(["adb", "devices", "-l"], capture_output=True, text=True,
+                            check=True, timeout=5)
+    devices = []
+    for line in result.stdout.splitlines()[1:]:
+        fields = line.split()
+        if len(fields) < 2:
+            continue
+        serial, state, *details = fields
+        if fields[1:3] == ["no", "permissions"]:
+            devices.append({"serial": serial, "state": "permissions", "name": serial, "transport": "usb"})
+            continue
+        transport = "usb" if any(field.startswith("usb:") for field in details) else "wifi"
+        if transport == "wifi" and not serial.endswith("._adb-tls-connect._tcp"):
+            try:
+                network_address(serial)
+            except ValueError:
+                continue
+        name = next((item[6:].replace("_", " ") for item in details if item.startswith("model:")), serial)
+        devices.append({"serial": serial, "state": state, "name": name, "transport": transport})
+    return devices
+
+
+def wifi_action(action, address, code=None):
+    endpoint = network_address(address)
+    if action == "pair" and code is None:
+        code = sys.stdin.readline(16).strip()
+        if not re.fullmatch(r"[0-9]{6}", code):
+            raise ValueError("Invalid pairing code.")
+    result = subprocess.run(["adb", action, endpoint], input=code + "\n" if code is not None else None,
+                            capture_output=True, text=True, timeout=15)
+    expected = "Successfully paired to " if action == "pair" else ("connected to ", "already connected to ")
+    if result.returncode or not result.stdout.removeprefix("Enter pairing code: ").strip().startswith(expected):
+        if action == "connect":
+            detail = (result.stderr.strip() or result.stdout.strip()).splitlines()
+            if detail:
+                raise ValueError(detail[-1][:240])
+        raise ValueError("Wireless debugging request failed.")
+
+
+def pair_with_qr():
+    service = "studio-" + secrets.token_hex(8)
+    password = secrets.token_hex(16)
+    payload = f"WIFI:T:ADB;S:{service};P:{password};;"
+    image = subprocess.run(["qrencode", "-o", "-", "-s", "6", "-m", "4"], input=payload.encode(),
+                           capture_output=True, check=True, timeout=5).stdout
+    print("data:image/png;base64," + base64.b64encode(image).decode(), flush=True)
+
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        result = subprocess.run(["adb", "mdns", "services"], capture_output=True, text=True,
+                                check=True, timeout=5)
+        for line in result.stdout.splitlines():
+            fields = line.split()
+            if len(fields) == 3 and fields[0] == service and fields[1].rstrip(".") == "_adb-tls-pairing._tcp":
+                wifi_action("pair", fields[2], password)
+                return
+        time.sleep(1)
+    raise TimeoutError("QR pairing expired.")
+
+
+def main(args):
+    if args == ["list"]:
+        if not shutil.which("adb") or not shutil.which("scrcpy"):
+            print(json.dumps({"status": "missing", "devices": []}))
+        else:
+            print(json.dumps({"status": "ready", "devices": devices()}))
+        return
+    if len(args) == 2 and args[0] in ("pair", "connect"):
+        wifi_action(*args)
+        return
+    if args == ["pair-qr"]:
+        pair_with_qr()
+        return
+    if len(args) == 3 and args[0] == "key" and args[2] in ("BACK", "HOME"):
+        subprocess.run(["adb", "-s", args[1], "shell", "input", "keyevent", "KEYCODE_" + args[2]],
+                       check=True, timeout=4)
+        return
+    if len(args) not in (5, 6) or args[0] != "mirror":
+        raise ValueError("Invalid Android Mirror request.")
+    _, serial, width, height, socket, *audio = args
+    if audio and audio[0] not in ("pc", "call"):
+        raise ValueError("Invalid audio output.")
+    if not any(device["serial"] == serial and device["state"] == "device" for device in devices()):
+        raise ValueError("The phone disconnected or has not authorized this computer.")
+    width, height = int(width), int(height)
+    if not (160 <= width <= 600 and 240 <= height <= 1100):
+        raise ValueError("Invalid mirror dimensions.")
+    try:
+        input_check = subprocess.run(["adb", "-s", serial, "shell", "input", "keyevent", "0"],
+                                     capture_output=True, text=True, timeout=3)
+        if "INJECT_EVENTS" in input_check.stdout + input_check.stderr:
+            print("spectrum-mirror-input-blocked", flush=True)
+    except subprocess.TimeoutExpired:
+        pass
+    os.environ["WAYLAND_DISPLAY"] = socket
+    os.environ["SDL_VIDEO_DRIVER"] = "wayland"
+    audio_options = {"pc": [], "call": ["--audio-source=voice-call-downlink"]}
+    # Usa memoria compartida para mostrar los cuadros sin depender de la importación EGL.
+    os.execvp("scrcpy", ["scrcpy", f"--serial={serial}", f"--window-title={TITLE}",
+                        f"--window-width={width}", f"--window-height={height}", "--window-borderless",
+                        "--no-window-aspect-ratio-lock", "--render-driver=software",
+                        "--max-size=1920", "--video-bit-rate=12M", "--max-fps=45"]
+              + (audio_options[audio[0]] if audio else ["--no-audio"]))
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        if sys.argv[1:] == ["list"]:
+            print(json.dumps({"status": "unavailable", "devices": []}))
+        else:
+            print(error, file=sys.stderr)
+        sys.exit(1)

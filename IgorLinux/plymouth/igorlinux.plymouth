@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Igor Linux
+Description=Igor Linux boot animation
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/igorlinux
+ScriptFile=/usr/share/plymouth/themes/igorlinux/igorlinux.script

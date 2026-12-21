@@ -1,0 +1,68 @@
+pkgname=spectrum-igor
+pkgver=0.3.8
+pkgrel=1
+pkgdesc="Free Igor desktop companion runtime for Igor Linux"
+arch=(any)
+url="https://igor.gibranlp.dev"
+license=(MIT)
+depends=(qt6-declarative qt6-svg python python-pillow openssl libsecret 'quickshell>=0.3.0')
+makedepends=(qt6-tools)
+options=(!strip !debug)
+_runtime_version=0.3.7
+_runtime_revision=909b8fd107bb0e1b
+source=("igor-runtime-$_runtime_version-$_runtime_revision.tar.zst::https://igor.gibranlp.dev/sources/igor-runtime-$_runtime_version-$_runtime_revision.tar.zst"
+        'gaming-animation.patch'
+        'toast-week.patch'
+        'holiday-accessories.patch'
+        'coffee-overload-week.patch'
+        'toast-base.png'
+        'toast-bread.png'
+        'toast-crumbs.png'
+        'coffee-overload-base.png'
+        'coffee-overload-mug.png'
+        'coffee-overload-steam.png'
+        'coffee-overload-gaze.png'
+        'RuntimeTests.qml')
+sha256sums=('480d80b09bac3c1941fe08ca167f1259867c4a5a0efafda2c02e00ebca654216'
+            'ef1e9c7577fbaefe45c266194b76f4371cf2068e03627d1d342fb3965f4138e3'
+            '969ed514a42c4ddd77a0ac4088dc944e5e25f2e3b97081573009987f4a53e9d7'
+            '3003c681cca12537102e5a6354cca3db35a8445414dcd4f55dc38e1fa985b568'
+            '237964bb24de84e8f5785bd45d62c34650f3054d147316f73988575c7946854f'
+            '14d0cd5543c3da2d7b3e6e8f7286896e289706c06cc3a3df1c7b51ccc166fe70'
+            'd7e00dd214d5bd1dc3dd083212a9171beaa83022e5443cfd453e803830d6eb79'
+            'b7dc6cbd2e5289541f62cfeb8ec8ebcfd6f6b0c9a0b445ef102d387089d862ec'
+            '14d0cd5543c3da2d7b3e6e8f7286896e289706c06cc3a3df1c7b51ccc166fe70'
+            '2b4d1cfbcf8875873b1a8ae301375037408af330b3c3985bbb98cbf76f92a8f3'
+            'e4e4f9adf72cdbcf4886d5d491b437c55e77027a1e733714ebae26f23e65c099'
+            '14d0cd5543c3da2d7b3e6e8f7286896e289706c06cc3a3df1c7b51ccc166fe70'
+            '8a653c7dc223fd34b8a0a04c1faa9e3b53f8aa95e340bdb2e46d220b3acbef41')
+
+prepare() {
+    patch -d "$srcdir" -Np1 -i "$srcdir/gaming-animation.patch"
+    patch -d "$srcdir" -Np1 -i "$srcdir/toast-week.patch"
+    patch -d "$srcdir" -Np1 -i "$srcdir/holiday-accessories.patch"
+    patch -d "$srcdir" -Np1 -i "$srcdir/coffee-overload-week.patch"
+    install -m 0644 "$srcdir"/toast-{base,bread,crumbs}.png "$srcdir"/coffee-overload-{base,mug,steam,gaze}.png "$srcdir/Spectrum/Igor/igor/"
+}
+
+check() {
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QML_IMPORT_PATH="$srcdir" \
+        /usr/lib/qt6/bin/qmltestrunner -input "$srcdir/RuntimeTests.qml"
+}
+
+package() {
+    local destination="$pkgdir/usr/lib/qt6/qml/Spectrum/Igor"
+    install -d -m 0755 "$destination/igor"
+    install -m 0644 "$srcdir/Spectrum/Igor/"*.qml "$destination/"
+    install -m 0644 "$srcdir/Spectrum/Igor/IgorOutfits.js" "$destination/"
+    install -m 0644 "$srcdir/Spectrum/Igor/qmldir" "$destination/"
+    install -m 0644 "$srcdir/Spectrum/Igor/igor/"*.svg "$srcdir/Spectrum/Igor/igor/"*.png "$destination/igor/"
+    install -d -m 0755 "$destination/Desktop"
+    install -m 0644 "$srcdir/Spectrum/Igor/Desktop/qmldir" "$srcdir/Spectrum/Igor/Desktop/"*.qml "$destination/Desktop/"
+    install -Dm 0755 "$srcdir/Spectrum/Igor/Desktop/igor-outfits" "$pkgdir/usr/lib/igor/igor-outfits"
+    install -Dm 0755 "$srcdir/Spectrum/Igor/Desktop/igor-account" "$pkgdir/usr/lib/igor/igor-account"
+    install -Dm 0644 "$srcdir/Spectrum/Igor/Desktop/igor_packs.py" "$pkgdir/usr/lib/igor/igor_packs.py"
+    install -Dm 0644 "$srcdir/Spectrum/Igor/Desktop/pack-signing-public.pem" "$pkgdir/usr/share/igor/pack-signing-public.pem"
+    install -Dm 0644 "$srcdir/Spectrum/Igor/catalog.json" "$pkgdir/usr/share/igor/catalog.json"
+    install -Dm 0644 "$srcdir/Spectrum/Igor/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

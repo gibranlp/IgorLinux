@@ -1,0 +1,60 @@
+--- a/Spectrum/Igor/catalog.json
++++ b/Spectrum/Igor/catalog.json
+@@ -45,6 +45,11 @@
+       "id": "toast",
+       "name": "Toast Igor",
+       "access": "free"
++    },
++    {
++      "id": "coffee-overload",
++      "name": "Coffee Overload",
++      "access": "free"
+     }
+   ]
+ }
+--- a/Spectrum/Igor/Desktop/igor-outfits
++++ b/Spectrum/Igor/Desktop/igor-outfits
+@@ -7,11 +7,12 @@
+ from pathlib import Path
+ import tempfile
+ 
+-FREE_IDS = {'none', 'day-of-the-dead', 'christmas', 'christmas-lights', 'winter', 'detective', 'star-trooper', 'pirate', 'toast'}
++FREE_IDS = {'none', 'day-of-the-dead', 'christmas', 'christmas-lights', 'winter', 'detective', 'star-trooper', 'pirate', 'toast', 'coffee-overload'}
+ DEFAULT = {'version': 1, 'selection': {'mode': 'auto', 'outfitId': 'none'}}
+ 
+ 
+ WEEKS = (
++    (date(2026, 12, 21), date(2026, 12, 28), '2026-W52-coffee-overload', 'coffee-overload'),
+     (date(2026, 12, 7), date(2026, 12, 14), '2026-W50-toast', 'toast'),
+     (date(2026, 11, 23), date(2026, 11, 30), '2026-W48-pirate', 'pirate'),
+     (date(2026, 11, 2), date(2026, 11, 9), '2026-W45-winter', 'winter'),
+--- a/Spectrum/Igor/RuntimeInfo.qml
++++ b/Spectrum/Igor/RuntimeInfo.qml
+@@ -3,7 +3,7 @@
+ 
+ QtObject {
+     readonly property int apiVersion: 1
+-    readonly property string version: "0.3.7"
++    readonly property string version: "0.3.8"
+     readonly property url faceAsset: Qt.resolvedUrl("igor/face.svg")
+     readonly property url headAsset: Qt.resolvedUrl("igor/head.svg")
+     readonly property var animations: [
+@@ -12,5 +12,5 @@
+         {id:"music",name:"Music"},{id:"movie",name:"Movie"},{id:"meeting",name:"Meeting"},
+         {id:"celebrate",name:"Celebrate"},{id:"peek",name:"Paws first"}
+     ]
+-    readonly property var freeOutfitIds: ["day-of-the-dead", "christmas", "christmas-lights", "winter", "detective", "star-trooper", "pirate", "toast"]
++    readonly property var freeOutfitIds: ["day-of-the-dead", "christmas", "christmas-lights", "winter", "detective", "star-trooper", "pirate", "toast", "coffee-overload"]
+ }
+--- a/Spectrum/Igor/IgorOutfits.js
++++ b/Spectrum/Igor/IgorOutfits.js
+@@ -12,7 +12,8 @@
+     {"id": "detective", "name": "Detective Igor", "asset": "detective-base.png", "layers": [{"image": "detective-magnifier.png", "anchor": "paw-right", "frame": [298, 16, 64, 140], "pawOnTop": true, "motion": {"type": "keyframes", "period": 6, "pivot": [346, 150], "keys": [{"t": 0, "rotation": 0}, {"t": 0.27, "rotation": 0}, {"t": 0.4, "rotation": -65}, {"t": 0.8, "rotation": -65}, {"t": 0.93, "rotation": 0}, {"t": 1, "rotation": 0}]}}, {"image": "detective-big-eye.png", "followBlink": true, "anchor": "paw-right", "frame": [298, 16, 64, 140], "motion": {"type": "keyframes", "period": 6, "pivot": [346, 150], "keys": [{"t": 0, "rotation": 0, "opacity": 0}, {"t": 0.27, "rotation": 0, "opacity": 0}, {"t": 0.4, "rotation": -65, "opacity": 1}, {"t": 0.8, "rotation": -65, "opacity": 1}, {"t": 0.93, "rotation": 0, "opacity": 0}, {"t": 1, "rotation": 0, "opacity": 0}]}}]},
+     {"id": "star-trooper", "name": "Star Trooper Igor", "asset": "star-trooper-base.png", "frame": [60, -10, 290, 180], "layers": [{"image": "star-trooper-accent.png", "anchor": "head", "frame": [60, -10, 290, 180], "tint": "accent"}, {"image": "star-trooper-glow.png", "anchor": "head", "frame": [60, -10, 290, 180], "tint": "accent", "motion": {"type": "pulse", "period": 2.1, "min": 0.2, "max": 0.38}}, {"image": "star-trooper-scan.png", "anchor": "head", "frame": [96, 76, 214, 84], "motion": {"type": "sprite", "frames": 20, "frameWidth": 428, "frameHeight": 168, "fps": 9}}, {"image": "star-trooper-pauldrons.png", "anchor": "behind-paws", "frame": [-10, 100, 420, 80]}, {"image": "star-trooper-pauldron-stripes.png", "anchor": "behind-paws", "frame": [-10, 100, 420, 80], "tint": "accent"}]},
+     {"id": "pirate", "name": "Pirate Igor", "asset": "pirate-base.png", "frame": [0, 0, 400, 164]},
+-    {"id": "toast", "name": "Toast Igor", "asset": "toast-base.png", "frame": [0, 0, 4, 4], "layers": [{"image": "toast-bread.png", "anchor": "behind-head", "frame": [52, -26, 298, 206]}, {"image": "toast-crumbs.png", "anchor": "world", "frame": [70, 140, 270, 60], "motion": {"type": "particles", "count": 5, "speed": 18, "sway": 2, "size": [3, 3]}}, {"anchor": "paw-left", "pawOnTop": true}, {"anchor": "paw-right", "pawOnTop": true}]}
++    {"id": "toast", "name": "Toast Igor", "asset": "toast-base.png", "frame": [0, 0, 4, 4], "layers": [{"image": "toast-bread.png", "anchor": "behind-head", "frame": [52, -26, 298, 206]}, {"image": "toast-crumbs.png", "anchor": "world", "frame": [70, 140, 270, 60], "motion": {"type": "particles", "count": 5, "speed": 18, "sway": 2, "size": [3, 3]}}, {"anchor": "paw-left", "pawOnTop": true}, {"anchor": "paw-right", "pawOnTop": true}]},
++    {"id": "coffee-overload", "name": "Coffee Overload", "asset": "coffee-overload-base.png", "frame": [0, 0, 4, 4], "layers": [{"image": "coffee-overload-mug.png", "anchor": "paw-right", "frame": [278, 66, 102, 64], "pawOnTop": true}, {"image": "coffee-overload-steam.png", "anchor": "paw-right", "frame": [290, 4, 60, 72], "motion": {"type": "keyframes", "period": 1.25, "keys": [{"t": 0, "y": 0, "opacity": 0.9}, {"t": 1, "y": -14, "opacity": 0}]}}, {"image": "coffee-overload-gaze.png", "anchor": "world", "frame": [0, 0, 4, 4], "motion": {"type": "gaze", "jitter": true}}]}
+ ];
+ 
+ function forDate(date, roll = 1) {

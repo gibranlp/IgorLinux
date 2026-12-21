@@ -1,0 +1,30 @@
+pkgname=spectrum-theme
+pkgver=1.0.4
+pkgrel=1
+pkgdesc="Semantic palette extraction and atomic theme generation for SpectrumOS"
+arch=(any)
+url="https://spectrum.gibranlp.dev"
+license=(MIT)
+depends=(python ffmpeg imagemagick)
+optdepends=('matugen: Material color extraction backend')
+options=(!strip !debug)
+_source_revision=650d59560902e7bb
+_source_version=1.0.0
+_source_root="spectrumos-source-$_source_version"
+source=("spectrumos-source-$_source_version-$_source_revision.tar.zst")
+sha256sums=('30c22574e4284eda66f30a91b678f15557e0216615254d86cac099df8f67c842')
+
+check() {
+    local _theme_source="$srcdir/$_source_root/packages/spectrum-theme"
+    PYTHONPATH="$_theme_source/src" python -m unittest discover -s "$_theme_source/tests" -v
+}
+
+package() {
+    local _theme_source="$srcdir/$_source_root/packages/spectrum-theme"
+    local engine="$pkgdir/usr/share/spectrumos/theme-engine/spectrum_theme"
+    install -d -m 0755 "$engine/palettes" "$pkgdir/usr/bin" "$pkgdir/usr/share/licenses/$pkgname"
+    install -m 0644 "$_theme_source"/src/spectrum_theme/*.py "$engine/"
+    install -m 0644 "$_theme_source"/src/spectrum_theme/palettes/*.toml "$engine/palettes/"
+    install -m 0755 "$_theme_source/spectrum-theme" "$pkgdir/usr/bin/spectrum-theme"
+    install -m 0644 "$_theme_source/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

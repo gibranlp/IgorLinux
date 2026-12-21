@@ -1,0 +1,17 @@
+pkgbase = spectrum-theme
+	pkgdesc = Semantic palette extraction and atomic theme generation for SpectrumOS
+	pkgver = 1.0.4
+	pkgrel = 1
+	url = https://spectrum.gibranlp.dev
+	arch = any
+	license = MIT
+	depends = python
+	depends = ffmpeg
+	depends = imagemagick
+	optdepends = matugen: Material color extraction backend
+	options = !strip
+	options = !debug
+	source = spectrumos-source-1.0.0-650d59560902e7bb.tar.zst
+	sha256sums = 30c22574e4284eda66f30a91b678f15557e0216615254d86cac099df8f67c842
+
+pkgname = spectrum-theme

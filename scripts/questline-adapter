@@ -1,0 +1,498 @@
+#!/usr/bin/env python3
+from contextlib import closing
+import fcntl
+import json
+import html
+import hashlib
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import uuid
+from datetime import date, datetime, timedelta
+
+
+def storage_path():
+    override = os.environ.get("QUESTLINE_STORAGE_DIR")
+    if override:
+        return Path(override) / "questline.db"
+    return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "questline" / "questline.db"
+
+
+def remind_about_watering(title, message):
+    database = storage_path().resolve()
+    if not database.is_file():
+        return
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=2)) as connection:
+        tree = connection.execute("SELECT id, last_watered FROM zen_tree LIMIT 1").fetchone()
+    if not tree or not tree[1]:
+        return
+    today = date.today()
+    if today - datetime.fromisoformat(tree[1]).astimezone().date() < timedelta(days=2):
+        return
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "spectrumos"
+    state.mkdir(parents=True, exist_ok=True)
+    profile = hashlib.sha256(f"{database}\0{tree[0]}".encode()).hexdigest()
+    with (state / f"questline-tree-reminder-{profile}").open("a+") as receipt:
+        fcntl.flock(receipt, fcntl.LOCK_EX)
+        receipt.seek(0)
+        if receipt.read().strip() == today.isoformat():
+            return
+        subprocess.run(["notify-send", "--app-name=Questline", "--icon=questline", "--", title, message],
+                       check=True, timeout=5)
+        receipt.seek(0)
+        receipt.truncate()
+        receipt.write(today.isoformat() + "\n")
+
+
+def rows(connection, query):
+    return [dict(row) for row in connection.execute(query)]
+
+
+def sidequests(connection):
+    tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "rituals" not in tables:
+        return []
+    items = rows(connection, "SELECT id, name AS title, description, frequency, reward_xp, daily_target FROM rituals ORDER BY name COLLATE NOCASE")
+    counts = {}
+    history = {}
+    if "ritual_history" in tables:
+        counts = dict(connection.execute("SELECT ritual_id, completion_count FROM ritual_history WHERE completed_date = ?", (date.today().isoformat(),)))
+    if "ritual_history" in tables:
+        for ritual_id, completed_date, count in connection.execute("SELECT ritual_id, completed_date, completion_count FROM ritual_history"):
+            history.setdefault(ritual_id, {})[completed_date] = count
+    for item in items:
+        item["completion_count"] = counts.get(item["id"], 0)
+        days = history.get(item["id"], {})
+        cursor = date.today()
+        target = max(1, item["daily_target"] or 1)
+        if days.get(cursor.isoformat(), 0) < target:
+            cursor -= timedelta(days=1)
+        streak = 0
+        while days.get(cursor.isoformat(), 0) >= target:
+            streak += 1
+            cursor -= timedelta(days=1)
+        item["current_streak"] = streak
+    return items
+
+
+def hero_profile(connection):
+    tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "users" not in tables:
+        return None
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(users)")}
+    specialization = "specialization" if "specialization" in columns else "NULL AS specialization"
+    user = connection.execute(f"SELECT username, class, level, xp, created_at, {specialization} FROM users LIMIT 1").fetchone()
+    if not user:
+        return None
+    hero = dict(user)
+    if "streaks" in tables:
+        streak = connection.execute("SELECT current_streak, best_streak FROM streaks LIMIT 1").fetchone()
+        if streak:
+            hero.update(dict(streak))
+    if "tasks" in tables:
+        hero["tasks_completed"] = connection.execute("SELECT COUNT(*) FROM tasks WHERE completed = 1 AND parent_task_id IS NULL").fetchone()[0]
+    if "notes" in tables:
+        hero["scrolls_written"] = connection.execute("SELECT COUNT(*) FROM notes").fetchone()[0]
+    return hero
+
+
+def enrich_hero(binary, hero):
+    try:
+        process = subprocess.run([binary, "shell-hero", json.dumps({"class": hero["class"], "level": hero["level"]})],
+                                 capture_output=True, text=True, timeout=2)
+        if process.returncode == 0:
+            metadata = json.loads(process.stdout)
+            if isinstance(metadata, dict):
+                hero.update(metadata)
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return
+
+
+def account_balances(connection):
+    if not connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'treasury_accounts'").fetchone():
+        return []
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(treasury_accounts)")}
+    fields = {"version":"1", "savings_status":"'Available'", "interest_rate_bps":"0", "interest_period":"'Annual'"}
+    extras = ", ".join("a." + name if name in columns else default + " AS " + name for name, default in fields.items())
+    accounts = rows(connection, f"""
+        SELECT a.id, a.campaign_id, a.name, a.kind, a.is_default, {extras}, p.name AS campaign,
+               COALESCE(t.currency_code, 'USD') AS currency_code
+        FROM treasury_accounts a
+        JOIN projects p ON p.id = a.campaign_id
+        LEFT JOIN campaign_treasury t ON t.campaign_id = a.campaign_id
+        WHERE p.archived = 0 AND p.completed = 0
+        ORDER BY p.name COLLATE NOCASE, a.is_default DESC,
+                 CASE a.kind WHEN 'Spending' THEN 0 WHEN 'Savings' THEN 1 WHEN 'Cash' THEN 2 ELSE 3 END,
+                 a.name COLLATE NOCASE
+    """)
+    by_id = {account["id"]: account for account in accounts}
+    fallback = {}
+    for account in accounts:
+        account["balance_minor"] = 0
+        campaign_id = account["campaign_id"]
+        # Questline usa este UUID estable para los movimientos sin cuenta asignada.
+        digest = hashlib.sha256(b"treasury-account:" + uuid.UUID(campaign_id).bytes + b"Spending").digest()
+        fallback[campaign_id] = str(uuid.UUID(bytes=digest[:16], version=5))
+    for entry in rows(connection, """
+        SELECT campaign_id, account_id, transfer_account_id, entry_type, status, amount_minor
+        FROM ledger_entries WHERE status IN ('Approved', 'Paid')
+    """):
+        source = entry["account_id"] or fallback.get(entry["campaign_id"])
+        delta = 0
+        if entry["entry_type"] == "Income":
+            delta = entry["amount_minor"]
+        elif entry["status"] == "Paid" and entry["entry_type"] in ("Expense", "Transfer"):
+            delta = -entry["amount_minor"]
+        if source in by_id:
+            by_id[source]["balance_minor"] += delta
+        if entry["entry_type"] == "Transfer" and entry["status"] == "Paid" and entry["transfer_account_id"] in by_id:
+            by_id[entry["transfer_account_id"]]["balance_minor"] += entry["amount_minor"]
+    return accounts
+
+
+def treasury_defaults(connection, snapshot, defaults):
+    initialized = {row[0] for row in connection.execute("SELECT campaign_id FROM campaign_treasury")}
+    for campaign in snapshot.get("campaigns", []):
+        if campaign.get("is_shared") or campaign["id"] in initialized:
+            continue
+        for kind, prefix in (("accounts", b"treasury-account:"), ("categories", b"")):
+            for template in defaults.get(kind, []):
+                digest = hashlib.sha256(prefix + uuid.UUID(campaign["id"]).bytes + template["name"].encode()).digest()
+                snapshot[kind].append(dict(template, is_default=True, version=1, savings_status="Available", interest_rate_bps=0, interest_period="Annual", id=str(uuid.UUID(bytes=digest[:16], version=5)),
+                    campaign_id=campaign["id"], campaign=campaign["name"], balance_minor=0, currency_code="USD"))
+
+
+def profile_key(connection):
+    tables={row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if 'users' not in tables or 'id' not in {row[1] for row in connection.execute('PRAGMA table_info(users)')}:return ''
+    user=connection.execute('SELECT id FROM users LIMIT 1').fetchone()
+    if not user:return ''
+    epoch=connection.execute("SELECT value FROM settings WHERE key='shell_profile_epoch'").fetchone() if 'settings' in tables else None
+    return str(user[0])+':'+(epoch[0] if epoch else '')
+
+
+def chronicles(connection):
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(journal_entries)")}
+    if not columns:
+        return []
+    author = "journal_entries.author_username" if "author_username" in columns else "''"
+    return rows(connection, f"""
+        SELECT journal_entries.id, journal_entries.project_id,
+               journal_entries.entry_date AS title, journal_entries.content AS description,
+               {author} AS author_username, COALESCE(projects.name, 'Unfiled') AS campaign
+        FROM journal_entries LEFT JOIN projects ON projects.id = journal_entries.project_id
+        ORDER BY journal_entries.created_at DESC, journal_entries.id
+    """)
+
+
+SETTINGS_DEFAULTS = {
+    "streak_workday_mask": 127, "streak_active_from": 0, "streak_active_to": 24,
+    "quest_visibility_horizon_days": 15, "hydration_enabled": False,
+    "hydration_target": 8, "hydration_interval_mins": 60,
+    "hydration_active_from": 9, "hydration_active_to": 18, "hydration_pause_focus": False,
+}
+
+
+def settings_snapshot(connection):
+    exists = connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='settings'").fetchone()
+    values = dict(connection.execute("SELECT key, value FROM settings")) if exists else {}
+    result = {}
+    for key, default in SETTINGS_DEFAULTS.items():
+        raw = values.get(key)
+        try:
+            result[key] = (raw == "true" if raw is not None else default) if isinstance(default, bool) else int(raw)
+        except (TypeError, ValueError):
+            result[key] = default
+    return result
+
+
+def hydration_allowed(connection, hour):
+    settings = settings_snapshot(connection)
+    external = connection.execute(
+        "SELECT value FROM settings WHERE key='external_notifications'"
+    ).fetchone()
+    if not settings["hydration_enabled"] or external == ("false",):
+        return False
+    start = settings["hydration_active_from"]
+    end = settings["hydration_active_to"]
+    if start == end:
+        return True
+    if start < end:
+        return start <= hour < end
+    return hour >= start or hour < end
+
+
+def fellowship(connection, tables, tasks, scrolls):
+    project_columns = {row[1] for row in connection.execute("PRAGMA table_info(projects)")}
+    owner = "owner_username" if "owner_username" in project_columns else "NULL AS owner_username"
+    description = "description" if "description" in project_columns else "NULL AS description"
+    projects = rows(connection, f"""
+        SELECT id, name AS title, {description}, {owner}, completed, archived
+        FROM projects WHERE is_shared = 1
+        ORDER BY archived, completed, name COLLATE NOCASE, id
+    """)
+    by_id = {project["id"]: dict(project, members=[], role=None, open_tasks=0,
+                                completed_tasks=0, scroll_count=0) for project in projects}
+    identity = None
+    if "settings" in tables:
+        profile = connection.execute("""
+            SELECT CASE WHEN json_valid(value) THEN json_extract(value, '$.public_key') END
+            FROM settings WHERE key = '_profile_identity'
+        """).fetchone()
+        identity = profile[0] if profile else None
+    if projects and "project_members" in tables:
+        for member in rows(connection, """
+            SELECT m.project_id, m.user_identity, m.user_username AS name, m.role
+            FROM project_members m JOIN projects p ON p.id = m.project_id
+            WHERE p.is_shared = 1
+            ORDER BY m.user_username COLLATE NOCASE, m.role
+        """):
+            project = by_id[member["project_id"]]
+            project["members"].append({"name": member["name"], "role": member["role"]})
+            if identity and member["user_identity"] == identity:
+                project["role"] = member["role"]
+
+    task_details = {}
+    for task in tasks:
+        project = by_id.get(task["project_id"])
+        if project is None:
+            continue
+        project["completed_tasks" if task["completed"] else "open_tasks"] += 1
+        task_details[task["id"]] = {"assignees": [], "stance": "Backlog", "assigned_to_me": False}
+    if task_details and "task_assignments" in tables:
+        for row in rows(connection, """
+            SELECT a.task_id, a.user_username, a.user_identity
+            FROM task_assignments a JOIN tasks t ON t.id = a.task_id
+            JOIN projects p ON p.id = t.project_id
+            WHERE p.is_shared = 1 AND t.parent_task_id IS NULL
+            ORDER BY a.user_username COLLATE NOCASE, a.user_identity
+        """):
+            details = task_details.get(row["task_id"])
+            if details is None:
+                continue
+            details["assignees"].append(row["user_username"])
+            if identity and row["user_identity"] == identity:
+                details["assigned_to_me"] = True
+    if task_details and "task_statuses" in tables:
+        for row in rows(connection, "SELECT task_id, status FROM task_statuses"):
+            if row["task_id"] in task_details:
+                task_details[row["task_id"]]["stance"] = row["status"]
+    for scroll in scrolls:
+        if scroll["project_id"] in by_id:
+            by_id[scroll["project_id"]]["scroll_count"] += 1
+    invites = connection.execute("""
+        SELECT COUNT(*) FROM invitations WHERE status = 'Pending' AND invitee_identity = ?
+    """, (identity,)).fetchone()[0] if identity and "invitations" in tables else 0
+    return {"shared_projects": list(by_id.values()), "shared_task_details": task_details,
+            "fellowship_pending_invites": invites}
+
+
+def library_and_fellowship(connection, tasks, scrolls):
+    tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+
+    return {
+        **fellowship(connection, tables, tasks, scrolls),
+        "lore": rows(connection, """
+            SELECT id, category, title, content AS description, unlocked_at
+            FROM lore_library WHERE unlocked = 1
+            ORDER BY category, title COLLATE NOCASE, id
+        """) if "lore_library" in tables else [],
+        "achievements": rows(connection, """
+            SELECT id, name AS title, description, unlocked_at
+            FROM achievements WHERE unlocked_at IS NOT NULL
+            ORDER BY unlocked_at DESC, name COLLATE NOCASE, id
+        """) if "achievements" in tables else [],
+        "class_quests": rows(connection, """
+            SELECT class_name || ':' || unlock_level AS id, quest_name AS title,
+                   description, unlock_level, status, progress, target
+            FROM class_quests WHERE status IN ('Available', 'Active', 'Completed')
+                AND class_name = (SELECT class FROM users LIMIT 1)
+            ORDER BY unlock_level
+        """) if {"class_quests", "users"} <= tables else [],
+    }
+
+
+def snapshot(connection):
+    campaigns = rows(connection, """
+        SELECT id, name, is_shared FROM projects WHERE archived = 0 AND completed = 0
+        ORDER BY name COLLATE NOCASE
+    """)
+    scrolls = rows(connection, """
+        SELECT notes.id, notes.project_id, notes.title, notes.markdown_content,
+               COALESCE(projects.name, 'Unfiled') AS campaign
+        FROM notes LEFT JOIN projects ON projects.id = notes.project_id
+        ORDER BY notes.updated_at DESC
+    """)
+    tasks = rows(connection, """
+        SELECT tasks.id, tasks.project_id, tasks.title, tasks.description, tasks.priority, tasks.recurrence,
+               substr(tasks.due_date, 1, 10) AS due_date,
+               COALESCE(projects.name, 'Unfiled') AS campaign
+        FROM tasks LEFT JOIN projects ON projects.id = tasks.project_id
+        WHERE tasks.completed = 0 AND tasks.parent_task_id IS NULL
+        ORDER BY tasks.due_date IS NULL, tasks.due_date, tasks.created_at DESC
+    """)
+    steps = rows(connection, """
+        SELECT id, parent_task_id, project_id, title, description, priority, completed,
+               substr(due_date, 1, 10) AS due_date
+        FROM tasks WHERE parent_task_id IS NOT NULL
+        ORDER BY completed, created_at
+    """)
+    finances = rows(connection, """
+        SELECT currency_code, entry_type, status, SUM(amount_minor) AS amount_minor
+        FROM ledger_entries WHERE status != 'Cancelled'
+        GROUP BY currency_code, entry_type, status
+        ORDER BY currency_code, entry_type, status
+    """)
+    entry_columns = {row[1] for row in connection.execute("PRAGMA table_info(ledger_entries)")}
+    extra_fields = ("description", "category_id", "account_id", "transfer_account_id", "due_date",
+                    "payment_date", "vendor_source", "related_task_id", "notes", "attachment_ref",
+                    "recurrence", "custom_recurrence", "created_at")
+    extra_select = ", ".join("ledger_entries." + field if field in entry_columns else "NULL AS " + field
+                             for field in extra_fields)
+    entries = rows(connection, f"""
+        SELECT ledger_entries.id, ledger_entries.campaign_id, ledger_entries.title,
+               ledger_entries.entry_type, ledger_entries.status,
+               ledger_entries.amount_minor, ledger_entries.currency_code,
+               {extra_select}, COALESCE(projects.name, 'Unfiled') AS campaign
+        FROM ledger_entries LEFT JOIN projects ON projects.id = ledger_entries.campaign_id
+        ORDER BY ledger_entries.created_at DESC
+    """)
+    category_columns = {row[1] for row in connection.execute("PRAGMA table_info(ledger_categories)")}
+    categories = rows(connection, "SELECT id, campaign_id, name, entry_type FROM ledger_categories ORDER BY name COLLATE NOCASE") if category_columns else []
+    tree_row = connection.execute("""
+        SELECT stage, growth, health, water_today, last_watered, total_waterings
+        FROM zen_tree LIMIT 1
+    """).fetchone()
+    tree = dict(tree_row) if tree_row else None
+    search_tasks = rows(connection, """
+        SELECT tasks.*, COALESCE(projects.name, 'Unfiled') AS campaign
+        FROM tasks LEFT JOIN projects ON projects.id = tasks.project_id
+        WHERE tasks.parent_task_id IS NULL
+        ORDER BY tasks.created_at DESC
+    """)
+    return {
+        "available": True,
+        "profile_key": profile_key(connection),
+        "settings": settings_snapshot(connection),
+        "campaigns": campaigns,
+        "scrolls": scrolls,
+        "tasks": tasks,
+        "search_tasks": search_tasks,
+        "steps": steps,
+        "finances": finances,
+        "accounts": account_balances(connection),
+        "categories": categories,
+        "entries": entries,
+        "chronicles": chronicles(connection),
+        "tree": tree,
+        "hero": hero_profile(connection),
+        "sidequests": sidequests(connection),
+        **library_and_fellowship(connection, search_tasks, scrolls),
+    }
+
+
+def render_tree(binary, tree):
+    request = {
+        "rows": 25,
+        "cols": 60,
+        "seed": max(0, int(tree["growth"])),
+        "stage": int(tree["stage"]),
+        "health": int(tree["health"]),
+    }
+    try:
+        process = subprocess.run([binary, "shell-tree", json.dumps(request)], capture_output=True, text=True, timeout=3)
+        if process.returncode:
+            return
+        rows = json.loads(process.stdout)["rows"]
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError):
+        return
+    while rows and not any(span["text"].strip() for span in rows[0]):
+        rows.pop(0)
+    while rows and not any(span["text"].strip() for span in rows[-1]):
+        rows.pop()
+    tree["bonsai_rows"] = rows
+    lines = []
+    for row in rows:
+        parts = []
+        for span in row:
+            content = html.escape(span["text"])
+            color = span["color"]
+            parts.append(f'<span style="color:{color}">{content}</span>' if color else content)
+        lines.append("".join(parts))
+    tree["bonsai_html"] = '<pre style="margin:0">' + "\n".join(lines) + "</pre>"
+
+
+def main():
+    if sys.argv[1:] == ["--hydration-active"]:
+        try:
+            database = storage_path().resolve()
+            with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=2)) as connection:
+                connection.execute("BEGIN")
+                return 0 if hydration_allowed(connection, datetime.now().hour) else 1
+        except (OSError, sqlite3.Error):
+            return 1
+    if len(sys.argv) == 4 and sys.argv[1] == "--tree-reminder":
+        try:
+            remind_about_watering(*sys.argv[2:])
+        except (OSError, sqlite3.Error, ValueError, subprocess.SubprocessError):
+            return 1
+        return 0
+    if len(sys.argv) != 2 or sys.argv[1] != "--json":
+        print("Usage: questline-adapter --json | --hydration-active | --tree-reminder TITLE MESSAGE", file=sys.stderr)
+        return 2
+    database_path = storage_path()
+    binary = os.environ.get("SPECTRUM_QUESTLINE_BINARY") or "/usr/bin/questline"
+    result = {"available": False, "installed": Path(binary).is_file() and os.access(binary, os.X_OK), "needs_onboarding": False}
+    if result["installed"]:
+        try:
+            help_result = subprocess.run([binary, "--help"], capture_output=True, text=True, timeout=2)
+            result["actions_available"] = help_result.returncode == 0 and "shell-action" in help_result.stdout
+            result["tree_available"] = help_result.returncode == 0 and "shell-tree" in help_result.stdout
+            result["hero_available"] = help_result.returncode == 0 and "shell-hero" in help_result.stdout
+            result["chronicles_available"] = help_result.returncode == 0 and "and chronicles" in help_result.stdout
+            result["sidequests_available"] = help_result.returncode == 0 and "including sidequests" in help_result.stdout
+            result["invite_launch_available"] = help_result.returncode == 0 and "invite-to-campaign" in help_result.stdout
+            result["fellowship_launch_available"] = help_result.returncode == 0 and "open-fellowship" in help_result.stdout
+        except (OSError, subprocess.TimeoutExpired):
+            result["actions_available"] = False
+    defaults = {}
+    if result["installed"]:
+        try:
+            capability = subprocess.run([binary, "shell-action", '{"action":"capabilities"}'],
+                                        capture_output=True, text=True, timeout=2)
+            capabilities = json.loads(capability.stdout) if capability.returncode == 0 else {}
+            result["widget_campaign_invite"] = capabilities.get("widget_campaign_invite") is True
+            result["treasury_fields_available"] = capabilities.get("treasury_fields") is True
+            result["savings_accounts_available"] = capabilities.get("savings_accounts") is True
+            result["task_recurrence_available"] = capabilities.get("task_recurrence") is True
+            defaults = capabilities.get("treasury_defaults", {})
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            result["treasury_fields_available"] = False
+    if database_path.is_file():
+        try:
+            with closing(sqlite3.connect(database_path.as_uri() + "?mode=ro", uri=True, timeout=2)) as connection, connection:
+                connection.row_factory = sqlite3.Row
+                connection.execute("PRAGMA query_only = ON")
+                connection.execute("BEGIN")
+                if connection.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+                    result.update(snapshot(connection))
+                    if defaults:
+                        treasury_defaults(connection, result, defaults)
+                else:
+                    result["needs_onboarding"] = result["installed"]
+            if result.get("tree") and result.get("tree_available"):
+                render_tree(binary, result["tree"])
+            if result.get("hero") and result.get("hero_available"):
+                enrich_hero(binary, result["hero"])
+        except sqlite3.Error as error:
+            result["error"] = str(error)
+    elif result["installed"]:
+        result["needs_onboarding"] = True
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

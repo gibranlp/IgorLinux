@@ -1,0 +1,37 @@
+pkgname=spectrum-plymouth
+pkgver=1.0.2
+pkgrel=3
+pkgdesc="Animated Plymouth boot theme for SpectrumOS"
+arch=(any)
+url="https://spectrum.gibranlp.dev"
+license=(MIT)
+depends=(plymouth python)
+options=(!strip !debug)
+_source_revision=d4f710fd4861739d
+_source_version=1.0.0
+_source_root="spectrumos-source-$_source_version"
+source=("spectrumos-source-$_source_version-$_source_revision.tar.zst")
+sha256sums=('6acb35fa20c45f3e834a8b82d636355e6b06ce32d664a39f4836d808500cec0e')
+
+package() {
+    local _project="$srcdir/$_source_root"
+    local theme="$pkgdir/usr/share/plymouth/themes/spectrumos"
+    install -d -m 0755 "$theme" "$pkgdir/usr/lib/spectrumos" \
+        "$pkgdir/usr/lib/systemd/system/plymouth-quit.service.d" \
+        "$pkgdir/usr/share/licenses/$pkgname"
+    cp -r "$_project/configs/plymouth/themes/spectrumos/." "$theme/"
+    install -d -m 0755 "$pkgdir/usr/share/plymouth/themes/igorlinux"
+    install -m 0644 "$_project"/IgorLinux/plymouth/ilp*.png \
+        "$_project"/IgorLinux/plymouth/igorlinux.{plymouth,script} \
+        "$pkgdir/usr/share/plymouth/themes/igorlinux/"
+    find "$theme" -type d -exec chmod 0755 {} +
+    find "$theme" -type f -exec chmod 0644 {} +
+    install -m 0755 "$_project/scripts/igor-plymouth-upgrade" "$pkgdir/usr/lib/spectrumos/igor-plymouth-upgrade"
+    install -Dm 0644 "$_project/system/pacman-hooks/89-igor-plymouth-upgrade.hook" \
+        "$pkgdir/usr/share/libalpm/hooks/89-igor-plymouth-upgrade.hook"
+    install -m 0755 "$_project/scripts/plymouth-boot-sync" \
+        "$pkgdir/usr/lib/spectrumos/plymouth-boot-sync"
+    install -m 0644 "$_project/system/systemd/system/plymouth-quit.service.d/20-spectrumos-duration.conf" \
+        "$pkgdir/usr/lib/systemd/system/plymouth-quit.service.d/20-spectrumos-duration.conf"
+    install -m 0644 "$_project/packages/$pkgname/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

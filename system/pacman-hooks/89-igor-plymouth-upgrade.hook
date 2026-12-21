@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = spectrum-plymouth
+
+[Action]
+Description = Migrating the SpectrumOS Plymouth theme to Igor Linux...
+When = PostTransaction
+Exec = /usr/lib/spectrumos/igor-plymouth-upgrade
+Depends = mkinitcpio

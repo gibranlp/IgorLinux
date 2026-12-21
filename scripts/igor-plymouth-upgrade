@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+theme=$(plymouth-set-default-theme)
+case "$theme" in
+    spectrumos|igorlinux) ;;
+    *) exit 0 ;;
+esac
+[[ -r /usr/share/plymouth/themes/igorlinux/igorlinux.plymouth ]] || exit 1
+
+# Cambia el tema anterior en instalaciones existentes sin reemplazar temas elegidos por el usuario.
+if [[ $theme == spectrumos ]]; then
+    plymouth-set-default-theme igorlinux
+fi
+
+# El tema puede estar actualizado en disco mientras la imagen de arranque sigue usando el anterior.
+if ! mkinitcpio -P; then
+    if [[ $theme == spectrumos ]]; then
+        plymouth-set-default-theme "$theme"
+    fi
+    printf 'Could not rebuild boot images for Igor Linux.\n' >&2
+    exit 1
+fi

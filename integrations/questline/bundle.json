@@ -1,0 +1,31 @@
+{
+  "version": "2.0.4",
+  "variant": "spectrum-fellowship",
+  "archive": "questline-2.0.4-spectrum-fellowship-65abfae46cd1fbd0.tar.zst",
+  "sha256": "65abfae46cd1fbd0b3f853b5e9dcd6436f81841a582dc94d4baf77b5fec3ac00",
+  "binary_sha256": "748c1ca4bf22c921999b36fe8a773f998dba3dfa56ddd8395e787c3d086619a9",
+  "base_archive": "questline-2.0.4-spectrum-release-be61dc84263877a5.tar.zst",
+  "source_modules": {
+    "src/app/mod.rs": "4e9d1c88d6c13acad920712e4bb890f070616b8dc9ab38e43b3eb87f7b0ddb6a",
+    "src/background_sync.rs": "55bcd932baec49f4ccf1d92235eec3aec1d027a30d22ab14571cd93339c8304e",
+    "src/database/mod.rs": "66cc87765eb2e399a68f1c1332c6d05d3a78229bc8b2b911ad391ce96ff548a5",
+    "src/main.rs": "71f312e1e839ea1023906a3be5cbe34fc393dec39036259aaae642d07ab4ae6d",
+    "src/screens/editor.rs": "c49f0e8da1b1d126769518ff0a624024c4024969a1156a1de4a6a4b2b42f0e0e",
+    "src/services/sync_engine.rs": "12110062ddfcd54e82a4e179df082b779fb9eae190d77d4da6c480eddfc58b86",
+    "src/shell_api.rs": "9d48ef870bef5ff3a2a6f811cd59bc3eaca6bb9d2cd58c6002a0a9c62be23bd4"
+  },
+  "capabilities": [
+    "treasury_fields",
+    "savings_accounts",
+    "task_recurrence",
+    "task_live_refresh",
+    "widget_campaign_invite"
+  ],
+  "additional_fixes": [
+    "hydration_live_configuration",
+    "deleted_ritual_history_quarantine",
+    "sync_warning_text"
+  ],
+  "source_commit": "db13cd852140c10a718b79f49a3794ec4a6d9d62",
+  "source_repository": "https://github.com/gibranlp/Questline-cli"
+}

@@ -1,0 +1,36 @@
+pkgname=spectrum-hyprland
+pkgver=1.0.14
+pkgrel=2
+pkgdesc="Hyprland session defaults for Igor Linux"
+arch=(any)
+url="https://igor.gibranlp.dev"
+license=(MIT)
+depends=('spectrum-base>=1.0.0' glib2 hyprland hypridle hyprlock polkit-gnome uwsm spectrum-theme xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-terminal-exec)
+install=spectrum-hyprland.install
+options=(!strip !debug)
+_source_revision=8765092be1b35a98
+_source_version=1.0.0
+_source_root="spectrumos-source-$_source_version"
+source=("spectrumos-source-$_source_version-$_source_revision.tar.zst")
+sha256sums=('6ac332eceb0382492bc77b468c7d3ea794675a15f33d0c6f0bc8c912f2d8810e')
+
+check() {
+    local _project="$srcdir/$_source_root"
+    python "$_project/scripts/validate-hyprland.py" \
+        --config-dir "$_project/configs/hyprland"
+}
+
+package() {
+    local _project="$srcdir/$_source_root"
+    local defaults="$pkgdir/usr/share/spectrumos/hyprland"
+    install -d -m 0755 "$defaults/gpu" "$pkgdir/usr/lib/spectrumos" \
+        "$pkgdir/usr/share/spectrumos/hardware/nvidia" "$pkgdir/usr/share/licenses/$pkgname"
+    install -m 0644 "$_project"/configs/hyprland/*.lua "$defaults/"
+    install -m 0644 "$_project"/configs/hyprland/gpu/*.lua "$defaults/gpu/"
+    install -m 0644 "$_project/configs/hyprland/hypridle.conf" "$defaults/"
+    install -m 0755 "$_project/scripts/nvidia-offload" \
+        "$pkgdir/usr/lib/spectrumos/nvidia-offload"
+    install -m 0644 "$_project/system/modprobe.d/spectrumos-nvidia-power.conf" \
+        "$pkgdir/usr/share/spectrumos/hardware/nvidia/spectrumos-nvidia-power.conf"
+    install -m 0644 "$_project/packages/$pkgname/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

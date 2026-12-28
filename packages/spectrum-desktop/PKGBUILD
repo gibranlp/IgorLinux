@@ -42,7 +42,7 @@ conflicts=(spectrum-desktop eww eww-git wofi waybar dunst)
 replaces=(spectrum-desktop eww eww-git wofi waybar dunst)
 options=(!strip !debug)
 backup=('etc/NetworkManager/conf.d/20-spectrumos.conf' 'etc/samba/smb.conf' 'etc/xdg/mimeapps.list' 'etc/xdg/xdg-terminals.list' 'etc/xdg/fastfetch/config.jsonc')
-_source_revision=e035758f9de2fa00
+_source_revision=763876050dd422de
 _source_version=1.0.0
 _source_root="spectrumos-source-$_source_version"
 _questline_version=2.0.4
@@ -51,7 +51,7 @@ source=("spectrumos-source-$_source_version-$_source_revision.tar.zst"
         "questline-2.0.4-spectrum-fellowship-65abfae46cd1fbd0.tar.zst::https://spectrum.gibranlp.dev/sources/questline-2.0.4-spectrum-fellowship-65abfae46cd1fbd0.tar.zst"
         'questline.LICENSE'
         "stash-$_stash_version-linux-x86_64::https://github.com/gibranlp/stash/releases/download/v$_stash_version/stash-linux-x86_64")
-sha256sums=('0b60e6904213f19a64987f3e377b851d436f0f206b2d6ef0b0a4ec75b186dec2'
+sha256sums=('6ff7d0528cfa47808f89d11c187d8ec6f0f1ab62eee8de5b568d0eb0eb14e507'
             '65abfae46cd1fbd0b3f853b5e9dcd6436f81841a582dc94d4baf77b5fec3ac00'
             '3efed6b0e985fae8682a49dce6785d829e37ce858a799e4b201e59fc14df1daa'
             'da6d036ce30a09176f3acd1df14b84252c3c1044e5d78569b840308dd6ffd8b4')

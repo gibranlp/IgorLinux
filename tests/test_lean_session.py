@@ -76,7 +76,7 @@ class LeanSessionTests(unittest.TestCase):
                             if lean == 'true':
                                 self.assertFalse(excluded & packages)
                             self.assertNotIn('ukvm', packages)
-                            self.assertNotIn('spectrum-xdg-desktop-portal-hyprland', packages)
+                            self.assertNotIn('igor-xdg-desktop-portal-hyprland', packages)
 
     def test_failed_package_selection_aborts_before_install_actions(self):
         source = (ROOT / 'installer/spectrum-installer-backend').read_text()
@@ -111,17 +111,17 @@ class LeanSessionTests(unittest.TestCase):
             return subprocess.run(['bash', str(ROOT / 'scripts/check-lean-package'), str(archive), str(ROOT / 'bootstrap/packages/desktop-lean-exclude.txt')], capture_output=True, text=True)
 
     def test_versioned_excluded_dependency_is_rejected(self):
-        result = self.package_policy({'spectrum-desktop': ['cups>=2.4']})
+        result = self.package_policy({'igor-desktop': ['cups>=2.4']})
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('spectrum-desktop -> cups', result.stderr)
+        self.assertIn('igor-desktop -> cups', result.stderr)
 
     def test_transitive_spectrum_dependency_is_rejected(self):
-        result = self.package_policy({'spectrum-desktop': ['spectrum-helper>=1'], 'spectrum-helper': ['tuned=2']})
+        result = self.package_policy({'igor-desktop': ['igor-helper>=1'], 'igor-helper': ['tuned=2']})
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('spectrum-desktop -> spectrum-helper -> tuned', result.stderr)
+        self.assertIn('igor-desktop -> igor-helper -> tuned', result.stderr)
 
     def test_required_core_dependencies_and_cycles_are_allowed(self):
-        result = self.package_policy({'spectrum-desktop': ['evolution', 'kdeconnect', 'spectrum-base>=1'], 'spectrum-base': ['spectrum-desktop']})
+        result = self.package_policy({'igor-desktop': ['evolution', 'kdeconnect', 'igor-base>=1'], 'igor-base': ['igor-desktop']})
         self.assertEqual(result.returncode, 0, result.stderr)
 
 

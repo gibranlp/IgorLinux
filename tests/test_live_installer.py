@@ -43,7 +43,7 @@ class LaptopPackageTests(unittest.TestCase):
                             capture_output=True, text=True, check=True,
                         )
                         packages = result.stdout.splitlines()
-                        for package in ("ukvm", "spectrum-xdg-desktop-portal-hyprland", "spectrum-igor", "spectrum-magnet"):
+                        for package in ("ukvm", "igor-xdg-desktop-portal-hyprland", "igor-companion", "igor-magnet"):
                             self.assertNotIn(package, packages)
                         self.assertIn("hyprland", packages)
                         self.assertIn("xdg-desktop-portal-gtk", packages)
@@ -58,7 +58,7 @@ class LaptopPackageTests(unittest.TestCase):
             capture_output=True, text=True, check=True,
         )
         calls = result.stdout
-        transaction = "pacman -Syu --needed --noconfirm spectrum-desktop ukvm spectrum-xdg-desktop-portal-hyprland"
+        transaction = "pacman -Syu --needed --noconfirm igor-desktop ukvm igor-xdg-desktop-portal-hyprland"
         self.assertIn(transaction, calls)
         self.assertLess(calls.index("install the signed SpectrumOS Edge repository"), calls.index("pacman-key --add"))
         self.assertLess(calls.index("pacman-key --lsign-key"), calls.index(transaction))

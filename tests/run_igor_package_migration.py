@@ -43,7 +43,7 @@ def main():
         'IgorStage.qml', 'IgorSeasonalOutfit.qml', 'IgorSleeper.qml', 'IgorVisitor.qml', 'IgorOutfits.js']}
     assert not desktop_files.intersection(legacy)
     assert not any(name.startswith('usr/share/spectrumos/spectrum-shell/igor/') for name in desktop_files)
-    assert any(value.startswith('spectrum-igor>=') for value in metadata(desktop).get('depend', []))
+    assert any(value.startswith('igor-companion>=') for value in metadata(desktop).get('depend', []))
     with tempfile.TemporaryDirectory(prefix='igor-upgrade-') as temporary:
         directory = Path(temporary)
         root = directory / 'root'
@@ -61,16 +61,16 @@ def main():
         preferences.write_text('{"igor_enabled":false,"custom":"preserve"}\n')
         avatar = root / 'home/test/test.png'
         avatar.write_bytes(b'custom avatar remains untouched')
-        run([*command, '-Udd', '--noscriptlet', '--noconfirm', str(igor), str(desktop)])
+        run([*command, '-Udd', '--noscriptlet', '--noconfirm', '--ask=4', str(igor), str(desktop)])
         assert preferences.read_text() == '{"igor_enabled":false,"custom":"preserve"}\n'
         assert avatar.read_bytes() == b'custom avatar remains untouched'
         assert all(not (root / name).exists() for name in legacy)
         assert not (root / 'usr/share/spectrumos/spectrum-shell/igor/face.svg').exists()
         face = root / 'usr/lib/qt6/qml/Spectrum/Igor/igor/face.svg'
         assert face.is_file()
-        run([*command, '-T', 'spectrum-igor>=0.1.0'])
+        run([*command, '-T', 'igor-companion>=0.1.0'])
         owner = run([*command, '-Qo', str(face)])
-        assert 'spectrum-igor' in owner
+        assert 'igor-companion' in owner
     report = {'old_desktop': metadata(old)['pkgver'][0], 'desktop': metadata(desktop)['pkgver'][0],
               'igor': metadata(igor)['pkgver'][0], 'file_conflicts': False,
               'legacy_files_removed': True, 'preferences_preserved': True, 'avatar_preserved': True,

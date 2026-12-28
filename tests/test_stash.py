@@ -77,7 +77,7 @@ class StashIntegrationTests(unittest.TestCase):
                                 env={**os.environ, "STASH_BINARY": "/nonexistent/stash"},
                                 text=True, capture_output=True, check=False)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("Install or update spectrum-desktop", result.stderr)
+        self.assertIn("Install or update igor-desktop", result.stderr)
 
     def test_launcher_entry_is_valid(self):
         subprocess.run(["desktop-file-validate", str(ROOT / "integrations/stash/stash.desktop")], check=True)
@@ -104,7 +104,7 @@ class StashIntegrationTests(unittest.TestCase):
         backend = (ROOT / "installer/spectrum-installer-backend").read_text()
         self.assertIn('"$srcdir/stash-$_stash_version-linux-x86_64" "$pkgdir/usr/bin/stash"', recipe)
         self.assertIn('"$srcdir/questline-$_questline_version-linux-x86_64" "$pkgdir/usr/bin/questline"', recipe)
-        self.assertIn('pacman -Syu --needed --noconfirm spectrum-desktop', backend)
+        self.assertIn('pacman -Syu --needed --noconfirm igor-desktop', backend)
         self.assertIn('run arch-chroot "$target" test -x /usr/bin/stash', backend)
         self.assertIn('run arch-chroot "$target" /usr/bin/questline --version', backend)
         self.assertIn('bash "$project_root/scripts/check-bundled-apps" "$repository"',
@@ -120,18 +120,18 @@ class StashIntegrationTests(unittest.TestCase):
                     "usr/share/spectrumos/spectrum-shell/MagnetDownloads.qml")
         with tempfile.TemporaryDirectory() as temporary:
             repository = Path(temporary)
-            filename = "spectrum-desktop-0.1.0-162-x86_64.pkg.tar.zst"
+            filename = "igor-desktop-0.1.0-162-x86_64.pkg.tar.zst"
             with tarfile.open(repository / "spectrumos.db.tar.zst", "w") as archive:
-                payload = f"%NAME%\nspectrum-desktop\n\n%FILENAME%\n{filename}\n\n%DEPENDS%\nspectrum-magnet>=0.1.0\n".encode()
-                entry = tarfile.TarInfo("spectrum-desktop-0.1.0-162/desc")
+                payload = f"%NAME%\nigor-desktop\n\n%FILENAME%\n{filename}\n\n%DEPENDS%\nigor-magnet>=0.1.0\n".encode()
+                entry = tarfile.TarInfo("igor-desktop-0.1.0-162/desc")
                 entry.size = len(payload)
                 archive.addfile(entry, io.BytesIO(payload))
-                payload = b"%NAME%\nspectrum-magnet\n\n%FILENAME%\nspectrum-magnet-0.1.0-1-x86_64.pkg.tar.zst\n"
-                entry = tarfile.TarInfo("spectrum-magnet-0.1.0-1/desc")
+                payload = b"%NAME%\nigor-magnet\n\n%FILENAME%\nigor-magnet-0.1.0-1-x86_64.pkg.tar.zst\n"
+                entry = tarfile.TarInfo("igor-magnet-0.1.0-1/desc")
                 entry.size = len(payload)
                 archive.addfile(entry, io.BytesIO(payload))
-            with tarfile.open(repository / "spectrum-magnet-0.1.0-1-x86_64.pkg.tar.zst", "w") as archive:
-                for name in ("usr/bin/magnet", "usr/share/licenses/spectrum-magnet/LICENSE"):
+            with tarfile.open(repository / "igor-magnet-0.1.0-1-x86_64.pkg.tar.zst", "w") as archive:
+                for name in ("usr/bin/magnet", "usr/share/licenses/igor-magnet/LICENSE"):
                     archive.addfile(tarfile.TarInfo(name))
             for missing in (None, *required):
                 with self.subTest(missing=missing):
@@ -148,4 +148,4 @@ class StashIntegrationTests(unittest.TestCase):
             result = subprocess.run(["bash", str(ROOT / "scripts/check-bundled-apps"), str(repository)],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)
-            self.assertIn("indexed spectrum-desktop artifact", result.stderr)
+            self.assertIn("indexed igor-desktop artifact", result.stderr)

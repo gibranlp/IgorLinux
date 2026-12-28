@@ -101,8 +101,9 @@ class DesktopCleanupTests(unittest.TestCase):
         hook = (ROOT / "system/pacman-hooks/90-spectrumos-desktop-cleanup.hook").read_text()
         if recipe_path.exists():
             recipe = recipe_path.read_text()
-            self.assertIn("replaces=(eww eww-git wofi waybar dunst)", recipe)
-            self.assertIn("conflicts=(eww eww-git wofi waybar dunst)", recipe)
+            self.assertIn("replaces=(spectrum-desktop eww eww-git wofi waybar dunst)", recipe)
+            self.assertIn("conflicts=(spectrum-desktop eww eww-git wofi waybar dunst)", recipe)
             self.assertIn("spectrum-desktop-cleanup", recipe)
         self.assertIn("When = PostTransaction", hook)
         self.assertIn("Target = spectrum-desktop", hook)
+        self.assertIn("Target = igor-desktop", hook)

@@ -13,8 +13,68 @@ ThinScrollView {
     signal openFolderRequested(string path)
     readonly property bool networkMode: backend.transport === "pc"
     readonly property var receiveState: networkMode ? backend.state.lan || {} : backend.state
-    readonly property var incoming: networkMode ? receiveState.incoming || [] : []
-    readonly property bool incomingBusy: incoming.some(item => ["pending", "receiving"].includes(item.phase))
+    readonly property var incoming: backend.state.lan?.incoming || []
+    readonly property bool incomingBusy: networkMode && incoming.some(item => ["pending", "receiving"].includes(item.phase))
+    readonly property bool canChangeSaveFolder: !backend.busy && !transfer.active && !incomingBusy
+    readonly property var transfer: backend.state.transfer || {}
+    readonly property string transferResultKey: transfer.active || !transfer.message
+        ? "" : JSON.stringify([transfer.updated, transfer.phase, transfer.message])
+    property int messageLifetime: 60000
+    property bool transferDismissed: false
+    property bool errorDismissed: false
+    readonly property string errorMessage: backend.error || ""
+    property var incomingDeadlines: ({})
+    readonly property var pairedAccents: ["accent", "accent_alt", "accent_3", "accent_4", "accent_5"]
+
+    onTransferResultKeyChanged: {
+        transferDismissed = false;
+        transferExpiry.stop();
+        if (transferResultKey)
+            transferExpiry.start();
+    }
+    onErrorMessageChanged: {
+        errorDismissed = false;
+        errorExpiry.stop();
+        if (errorMessage)
+            errorExpiry.start();
+    }
+    onIncomingChanged: {
+        // Los sondeos reemplazan los datos de la tarjeta; el plazo se conserva por transferencia.
+        const deadlines = {};
+        for (const item of incoming) {
+            if (!["pending", "receiving"].includes(item.phase))
+                deadlines[item.id] = incomingDeadlines[item.id] ?? Date.now() + messageLifetime;
+        }
+        incomingDeadlines = deadlines;
+    }
+
+    function dismissIncoming(id): void {
+        incomingDeadlines = Object.assign({}, incomingDeadlines, {[id]: 0});
+    }
+
+    Timer {
+        id: transferExpiry
+        interval: drop.messageLifetime
+        onTriggered: drop.transferDismissed = true
+    }
+    Timer {
+        id: errorExpiry
+        interval: drop.messageLifetime
+        onTriggered: drop.errorDismissed = true
+    }
+    Timer {
+        interval: Math.min(1000, drop.messageLifetime)
+        running: Object.values(drop.incomingDeadlines).some(deadline => deadline > 0)
+        repeat: true
+        onTriggered: {
+            const now = Date.now();
+            for (const [id, deadline] of Object.entries(drop.incomingDeadlines)) {
+                if (deadline > 0 && deadline <= now)
+                    drop.dismissIncoming(id);
+            }
+        }
+    }
+
     readonly property var pairedPCs: networkMode ? receiveState.paired || [] : []
     readonly property bool choosingRecipient: (backend.state.selection?.count || 0) > 0
     readonly property string selectionKey: JSON.stringify(backend.state.selection || {})
@@ -39,6 +99,11 @@ ThinScrollView {
         foregroundColor: drop.theme.colors.foreground
         enabled: !drop.backend.busy
     }
+    component DismissButton: Button {
+        label: "✕"
+        Accessible.name: qsTranslate("Spectrum", "Close")
+        enabled: true
+    }
     component Action: WidgetAction {
         theme: drop.theme
         Layout.fillWidth: true
@@ -53,7 +118,7 @@ ThinScrollView {
         selectionColor: drop.featureAccent
         font.family: drop.theme.fontFamily
         font.pixelSize: drop.theme.fontSize
-        echoMode: TextInput.Password
+        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
         padding: 10
         background: Rectangle { radius: 8; color: drop.theme.colors.background; border.width: parent.activeFocus ? 1 : 0; border.color: drop.featureAccent }
     }
@@ -103,9 +168,8 @@ ThinScrollView {
                 Label { Layout.fillWidth: true; text: drop.receiveState.receiving ? qsTranslate("Spectrum", "Ready to receive") : qsTranslate("Spectrum", "Receive files"); font.pixelSize: drop.theme.fontSize + 5; font.bold: true }
                 Label {
                     Layout.fillWidth: true
-                    text: drop.receiveState.receiving
-                        ? (drop.receiveState.name || "Spectrum") + " · " + Math.ceil(Math.max(0, drop.receiveState.remaining || 0) / 60) + qsTranslate("Spectrum", " min left")
-                        : drop.networkMode ? qsTranslate("Spectrum", "Ethernet or Wi-Fi · no special radio required") : qsTranslate("Spectrum", "Wi-Fi and Bluetooth · compatible radio required")
+                    visible: !!drop.receiveState.receiving
+                    text: (drop.receiveState.name || "Spectrum") + " · " + Math.ceil(Math.max(0, drop.receiveState.remaining || 0) / 60) + qsTranslate("Spectrum", " min left")
                     color: drop.theme.colors.muted
                 }
             }
@@ -142,7 +206,6 @@ ThinScrollView {
             ColumnLayout {
                 id: codeBody
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
-                Label { Layout.fillWidth: true; text: qsTranslate("Spectrum", "Use this code on the sending Igor Linux PC. Review each incoming request."); color: drop.theme.colors.muted }
                 RowLayout {
                     Layout.fillWidth: true
                     Label {
@@ -163,10 +226,13 @@ ThinScrollView {
             }
         }
         Repeater {
-            model: drop.choosingRecipient ? drop.incoming.filter(item => ["pending", "receiving"].includes(item.phase)) : drop.incoming
+            model: !drop.networkMode ? [] : drop.choosingRecipient
+                ? drop.incoming.filter(item => ["pending", "receiving"].includes(item.phase)) : drop.incoming
             Rectangle {
                 id: incomingCard
                 required property var modelData
+                readonly property bool active: ["pending", "receiving"].includes(modelData.phase)
+                visible: active || drop.incomingDeadlines[modelData.id] !== 0
                 Layout.fillWidth: true
                 implicitHeight: incomingBody.implicitHeight + 20
                 radius: 10
@@ -174,24 +240,27 @@ ThinScrollView {
                 ColumnLayout {
                     id: incomingBody
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
-                    Label { Layout.fillWidth: true; text: incomingCard.modelData.sender + " · " + (incomingCard.modelData.file_count || incomingCard.modelData.files.length) + qsTranslate("Spectrum", " files"); font.bold: true }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { Layout.fillWidth: true; text: incomingCard.modelData.sender + " · " + (incomingCard.modelData.file_count || incomingCard.modelData.files.length) + qsTranslate("Spectrum", " files"); font.bold: true }
+                        DismissButton {
+                            objectName: "drop-dismiss-incoming-" + incomingCard.modelData.id
+                            visible: !incomingCard.active
+                            onClicked: drop.dismissIncoming(incomingCard.modelData.id)
+                        }
+                    }
                     Label { Layout.fillWidth: true; text: incomingCard.modelData.files.slice(0, 3).map(item => item.name).join("\n"); maximumLineCount: 3; elide: Text.ElideRight; color: drop.theme.colors.muted }
                     RowLayout {
                         visible: incomingCard.modelData.phase === "pending"
                         Button { objectName: "drop-accept-" + incomingCard.modelData.id; label: qsTranslate("Spectrum", "Accept"); onClicked: drop.backend.command(["accept-lan", incomingCard.modelData.id]) }
                         Button { objectName: "drop-decline-" + incomingCard.modelData.id; label: qsTranslate("Spectrum", "Decline"); onClicked: drop.backend.command(["decline-lan", incomingCard.modelData.id]) }
                     }
-                    Controls.ProgressBar { Layout.fillWidth: true; visible: incomingCard.modelData.phase === "receiving"; from: 0; to: Math.max(1, incomingCard.modelData.total); value: incomingCard.modelData.bytes }
+                    Controls.ProgressBar { Layout.fillWidth: true; visible: incomingCard.modelData.phase === "receiving"; from: 0; to: Math.max(1, incomingCard.modelData.total || 0); value: incomingCard.modelData.bytes || 0 }
                     Button { visible: incomingCard.modelData.phase === "receiving"; label: qsTranslate("Spectrum", "Cancel"); onClicked: drop.backend.command(["cancel-incoming-lan", incomingCard.modelData.id]) }
                     Button { visible: incomingCard.modelData.phase === "complete"; label: qsTranslate("Spectrum", "Open folder"); onClicked: drop.openFolderRequested(incomingCard.modelData.folder) }
-                    Label { Layout.fillWidth: true; visible: incomingCard.modelData.phase !== "pending"; text: qsTranslate("Spectrum", incomingCard.modelData.error || "") || (incomingCard.modelData.phase === "complete" ? qsTranslate("Spectrum", "Received and verified · ") + incomingCard.modelData.folder : qsTranslate("Spectrum", "Receiving…")); color: drop.theme.colors.muted }
+                    Label { Layout.fillWidth: true; visible: incomingCard.modelData.phase !== "pending"; text: qsTranslate("Spectrum", incomingCard.modelData.error || "") || (incomingCard.modelData.phase === "complete" ? qsTranslate("Spectrum", "Received and verified") : qsTranslate("Spectrum", "Receiving…")); color: drop.theme.colors.muted }
                 }
             }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            Button { label: qsTranslate("Spectrum", "󰉋  Save folder"); enabled: !drop.backend.busy && !drop.backend.state.transfer?.active && !drop.incomingBusy; onClicked: drop.backend.command(["folder"]) }
-            Label { Layout.fillWidth: true; text: drop.receiveState.dir || qsTranslate("Spectrum", "Downloads"); elide: Text.ElideMiddle; maximumLineCount: 1; color: drop.theme.colors.muted }
         }
         Label {
             Layout.fillWidth: true
@@ -202,7 +271,7 @@ ThinScrollView {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: transferBody.implicitHeight + 24
-            visible: !!drop.backend.state.transfer?.message
+            visible: !!drop.transfer.message && (drop.transfer.active || !drop.transferDismissed)
             radius: 12
             color: drop.theme.colors.surface_alt
             ColumnLayout {
@@ -210,29 +279,23 @@ ThinScrollView {
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
                 RowLayout {
                     Layout.fillWidth: true
-                    Label { text: drop.backend.state.transfer?.phase === "failed" ? "󰅚" : drop.backend.state.transfer?.phase === "complete" ? "󰄬" : "󰇠"; font.pixelSize: 28; color: drop.featureAccent }
+                    Label { text: drop.transfer.phase === "failed" ? "󰅚" : drop.transfer.phase === "complete" ? "󰄬" : "󰇠"; font.pixelSize: 28; color: drop.featureAccent }
                     Label {
                         Layout.fillWidth: true
                         objectName: "drop-transfer-status"
-                        text: drop.backend.state.transfer?.phase === "failed" && !(drop.backend.state.transfer?.message || "").startsWith(qsTranslate("Spectrum", "Send failed:"))
-                            ? qsTranslate("Spectrum", "Send failed: ") + (drop.backend.state.transfer?.message || "") : drop.backend.state.transfer?.message || ""
+                        text: drop.transfer.phase === "failed" && !(drop.transfer.message || "").startsWith(qsTranslate("Spectrum", "Send failed:"))
+                            ? qsTranslate("Spectrum", "Send failed: ") + (drop.transfer.message || "") : drop.transfer.message || ""
                     }
-                    Controls.BusyIndicator { visible: !!drop.backend.state.transfer?.active; running: visible; implicitWidth: 28; implicitHeight: 28 }
-                    Button { objectName: "drop-cancel"; visible: !!drop.backend.state.transfer?.active; label: qsTranslate("Spectrum", "Cancel"); onClicked: drop.backend.command(["cancel"]) }
+                    Controls.BusyIndicator { visible: !!drop.transfer.active; running: visible; implicitWidth: 28; implicitHeight: 28 }
+                    Button { objectName: "drop-cancel"; visible: !!drop.transfer.active; label: qsTranslate("Spectrum", "Cancel"); onClicked: drop.backend.command(["cancel"]) }
+                    DismissButton {
+                        objectName: "drop-dismiss-transfer"
+                        visible: !drop.transfer.active
+                        onClicked: { transferExpiry.stop(); drop.transferDismissed = true; }
+                    }
                 }
-                Controls.ProgressBar { Layout.fillWidth: true; visible: !!drop.backend.state.transfer?.active && drop.backend.state.transfer?.percent !== undefined; from: 0; to: 100; value: drop.backend.state.transfer?.percent || 0 }
+                Controls.ProgressBar { Layout.fillWidth: true; visible: !!drop.transfer.active && drop.transfer.percent !== undefined; from: 0; to: 100; value: drop.transfer.percent || 0 }
             }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            Label { text: qsTranslate("Spectrum", "Nearby"); font.bold: true; font.pixelSize: drop.theme.fontSize + 3; Layout.fillWidth: true }
-            Button { objectName: "drop-scan"; label: drop.backend.scanning ? qsTranslate("Spectrum", "󰑐  Searching…") : qsTranslate("Spectrum", "󰍉  Search"); implicitHeight: 44; enabled: !drop.backend.scanning && !drop.backend.busy && (drop.networkMode || !!drop.backend.state.visible) && !drop.backend.state.transfer?.active; onClicked: drop.backend.scan() }
-        }
-        Label {
-            Layout.fillWidth: true
-            visible: drop.networkMode && !drop.choosingRecipient
-            text: qsTranslate("Spectrum", "Pair once with the receiver code to send without typing it next time. Receiving must be enabled, and each file request still needs approval.")
-            color: drop.theme.colors.muted
         }
         Repeater {
             model: drop.networkMode ? drop.receiveState.pair_requests || [] : []
@@ -241,7 +304,7 @@ ThinScrollView {
                 required property var modelData
                 Layout.fillWidth: true
                 Label { Layout.fillWidth: true; text: pairing.modelData.name + qsTranslate("Spectrum", " wants to pair with this PC"); font.bold: true }
-                Label { Layout.fillWidth: true; text: qsTranslate("Spectrum", "Only approve if you requested this pairing on the other PC. Both PCs will remember each other."); color: drop.theme.colors.muted }
+                Label { Layout.fillWidth: true; text: qsTranslate("Spectrum", "Only approve if you requested this pairing on the other PC."); color: drop.theme.colors.muted }
                 RowLayout {
                     Button { objectName: "drop-accept-pair-" + pairing.modelData.id; label: qsTranslate("Spectrum", "Accept pairing"); onClicked: drop.backend.command(["accept-pair-lan", pairing.modelData.id]) }
                     Button { objectName: "drop-decline-pair-" + pairing.modelData.id; label: qsTranslate("Spectrum", "Decline"); onClicked: drop.backend.command(["decline-pair-lan", pairing.modelData.id]) }
@@ -251,19 +314,38 @@ ThinScrollView {
         Label { visible: drop.networkMode && drop.pairedPCs.length > 0; text: qsTranslate("Spectrum", "Paired PCs"); font.bold: true }
         Repeater {
             model: drop.pairedPCs
-            RowLayout {
+            Rectangle {
                 id: saved
+                required property int index
                 required property var modelData
+                readonly property string accentRole: drop.pairedAccents[index % drop.pairedAccents.length]
+                readonly property real tintStrength: 0.34 - 0.15 / (1 + Math.floor(index / drop.pairedAccents.length))
+                objectName: "drop-saved-pc-" + modelData.id
                 Layout.fillWidth: true
-                Label { Layout.fillWidth: true; text: saved.modelData.name; elide: Text.ElideRight; maximumLineCount: 1 }
-                Button { objectName: "drop-saved-send-" + saved.modelData.id; label: qsTranslate("Spectrum", "Send"); enabled: !drop.backend.busy && !drop.backend.state.transfer?.active; onClicked: drop.backend.command(["send-lan", "lan:" + saved.modelData.id], {code: ""}) }
-                Button { objectName: "drop-forget-" + saved.modelData.id; label: qsTranslate("Spectrum", "Forget"); enabled: !drop.backend.busy && !drop.backend.state.transfer?.active; onClicked: drop.backend.command(["forget-lan", saved.modelData.id]) }
+                implicitHeight: savedActions.implicitHeight + 12
+                radius: 10
+                color: ShellPalette.tintedSurface(drop.theme.colors, accentRole, tintStrength)
+                border.color: ShellPalette.accent(drop.theme.colors, accentRole)
+                border.width: 1
+
+                RowLayout {
+                    id: savedActions
+                    anchors { fill: parent; leftMargin: 10; rightMargin: 6; topMargin: 6; bottomMargin: 6 }
+                    Label { Layout.fillWidth: true; text: saved.modelData.name; elide: Text.ElideRight; maximumLineCount: 1 }
+                    Button { objectName: "drop-saved-send-" + saved.modelData.id; label: qsTranslate("Spectrum", "Send"); enabled: !drop.backend.busy && !drop.transfer.active; onClicked: drop.backend.command(["send-lan", "lan:" + saved.modelData.id], {code: ""}) }
+                    Button { objectName: "drop-forget-" + saved.modelData.id; label: qsTranslate("Spectrum", "Forget"); enabled: !drop.backend.busy && !drop.transfer.active; onClicked: drop.backend.command(["forget-lan", saved.modelData.id]) }
+                }
             }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Label { text: qsTranslate("Spectrum", "Nearby"); font.bold: true; font.pixelSize: drop.theme.fontSize + 3; Layout.fillWidth: true }
+            Button { objectName: "drop-scan"; label: drop.backend.scanning ? qsTranslate("Spectrum", "󰑐  Searching…") : qsTranslate("Spectrum", "󰍉  Search"); implicitHeight: 44; enabled: !drop.backend.scanning && !drop.backend.busy && (drop.networkMode || !!drop.backend.state.visible) && !drop.backend.state.transfer?.active; onClicked: drop.backend.scan() }
         }
         Label {
             Layout.fillWidth: true
-            visible: drop.backend.peers.length === 0
-            text: drop.backend.scanning ? qsTranslate("Spectrum", "Looking for devices…") : drop.networkMode ? qsTranslate("Spectrum", "Enable receiving on the other Igor Linux PC, then Search. You can also connect by IP address below.") : drop.backend.state.visible ? qsTranslate("Spectrum", "Open AirDrop on your Apple device") : qsTranslate("Spectrum", "Start receiving to find devices")
+            visible: drop.backend.peers.length === 0 && !drop.backend.scanning
+            text: qsTranslate("Spectrum", "No nearby devices")
             color: drop.theme.colors.muted
         }
         Repeater {
@@ -296,7 +378,7 @@ ThinScrollView {
                             }
                         }
                     }
-                    Label { Layout.fillWidth: true; visible: drop.networkMode && device.paired; text: device.identityChanged ? qsTranslate("Spectrum", "Identity changed. Check the other PC, then forget and pair again.") : device.modelData.offline ? qsTranslate("Spectrum", "Paired · Last known address. Enable receiving on the other PC.") : qsTranslate("Spectrum", "Paired · No code needed"); color: drop.theme.colors.muted }
+                    Label { Layout.fillWidth: true; visible: drop.networkMode && device.identityChanged; text: qsTranslate("Spectrum", "Identity changed. Check the other PC, then forget and pair again."); color: drop.theme.colors.muted }
                     RowLayout {
                         visible: drop.networkMode && !device.paired
                         Layout.fillWidth: true
@@ -342,6 +424,11 @@ ThinScrollView {
             }
         }
         Label { Layout.fillWidth: true; visible: drop.networkMode && !!drop.receiveState.error; text: qsTranslate("Spectrum", drop.receiveState.error || ""); color: drop.theme.colors.muted }
-        Label { Layout.fillWidth: true; objectName: "drop-error"; visible: !!drop.backend.error; text: qsTranslate("Spectrum", drop.backend.error); color: drop.featureAccent }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: !!drop.errorMessage && !drop.errorDismissed
+            Label { Layout.fillWidth: true; objectName: "drop-error"; text: qsTranslate("Spectrum", drop.errorMessage); color: drop.featureAccent }
+            DismissButton { onClicked: { errorExpiry.stop(); drop.errorDismissed = true; } }
+        }
     }
 }

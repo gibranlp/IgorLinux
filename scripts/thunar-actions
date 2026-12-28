@@ -6,6 +6,7 @@ import importlib.machinery
 import importlib.util
 import os
 from pathlib import Path
+import pwd
 import shutil
 import subprocess
 import sys
@@ -269,7 +270,10 @@ def main(args):
             directory = Path(args[1]).resolve(strict=True)
             if not directory.is_dir():
                 raise ValueError('Select a folder')
-            subprocess.Popen(['ghostty', '--working-directory='+str(directory)], start_new_session=True)
+            shell = os.environ.get('SHELL') or pwd.getpwuid(os.getuid()).pw_shell or '/bin/sh'
+            # La configuración de Ghostty puede imponer HOME, así que el shell entra a la carpeta al arrancar.
+            subprocess.Popen(['ghostty', '--gtk-single-instance=false', '-e', 'env', '-C', str(directory), shell],
+                             start_new_session=True)
         elif len(args) == 2 and args[0] == 'wallpaper':
             set_wallpaper(Path(args[1]))
         elif args and args[0] == 'merge-pdf':

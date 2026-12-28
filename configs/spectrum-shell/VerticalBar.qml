@@ -192,11 +192,14 @@ PanelWindow {
 
         Item {
             id: windowTitleGroup
+            // En pantallas bajas el título cede espacio para que quepan los iconos de abajo.
+            readonly property real islandLimit: Math.max(bar.height * 0.06, Math.min(240, (bar.height - 800) * 0.6))
             Layout.alignment: Qt.AlignHCenter
             visible: bar.barProfile === "standard" && bar.activeWindowTitle.length > 0
             implicitWidth: visible ? 42 : 0
-            implicitHeight: visible ? bar.theme.barStyle === "islands" ? Math.min(100, bar.height * 0.06) : Math.min(240, bar.height * 0.25) : 0
+            implicitHeight: visible ? bar.theme.barStyle === "islands" ? Math.min(Math.ceil(windowTitle.measuredTextWidth), islandLimit) : Math.min(240, bar.height * 0.25) : 0
             ScrollingTitle {
+                id: windowTitle
                 animationsEnabled: bar.active && bar.theme.animationsEnabled !== false
                 anchors.centerIn: parent
                 vertical: true

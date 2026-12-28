@@ -54,7 +54,7 @@ class PackagingTests(unittest.TestCase):
         pkgbuild = (package_root / "PKGBUILD").read_text(encoding="utf-8")
         launcher = (package_root / "spectrum-theme").read_text(encoding="utf-8")
 
-        self.assertIn("pkgname=spectrum-theme", pkgbuild)
+        self.assertIn("pkgname=igor-theme", pkgbuild)
         self.assertIn("depends=(python ffmpeg imagemagick)", pkgbuild)
         self.assertIn("optdepends=('matugen:", pkgbuild)
         self.assertIn("options=(!strip !debug)", pkgbuild)
@@ -84,11 +84,11 @@ class PackagingTests(unittest.TestCase):
         package_root = ROOT / "packages" / "spectrum-hyprland"
         pkgbuild = (package_root / "PKGBUILD").read_text(encoding="utf-8")
 
-        self.assertIn("pkgname=spectrum-hyprland", pkgbuild)
+        self.assertIn("pkgname=igor-hyprland", pkgbuild)
         source_info = (package_root / ".SRCINFO").read_text(encoding="utf-8")
         declared = set(re.findall(r"^\s*depends = (.+)$", source_info, re.MULTILINE))
-        required = {"spectrum-base>=1.0.0", "glib2", "hyprland", "hypridle", "hyprlock",
-                    "polkit-gnome", "uwsm", "spectrum-theme", "xdg-desktop-portal-hyprland",
+        required = {"igor-base>=1.0.0", "glib2", "hyprland", "hypridle", "hyprlock",
+                    "polkit-gnome", "uwsm", "igor-theme", "xdg-desktop-portal-hyprland",
                     "xdg-desktop-portal-gtk", "xdg-terminal-exec"}
         self.assertLessEqual(required, declared)
         self.assertIn("scripts/validate-hyprland.py", pkgbuild)
@@ -103,8 +103,8 @@ class PackagingTests(unittest.TestCase):
         package_root = ROOT / "packages" / "spectrum-desktop"
         pkgbuild = (package_root / "PKGBUILD").read_text(encoding="utf-8")
 
-        self.assertIn("pkgname=spectrum-desktop", pkgbuild)
-        for dependency in ("spectrum-hyprland", "spectrum-plymouth", "spectrum-sddm", "spectrum-theme"):
+        self.assertIn("pkgname=igor-desktop", pkgbuild)
+        for dependency in ("igor-hyprland", "igor-plymouth", "igor-sddm", "igor-theme"):
             self.assertIn(dependency, pkgbuild)
         self.assertNotIn("configs/waybar/layouts/*.jsonc", pkgbuild)
         self.assertNotIn("configs/wofi/profiles/*.conf", pkgbuild)

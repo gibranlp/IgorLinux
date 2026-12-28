@@ -141,7 +141,8 @@ class ThunarActionsTests(unittest.TestCase):
     def test_ghostty_directory_is_passed_as_one_argument(self):
         with tempfile.TemporaryDirectory(prefix='folder space ') as directory, patch.object(actions.subprocess, 'Popen') as popen:
             self.assertEqual(actions.main(['terminal', directory]), 0)
-            self.assertEqual(popen.call_args.args[0], ['ghostty', '--working-directory='+directory])
+            self.assertEqual(popen.call_args.args[0][:-1],
+                             ['ghostty', '--gtk-single-instance=false', '-e', 'env', '-C', directory])
 
     def test_audio_menu_groups_formats_and_passes_all_selected_files(self):
         definitions = actions.definitions()

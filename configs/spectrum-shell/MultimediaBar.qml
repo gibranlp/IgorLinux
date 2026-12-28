@@ -12,18 +12,28 @@ Item {
     property bool active: true
     property real trailingStatusInset: 0
     readonly property real extent: vertical ? height : width
-    readonly property real gap: 64
-    readonly property real mediaExtent: vertical
-        ? Math.max(140, Math.min(326, extent * 0.31) - 2 * Math.max(0, clockText.implicitHeight - 26))
-        : Math.min(480, Math.max(190, extent - 2 * (Math.max(workspaces.width, icons.width) + 160)))
-    readonly property real edgeExtent: Math.max(vertical ? 64 : 80, Math.min(360,
-        (vertical ? workspaceIsland.y : workspaceIsland.x) - 64,
-        extent - (vertical ? iconIsland.y + iconIsland.height : iconIsland.x + iconIsland.width) - 64))
+    readonly property real workspaceExtent: vertical ? workspaceIsland.height : workspaceIsland.width
+    readonly property real controlsExtent: vertical ? transportIsland.height : transportIsland.width
+    readonly property real statusExtent: vertical ? iconIsland.height : iconIsland.width
+    readonly property real spareExtent: Math.max(0, extent - workspaceExtent - controlsExtent - statusExtent)
+    readonly property real titleReserve: 180
+    readonly property real minimumWave: Math.min(vertical ? 34 : 48, Math.max(0, (spareExtent - titleReserve) / 12))
+    readonly property real gapBudget: Math.max(0, (spareExtent - titleReserve - 2 * minimumWave) / 5)
+    readonly property real gap: Math.min(gapBudget, 2 * (islands.joinRadius + islands.padding) + 8)
+    readonly property real mediaExtent: Math.max(0, Math.min(vertical ? Math.min(390, extent * 0.38) : 620,
+        spareExtent - 5 * gap - 2 * minimumWave))
+    readonly property real mediaStart: Math.max(minimumWave + workspaceExtent + 2 * gap,
+        Math.min((extent - mediaExtent) / 2,
+            extent - minimumWave - controlsExtent - statusExtent - 3 * gap - mediaExtent))
+    readonly property real edgeExtent: Math.max(0, Math.min(264,
+        mediaStart - workspaceExtent - 2 * gap,
+        extent - mediaStart - mediaExtent - controlsExtent - statusExtent - 3 * gap))
     readonly property var segments: islands.segments
     readonly property var groups: [
         {start: 0, length: edgeExtent},
         {start: vertical ? workspaceIsland.y : workspaceIsland.x, length: vertical ? workspaceIsland.height : workspaceIsland.width},
-        {start: extent / 2 - mediaExtent / 2, length: mediaExtent},
+        {start: mediaStart, length: mediaExtent},
+        {start: vertical ? transportIsland.y : transportIsland.x, length: controlsExtent},
         {start: vertical ? iconIsland.y : iconIsland.x, length: vertical ? iconIsland.height : iconIsland.width},
         {start: extent - edgeExtent, length: edgeExtent}
     ]
@@ -54,6 +64,8 @@ Item {
         surfaceColor: multimedia.theme.colors.surface
         groups: multimedia.groups
         padding: 6
+        joinRadius: Math.max(0, Math.min(((horizontal ? height : width) - frameThickness) / 2,
+            (multimedia.gapBudget - 2 * padding - 8) / 2))
         attachEnds: true
     }
     MediaWaveform {
@@ -115,14 +127,14 @@ Item {
     }
     Item {
         id: mediaCard
-        x: multimedia.vertical ? 0 : (parent.width - width) / 2
-        y: multimedia.vertical ? (parent.height - height) / 2 : 0
+        x: multimedia.vertical ? 0 : multimedia.mediaStart
+        y: multimedia.vertical ? multimedia.mediaStart : 0
         width: multimedia.vertical ? parent.width : multimedia.mediaExtent
         height: multimedia.vertical ? multimedia.mediaExtent : parent.height
         Grid {
             id: mediaContents
             anchors.centerIn: parent
-            columns: multimedia.vertical ? 1 : 6
+            columns: multimedia.vertical ? 1 : 2
             spacing: 5
             MediaArtwork {
                 objectName: "multimedia-artwork"
@@ -136,8 +148,8 @@ Item {
                 KeyboardAction { anchors.fill: parent; onActivated: multimedia.chosen("dashboard") }
             }
             Item {
-                width: multimedia.vertical ? 28 : mediaCard.width - 150
-                height: multimedia.vertical ? mediaCard.height - 135 : 28
+                width: multimedia.vertical ? 28 : Math.max(0, mediaCard.width - 49)
+                height: multimedia.vertical ? Math.max(0, mediaCard.height - 49) : 28
                 ScrollingTitle {
                     objectName: "multimedia-title"
                     anchors.centerIn: parent
@@ -156,10 +168,25 @@ Item {
                 }
                 KeyboardAction { anchors.fill: parent; onActivated: multimedia.chosen("dashboard") }
             }
+        }
+    }
+    Item {
+        id: transportIsland
+        objectName: "multimedia-transport"
+        x: multimedia.vertical ? 0 : mediaCard.x + mediaCard.width + multimedia.gap
+        y: multimedia.vertical ? mediaCard.y + mediaCard.height + multimedia.gap : 0
+        width: multimedia.vertical ? parent.width : transport.width + 12
+        height: multimedia.vertical ? transport.height + 12 : parent.height
+        Grid {
+            id: transport
+            anchors.centerIn: parent
+            columns: multimedia.vertical ? 1 : 3
+            spacing: 5
             Repeater {
                 model: [{icon:"⏮", action:"previous"}, {icon:multimedia.theme.media.playing ? "⏸" : "⏵", action:"toggle"}, {icon:"⏭", action:"next"}]
                 ShellButton {
                     required property var modelData
+                    objectName: "multimedia-transport-" + modelData.action
                     width: 28; height: 28
                     label: modelData.icon
                     enabled: multimedia.theme.media.available
@@ -174,8 +201,8 @@ Item {
     }
     Item {
         id: iconIsland
-        x: multimedia.vertical ? (parent.width - width) / 2 : mediaCard.x + mediaCard.width + multimedia.gap
-        y: multimedia.vertical ? mediaCard.y + mediaCard.height + multimedia.gap : (parent.height - height) / 2
+        x: multimedia.vertical ? (parent.width - width) / 2 : transportIsland.x + transportIsland.width + multimedia.gap
+        y: multimedia.vertical ? transportIsland.y + transportIsland.height + multimedia.gap : (parent.height - height) / 2
         width: multimedia.vertical ? parent.width : icons.width + 12
         height: multimedia.vertical ? icons.height + 6 : parent.height
         Grid {

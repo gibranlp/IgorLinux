@@ -264,7 +264,7 @@ phase_packages() {
 
 install_hotkey_keyboard() {
     local hotkey_destination=${1:-/usr/lib/spectrumos/hotkey-keyboard}
-    if [[ -x $hotkey_destination ]] && [[ $(pacman -Qqo -- "$hotkey_destination" 2>/dev/null) == spectrum-desktop ]]; then
+    if [[ -x $hotkey_destination ]] && [[ $(pacman -Qqo -- "$hotkey_destination" 2>/dev/null) == @(spectrum-desktop|igor-desktop) ]]; then
         log "Using the package-owned HotKey keyboard helper"
         return
     fi
@@ -285,7 +285,7 @@ install_hotkey_keyboard() {
 install_localization() {
     local localization_module=/usr/lib/qt6/qml/Spectrum/I18n/libspectrumi18n.so
     if [[ -r $localization_module && -r /usr/share/spectrumos/translations/languages.json ]] && \
-        [[ $(pacman -Qqo -- "$localization_module" 2>/dev/null) == spectrum-desktop ]]; then
+        [[ $(pacman -Qqo -- "$localization_module" 2>/dev/null) == @(spectrum-desktop|igor-desktop) ]]; then
         log "Using the package-owned Spectrum language runtime"
         return
     fi

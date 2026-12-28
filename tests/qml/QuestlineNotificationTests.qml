@@ -313,17 +313,28 @@ Scope {
             makeNotification(904, {hints:{"x-questline-kind":"hydration-progress"}});
             compare(questlineSounds.events.length, 1);
         }
-        function test_swarm_and_hydration_follow_wallpaper_palette() {
+        function test_swarm_and_hydration_keep_distinct_colors_across_wallpapers() {
             makeNotification(1,{summary:"The Swarm",hints:{"x-questline-kind":"swarm"},expireTimeout:10000});
             makeNotification(2);
+            makeNotification(3,{appName:"Other",hints:{},expireTimeout:10000});
             wait(50);
             const swarm = cards.itemAt(0);
             const hydration = cards.itemAt(1);
-            const original = [String(swarm.color), String(hydration.color), swarm.palette.accent, hydration.palette.accent];
+            const ordinary = cards.itemAt(2);
+            compare(String(swarm.color), "#3b2059");
+            compare(String(hydration.color), "#123d64");
+            compare(swarm.palette.accent, "#e3c6ff");
+            compare(hydration.palette.accent, "#a9dcff");
             shell.colors = {background:"#16161c",surface:"#252530",surface_alt:"#30303c",
                 foreground:"#eeeeee",muted:"#a0a0ac",accent:"#bbaaff",accent_alt:"#8fd3dc"};
-            tryVerify(() => [String(swarm.color), String(hydration.color), swarm.palette.accent,
-                hydration.palette.accent].every((color, index) => color !== original[index]));
+            tryCompare(ordinary, "color", "#252530");
+            compare(String(swarm.color), "#3b2059");
+            compare(String(hydration.color), "#123d64");
+            compare(swarm.palette.accent, "#e3c6ff");
+            compare(hydration.palette.accent, "#a9dcff");
+            const progress = NotificationStyle.palette({appName:"Questline",questlineKind:"hydration-progress"}, shell.colors);
+            compare(progress.background, hydration.palette.background);
+            compare(progress.persistent, false);
             compare(hydration.palette.persistent, true);
         }
         function test_notification_center_uses_the_palette_and_can_record_a_drink(){

@@ -47,6 +47,20 @@ class DesktopBrandingTests(unittest.TestCase):
             self.assertEqual(self.run_layout(config, "set-bounce", "maybe").returncode, 2)
             self.assertEqual(path.read_bytes(), saved)
 
+    def test_daily_quote_toggle_defaults_on_and_preserves_other_preferences(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory)
+            path = config / "spectrumos/shell.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({"desktop_logo_enabled": False}))
+            self.assertTrue(json.loads(self.run_layout(config, "--json").stdout)["desktop_quote_enabled"])
+            for enabled in (False, True):
+                result = self.run_layout(config, "set-quote", "on" if enabled else "off")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                state = json.loads(self.run_layout(config, "--json").stdout)
+                self.assertEqual(state["desktop_quote_enabled"], enabled)
+                self.assertFalse(state["desktop_logo_enabled"])
+
     def test_settings_persist_without_changing_other_preferences(self):
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory)

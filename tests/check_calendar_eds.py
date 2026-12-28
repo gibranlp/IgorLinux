@@ -76,4 +76,40 @@ assert not any(r['source_uid']=='spectrum-calendar-fixture' for r in hidden['eve
 assert source.get_extension(EDataServer.SOURCE_EXTENSION_CALENDAR).get_selected()
 after=sorted(c.as_ical_string() for c in client.get_object_list_sync('#t',None)[1])
 assert before==after
+request=dict(source_uid='spectrum-calendar-fixture', date='2026-11-30', title='Created, in EDS',
+             location='Room 4', notes='Agenda\nBring notes', all_day=False, start='14:30', end='15:15')
+assert api['worker']('create',request)['created']
+assert api['worker']('create',dict(request,title='All-day creation',all_day=True))['created']
+created=[r for r in api['read_events'](request['source_uid'],'2026-11')['events'] if r['date']==request['date']]
+assert [(r['title'],r['all_day']) for r in sorted(created,key=lambda r:r['title'])]==[
+    ('All-day creation',True),('Created, in EDS',False)],created
+timed=next(r for r in created if not r['all_day'])
+assert (timed['start_text'],timed['end_text'],timed['location'])==('14:30','15:15','Room 4'),timed
+assert client.get_object_sync(timed['uid'],None,None)[1].get_description()==request['notes']
+try:
+    api['worker']('create',dict(request,end='14:00'))
+except ValueError as error:
+    assert str(error)=='invalid_event_time',error
+else:
+    raise AssertionError('Expected reversed times to be rejected')
+print('Timed and all-day creation verified against Evolution Data Server.')
+obj=client.get_object_sync(timed['uid'],None,None)[1]
+obj.add_property(ICal.Property.new_categories('Project'))
+assert client.modify_object_sync(obj,ECal.ObjModType.THIS,ECal.OperationFlags.NONE,None)
+editor=api['worker']('edit',timed)['editor']
+assert editor['notes']==request['notes'] and editor['start']=='14:30',editor
+assert api['worker']('update',dict(editor,title='Updated in EDS',end='15:30'))['updated']
+obj=client.get_object_sync(timed['uid'],None,None)[1]
+assert obj.get_summary()=='Updated in EDS' and obj.get_description()==request['notes']
+assert obj.get_first_property(ICal.PropertyKind.CATEGORIES_PROPERTY).get_categories()=='Project'
+edited=api['worker']('edit',timed)['editor']
+assert edited['end']=='15:30',edited
+try:
+    api['worker']('update',dict(editor,title='Stale edit'))
+except ValueError as error:
+    assert str(error)=='event_changed',error
+else:
+    raise AssertionError('Expected a stale event revision to be rejected')
+assert 'uri' in api['worker']('edit',recurring[1])
+print('Editing, preservation of existing properties, and stale edit rejection verified.')
 print(json.dumps(dict(eds_fixture=True,recurrence_exception=True,exdate=True,all_day_exclusive_end=True,source_selection=True,event_uri=True,calendar_objects_unchanged=True)))

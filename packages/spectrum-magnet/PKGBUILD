@@ -1,20 +1,21 @@
-pkgname=spectrum-magnet
+pkgname=igor-magnet
 pkgver=0.1.1
-pkgrel=1
+pkgrel=2
 pkgdesc="Magnet torrent search and background downloads for SpectrumOS"
+replaces=(spectrum-magnet)
 arch=(x86_64)
 url="https://github.com/gibranlp/Magnet"
 license=(MIT)
 depends=(gcc-libs glibc)
 makedepends=(cargo)
-provides=("magnet=$pkgver")
-conflicts=(magnet magnet-bin)
+provides=("spectrum-magnet=$pkgver-$pkgrel" "magnet=$pkgver")
+conflicts=(spectrum-magnet magnet magnet-bin)
 options=(!lto !debug)
-_source_revision=5f849fc5f0cf9d46
+_source_revision=63f3e88802fc86a2
 _source_version=1.0.0
 _source_root="spectrumos-source-$_source_version"
 source=("spectrumos-source-$_source_version-$_source_revision.tar.zst")
-sha256sums=('f69f74adb233bb4519a6b5dffd600062bae7a687412c05b959947e46fa40a106')
+sha256sums=('f76ccde220307db4d2b81c8af79c2cef7dc064a176efe16fd2d69803bfd36798')
 
 prepare() {
     export CARGO_HOME="$srcdir/cargo-home"

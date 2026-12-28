@@ -41,7 +41,7 @@ selected root disk, EFI partition and restore point before choosing a repair.
 Type exit to leave a chroot or root shell and return to the recovery menu.
 
 Inside the installed system's chroot, common repair commands include:
-  pacman -Q spectrum-desktop        Check the installed desktop package
+  pacman -Q igor-desktop        Check the installed desktop package
   pacman -Syu                       Update packages (requires internet)
   mkinitcpio -P                     Regenerate installed kernel images
   passwd YOUR_USERNAME             Reset the password for your account

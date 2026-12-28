@@ -73,7 +73,12 @@ def data_dir() -> Path:
 def configuration() -> dict:
     path = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'spectrumdrop/receiver.toml'
     saved = tomllib.loads(path.read_text()) if path.is_file() else {}
-    destination = Path(saved.get('download_dir', str(Path.home() / 'Downloads'))).expanduser().resolve()
+    if 'download_dir' in saved:
+        destination = Path(saved['download_dir']).expanduser().resolve()
+    else:
+        destination = Path.home() / 'Downloads' / 'IgorDrop'
+        destination.mkdir(mode=0o700, parents=True, exist_ok=True)
+        destination = destination.resolve()
     if not destination.is_dir() or destination.stat().st_uid != os.getuid():
         raise TransferError('Choose an existing save folder owned by your user.')
     percent = saved.get('max_receive_percent', 30)

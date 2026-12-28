@@ -11,6 +11,15 @@ Item {
     Component { id: routineComponent; Igor.IgorRoutine {} }
     Igor.IgorStage { id: stage; width: 800; height: 600; animationsEnabled: false }
     Igor.IgorNapStage { id: nap; width: 800; height: 600; animationsEnabled: false }
+    Igor.IgorStage {
+        id: petStage
+        anchors.fill: parent
+        pawsFirstProbability: 0
+        petAcceptProbability: 0.5
+        petOverstimulationProbability: 0
+        petRejectDelay: 40
+    }
+    SignalSpy { id: petRejected; target: petStage; signalName: "petRejected" }
     Item {
         id: testRig
         property real unit: 1
@@ -29,7 +38,7 @@ Item {
             illustration.gaming = false;
             illustration.active = false;
         }
-        function test_christmas_accessories_over_selected_outfit() {
+        function test_christmas_accessories_only_in_automatic_seasonal_mode() {
             const outfit = findChild(illustration, "igorSeasonalOutfit");
             const clock = findChild(illustration, "igorOutfitClock");
             clock.running = false;
@@ -39,20 +48,52 @@ Item {
             for (const day of [24, 25]) {
                 outfit.currentDate = new Date(2026, 11, day);
                 compare(outfit.outfitId, "pirate");
-                compare(outfit.layers.map(layer => layer.image),
-                    ["christmas-lights.svg", "santa-hat-body.svg", "santa-hat-tip.svg"]);
+                compare(outfit.layers.length, 0);
             }
             outfit.outfitSelection = {mode: "manual", outfitId: "christmas"};
-            compare(outfit.layers.map(layer => layer.image), ["santa-hat-tip.svg", "christmas-lights.svg"]);
+            compare(outfit.layers.map(layer => layer.image), ["santa-hat-tip.svg"]);
             outfit.outfitSelection = {mode: "none"};
+            compare(outfit.layers.length, 0);
+            outfit.outfitSelection = {mode: "random"};
+            outfit.visitRoll = 1;
+            compare(outfit.layers.length, 0);
+            outfit.outfitSelection = {mode: "auto"};
+            compare(outfit.layers.map(layer => layer.image),
+                ["christmas-lights.svg", "santa-hat-body.svg", "santa-hat-tip.svg"]);
             outfit.currentDate = new Date(2027, 0, 31);
             compare(outfit.layers.map(layer => layer.image), ["christmas-lights.svg"]);
             outfit.currentDate = new Date(2027, 1, 1);
             compare(outfit.layers.length, 0);
             outfit.lightsRoll = 1;
             outfit.hatRoll = 1;
-            outfit.outfitSelection = {mode: "auto"};
             clock.running = true;
+        }
+        function test_petting_accepts_and_rejects_pointer_gestures() {
+            const area = petStage.petTarget;
+            const rub = () => {
+                for (const fraction of [0.12, 0.45, 0.85, 0.45, 0.12])
+                    mouseMove(area, area.width * fraction, area.height / 2);
+            };
+            try {
+                compare(area.width, 0);
+                petStage.visiting = true;
+                petStage.randomSource = () => 0;
+                rub();
+                compare(petStage.petMood, "enjoying");
+                tryVerify(() => findChild(petStage, "igorHead").parent.petLidTop > 0.7);
+                mouseMove(fixture, 1, 1);
+                compare(petStage.petMood, "none");
+
+                petStage.randomSource = () => 0.99;
+                rub();
+                compare(petStage.petMood, "annoyed");
+                petRejected.wait(1500);
+                compare(petStage.headReveal, 0);
+                petStage.visiting = false;
+                compare(area.width, 0);
+            } finally {
+                petStage.visiting = false;
+            }
         }
         function test_gaming_choreography_and_wardrobe_exclusion() {
             verify(!Igor.RuntimeInfo.animations.some(animation => animation.id === "gaming"));

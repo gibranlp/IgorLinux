@@ -251,11 +251,18 @@ class RendererTests(unittest.TestCase):
         self.assertIn("size = 18.0", render_alacritty(PALETTE, 18))
         self.assertIn(PALETTE.color("accent"), render_alacritty(PALETTE, 18))
         self.assertIn("JetBrainsMono Nerd Font 18", render_dunst(PALETTE, 18))
-        self.assertIn("font_size = 108", render_hyprlock(PALETTE, 18))
-        self.assertIn("/var/lib/spectrumos/appearance/lock-branding.png", render_hyprlock(PALETTE, 18))
-        self.assertIn("size = 378", render_hyprlock(PALETTE, 18))
-        self.assertIn("border_size = 0", render_hyprlock(PALETTE, 18))
-        self.assertIn("rounding = 0", render_hyprlock(PALETTE, 18))
+        self.assertIn("lock-ascii info 18 ", render_hyprlock(PALETTE, 18))
+
+    def test_lock_screen_moves_everything_that_stays_visible(self):
+        rendered = render_hyprlock(PALETTE)
+        self.assertIn("cmd[update:250] cat $XDG_RUNTIME_DIR/spectrumos-lock/rain", rendered)
+        labels = [line for line in rendered.splitlines() if line.strip().startswith("text = ")]
+        self.assertEqual(len(labels), 3)
+        self.assertTrue(all("cmd[update:" in line and "lock" in line for line in labels))
+        self.assertEqual(rendered.count("image {"), rendered.count("reload_cmd = /usr/lib/spectrumos/lock-ascii picture"))
+        self.assertIn("text_trim = false", rendered)
+        self.assertIn("fade_on_empty = true", rendered)
+        self.assertIn("|| date +%H:%M", rendered)
 
     def test_eww_panel_uses_semantic_roles(self):
         rendered = render_eww(PALETTE)

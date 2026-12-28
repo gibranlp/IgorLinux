@@ -5,6 +5,7 @@ Type = Package
 Target = linux
 Target = linux-*
 Target = spectrum-base
+Target = igor-base
 
 [Action]
 Description = Preparing speaker firmware for supported Lenovo Legion hardware...

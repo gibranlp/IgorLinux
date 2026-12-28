@@ -80,7 +80,7 @@ def execute(args):
         upgrade = True
     elif removing and len(args) == 2:
         name = valid_name(args[1])
-        if name in PROTECTED or name.startswith('spectrum-'):
+        if name in PROTECTED or name.startswith(('igor-', 'spectrum-')):
             raise ValueError('Core desktop and system packages cannot be removed from the App Store.')
         command = ['-R', '--confirm', '--color', 'never', '--', name]
         upgrade = False

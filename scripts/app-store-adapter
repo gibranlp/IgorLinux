@@ -313,7 +313,7 @@ def search_catalog(payload):
     enrich_installed(rows)
     for row in rows:
         row['removable'] = row.get('installed', False) and not (row['source'] != 'flatpak' and
-            (row['name'] in PROTECTED or row['name'].startswith('spectrum-')))
+            (row['name'] in PROTECTED or row['name'].startswith(('igor-', 'spectrum-'))))
         row['key'] = hashlib.sha256(json.dumps(row, sort_keys=True).encode()).hexdigest()[:24]
         row['label'] = (row.get('repository', '') if row['source'] != 'flatpak'
                         else f"{row['remote']} · {row['scope']}")
@@ -341,7 +341,7 @@ def validate_target(target):
             raise ValueError('Invalid Flatpak reference.')
     else:
         raise ValueError('Unknown application source.')
-    if operation == 'remove' and source != 'flatpak' and (target['name'] in PROTECTED or target['name'].startswith('spectrum-')):
+    if operation == 'remove' and source != 'flatpak' and (target['name'] in PROTECTED or target['name'].startswith(('igor-', 'spectrum-'))):
         raise ValueError('Core desktop and system packages cannot be removed from the App Store.')
     return target
 

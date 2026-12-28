@@ -44,7 +44,7 @@ class ProductionPackagingTests(unittest.TestCase):
     def test_missing_backend_blocks_future_iso(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary)
-            self.repository(path, "spectrum-xdg-desktop-portal-hyprland")
+            self.repository(path, "igor-xdg-desktop-portal-hyprland")
             with self.assertRaisesRegex(ValueError, "missing its indexed"):
                 checker.check(path)
 
@@ -52,7 +52,7 @@ class ProductionPackagingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary)
             self.repository(path)
-            write_archive(path / "spectrum-desktop-1-1-x86_64.pkg.tar.zst", {})
+            write_archive(path / "igor-desktop-1-1-x86_64.pkg.tar.zst", {})
             with self.assertRaisesRegex(ValueError, "missing required UKVM files"):
                 checker.check(path)
 

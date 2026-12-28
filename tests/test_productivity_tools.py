@@ -61,14 +61,20 @@ class NightColorTests(unittest.TestCase):
             self.assertNotIn('Config has errors',output)
             self.assertTrue((Path(environment['XDG_CONFIG_HOME'])/'hypr/hyprsunset.conf').exists())
 
-    def test_transition_is_smooth_monotonic_and_reaches_both_targets(self):
-        for start, target in [(6500, 3000), (3000, 6500), (4500, 3800)]:
-            values = [self.api['temperature_at'](start, target, i / 10) for i in range(41)]
-            self.assertEqual(values[0], start)
-            self.assertEqual(values[-1], target)
-            self.assertEqual(values, sorted(values, reverse=start > target))
-            self.assertLess(abs(values[1] - values[0]), abs(values[20] - values[19]))
-            self.assertEqual(self.api['temperature_at'](start, target, 9), target)
+    def test_transitions_are_monotonic_and_reach_both_targets(self):
+        for fade in (self.api['QUICK_FADE'], self.api['GRADUAL_FADE']):
+            for start, target in [(6500, 3000), (3000, 6500), (4500, 3800)]:
+                values = [self.api['temperature_at'](start, target, fade[0] * i / 40, fade) for i in range(41)]
+                self.assertEqual(values[0], start)
+                self.assertEqual(values[-1], target)
+                self.assertEqual(values, sorted(values, reverse=start > target))
+                self.assertEqual(self.api['temperature_at'](start, target, fade[0] * 2, fade), target)
+
+    def test_gradual_steps_are_too_small_to_notice(self):
+        seconds, interval = fade = self.api['GRADUAL_FADE']
+        self.assertGreaterEqual(interval, 5)
+        values = [self.api['temperature_at'](6500, 2500, i * interval, fade) for i in range(int(seconds / interval) + 1)]
+        self.assertLess(max(1e6 / b - 1e6 / a for a, b in zip(values, values[1:])), 5)
 
     def test_engine_has_no_profiles_that_can_override_transitions(self):
         with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ,XDG_CONFIG_HOME=temporary):
@@ -76,36 +82,65 @@ class NightColorTests(unittest.TestCase):
             config = (Path(environment['XDG_CONFIG_HOME'])/'hypr/hyprsunset.conf').read_text()
             self.assertNotIn('profile', config)
 
-    def test_transition_limits_display_updates_and_notifies_at_target(self):
+    def simulate(self, settings_at, active_at, until):
         clock = [0.0]
         commands = []
         handlers = {}
         engine = Mock()
         engine.poll.return_value = None
         notification = Mock()
-        settings = dict(self.settings, scheduled=False, temperature=3000)
 
         def sleep(seconds):
+            self.assertGreater(seconds, 0)
             clock[0] += seconds
-            if clock[0] >= 5:
+            if clock[0] >= until:
                 handlers[signal.SIGTERM](signal.SIGTERM, None)
 
         with patch.dict(self.api['run_engine'].__globals__,
-                        prepare_engine=lambda: {}, read=lambda: settings,
-                        engine_command=lambda *args: commands.append(args),
+                        prepare_engine=lambda: {}, read=lambda: settings_at(clock[0]),
+                        active=lambda settings: active_at(clock[0]),
+                        engine_command=lambda *args: commands.append((clock[0], *args)),
                         notify_temperature=notification), \
                 patch('subprocess.Popen', return_value=engine), \
                 patch('signal.signal', side_effect=lambda number, handler: handlers.update({number: handler})), \
                 patch('time.monotonic', side_effect=lambda: clock[0]), \
                 patch('time.sleep', side_effect=sleep):
             self.api['run_engine']()
-        updates = [args[1] for args in commands if len(args) == 2]
-        self.assertLessEqual(len(updates), 8)
-        self.assertGreater(len(updates), 1)
-        self.assertEqual(updates, sorted(updates, reverse=True))
-        self.assertEqual(updates[-1], 3000)
-        notification.assert_called_once_with(3000)
         engine.terminate.assert_called_once()
+        return [(at, args[1]) for at, *args in commands if len(args) == 2], notification
+
+    def test_manual_change_fades_quickly_and_notifies_once(self):
+        day = dict(self.settings, enabled=False, temperature=3000)
+        night = dict(day, enabled=True)
+        updates, notification = self.simulate(lambda now: night if now >= 10 else day, lambda now: now >= 10, 20)
+        values = [value for _, value in updates]
+        self.assertLess(updates[0][0], 10.5)
+        self.assertLess(updates[-1][0] - updates[0][0], 1.1)
+        self.assertGreater(len(values), 15)
+        self.assertLessEqual(len(values), 26)
+        self.assertEqual(values, sorted(values, reverse=True))
+        self.assertEqual(values[-1], 3000)
+        notification.assert_called_once_with(3000)
+
+    def test_scheduled_change_is_gradual_until_the_user_steps_in(self):
+        night = dict(self.settings, enabled=True, temperature=3000)
+        updates, notification = self.simulate(lambda now: night, lambda now: now >= 10, 400)
+        self.assertGreater(updates[-1][0] - updates[0][0], 280)
+        self.assertGreaterEqual(min(b[0] - a[0] for a, b in zip(updates, updates[1:])), 4.9)
+        self.assertEqual(updates[-1][1], 3000)
+        notification.assert_called_once_with(3000)
+
+        later = dict(night, end='08:00')
+        updates, notification = self.simulate(lambda now: later if now >= 100 else night, lambda now: now >= 10, 200)
+        self.assertLess(updates[-1][0], 101.5)
+        self.assertEqual(updates[-1][1], 3000)
+
+        off = dict(night, enabled=False)
+        updates, notification = self.simulate(lambda now: off if now >= 100 else night, lambda now: 10 <= now < 100, 200)
+        restored = [at for at, _ in updates if at >= 100]
+        self.assertLess(restored[-1], 101.5)
+        self.assertEqual(updates[-1][1], 6500)
+        notification.assert_called_once_with(6500)
 
 
 class ClipboardTests(unittest.TestCase):

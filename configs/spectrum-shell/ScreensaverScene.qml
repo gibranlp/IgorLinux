@@ -29,7 +29,7 @@ Item {
         if (paintBudget + 0.000001 >= 1 / targetFps) {
             paintBudget = Math.max(0, paintBudget - 1 / targetFps) % (1 / targetFps);
             frameCount++;
-            if (!gpuMatrix) canvas.requestPaint();
+            if (!gpuMatrix && igorScene.fallback) canvas.requestPaint();
         }
     }
     function hash(value): real {
@@ -89,7 +89,7 @@ Item {
         id: matrixEffect
         objectName: "screensaver-matrix-effect"
         anchors.fill: parent
-        visible: scene.gpuMatrix && matrixGlyphs.status === Image.Ready
+        visible: igorScene.fallback && scene.gpuMatrix && matrixGlyphs.status === Image.Ready
         property var atlas: matrixGlyphs
         property size fieldSize: Qt.size(canvas.width, canvas.height)
         property real elapsed: scene.elapsed
@@ -106,7 +106,7 @@ Item {
         height: scene.height * width / Math.max(1, scene.width)
         scale: scene.width / Math.max(1, width)
         transformOrigin: Item.TopLeft
-        visible: !scene.gpuMatrix
+        visible: igorScene.fallback && !scene.gpuMatrix
         renderStrategy: Canvas.Threaded
         onPainted: scene.paintedFrames++
         onPaint: {
@@ -135,6 +135,13 @@ Item {
             }
             ctx.globalAlpha = 1;
         }
+    }
+    ScreensaverIgorLoader {
+        id: igorScene
+        anchors.fill: parent
+        colors: scene.colors
+        mode: "matrix"
+        running: scene.running
     }
     FrameAnimation {
         objectName: "screensaver-clock"

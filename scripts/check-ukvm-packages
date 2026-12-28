@@ -6,12 +6,12 @@ from pathlib import Path
 REQUIRED = {
     "ukvm": ("usr/bin/ukvm", "usr/lib/ukvm/ukvm-portal-session", "usr/lib/systemd/user/ukvm.service",
              "usr/share/doc/ukvm/REMOTE_SESSIONS.md", "usr/share/doc/ukvm/REMOTE_PERFORMANCE.md"),
-    "spectrum-xdg-desktop-portal-hyprland": (
+    "igor-xdg-desktop-portal-hyprland": (
         "usr/lib/xdg-desktop-portal-hyprland", "usr/bin/hyprland-share-picker",
         "usr/share/xdg-desktop-portal/portals/hyprland.portal",
         "usr/lib/systemd/user/xdg-desktop-portal-hyprland.service.d/50-spectrum-session.conf",
         "usr/lib/systemd/user/xdg-desktop-portal.service.d/50-spectrum-hyprland-session.conf"),
-    "spectrum-desktop": ("usr/bin/spectrum-ukvm", "usr/lib/spectrumos/ukvm-adapter",
+    "igor-desktop": ("usr/bin/spectrum-ukvm", "usr/lib/spectrumos/ukvm-adapter",
                          "usr/share/spectrumos/spectrum-ukvm/UkvmPage.qml"),
 }
 

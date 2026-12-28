@@ -59,7 +59,7 @@ class AppStoreTests(unittest.TestCase):
             self.assertEqual(self.backend.search({}),result)
 
     def test_removal_rejects_core_packages_and_uninstalled_targets(self):
-        for name in ('spectrum-desktop','hyprland','pacman','--root=bad','../bad'):
+        for name in ('spectrum-desktop','igor-desktop','igor-base','hyprland','pacman','--root=bad','../bad'):
             with self.assertRaises(ValueError):
                 self.backend.validate_target(dict(source='pacman',repository='installed',name=name,operation='remove'))
             with self.assertRaises(ValueError):

@@ -1,7 +1,10 @@
-pkgname=spectrum-igor
+pkgname=igor-companion
 pkgver=0.3.8
-pkgrel=1
+pkgrel=4
 pkgdesc="Free Igor desktop companion runtime for Igor Linux"
+provides=("spectrum-igor=$pkgver-$pkgrel")
+conflicts=(spectrum-igor)
+replaces=(spectrum-igor)
 arch=(any)
 url="https://igor.gibranlp.dev"
 license=(MIT)
@@ -15,6 +18,7 @@ source=("igor-runtime-$_runtime_version-$_runtime_revision.tar.zst::https://igor
         'toast-week.patch'
         'holiday-accessories.patch'
         'coffee-overload-week.patch'
+        'petting.patch'
         'toast-base.png'
         'toast-bread.png'
         'toast-crumbs.png'
@@ -26,8 +30,9 @@ source=("igor-runtime-$_runtime_version-$_runtime_revision.tar.zst::https://igor
 sha256sums=('480d80b09bac3c1941fe08ca167f1259867c4a5a0efafda2c02e00ebca654216'
             'ef1e9c7577fbaefe45c266194b76f4371cf2068e03627d1d342fb3965f4138e3'
             '969ed514a42c4ddd77a0ac4088dc944e5e25f2e3b97081573009987f4a53e9d7'
-            '3003c681cca12537102e5a6354cca3db35a8445414dcd4f55dc38e1fa985b568'
+            '02cc2dc9843b4a9ff5921e636429298d06f1168b11295cc5c65ecc673daa1c0e'
             '237964bb24de84e8f5785bd45d62c34650f3054d147316f73988575c7946854f'
+            '1558e6a46cc507a3f010d1f235efae423dab83bba738cd30b44c9f142ae5f3d9'
             '14d0cd5543c3da2d7b3e6e8f7286896e289706c06cc3a3df1c7b51ccc166fe70'
             'd7e00dd214d5bd1dc3dd083212a9171beaa83022e5443cfd453e803830d6eb79'
             'b7dc6cbd2e5289541f62cfeb8ec8ebcfd6f6b0c9a0b445ef102d387089d862ec'
@@ -35,13 +40,14 @@ sha256sums=('480d80b09bac3c1941fe08ca167f1259867c4a5a0efafda2c02e00ebca654216'
             '2b4d1cfbcf8875873b1a8ae301375037408af330b3c3985bbb98cbf76f92a8f3'
             'e4e4f9adf72cdbcf4886d5d491b437c55e77027a1e733714ebae26f23e65c099'
             '14d0cd5543c3da2d7b3e6e8f7286896e289706c06cc3a3df1c7b51ccc166fe70'
-            '8a653c7dc223fd34b8a0a04c1faa9e3b53f8aa95e340bdb2e46d220b3acbef41')
+            'f75b3367bbf5a3bf19299f8b3534877a7d519f4582647f6fe66ac1ad5523f6f3')
 
 prepare() {
     patch -d "$srcdir" -Np1 -i "$srcdir/gaming-animation.patch"
     patch -d "$srcdir" -Np1 -i "$srcdir/toast-week.patch"
     patch -d "$srcdir" -Np1 -i "$srcdir/holiday-accessories.patch"
     patch -d "$srcdir" -Np1 -i "$srcdir/coffee-overload-week.patch"
+    patch -d "$srcdir" -Np1 -i "$srcdir/petting.patch"
     install -m 0644 "$srcdir"/toast-{base,bread,crumbs}.png "$srcdir"/coffee-overload-{base,mug,steam,gaze}.png "$srcdir/Spectrum/Igor/igor/"
 }
 

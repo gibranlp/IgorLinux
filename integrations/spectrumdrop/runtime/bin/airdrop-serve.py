@@ -151,7 +151,7 @@ args = ap.parse_args()
 _cfg = load_config(args.config)
 NAME = validate_name(args.name if args.name is not None else _cfg.get('name') or default_receiver_name())
 MODEL = validate_model(args.model if args.model is not None else _cfg.get('model', 'MacBookPro18,3'))
-_outdir = args.outdir if args.outdir is not None else _cfg.get('download_dir', os.path.join(pwd.getpwuid(os.getuid()).pw_dir, 'Downloads'))
+_outdir = args.outdir if args.outdir is not None else _cfg.get('download_dir', os.path.join(pwd.getpwuid(os.getuid()).pw_dir, 'Downloads', 'IgorDrop'))
 # Resolved once; never chdir -- cwd is process-global and the server is threaded.
 DEST = validate_download_dir(_outdir)
 MAX_RECEIVE_PERCENT = validate_receive_percent(

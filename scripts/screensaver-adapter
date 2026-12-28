@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-EFFECTS = ("matrix", "terminal", "igor", "questline")
+EFFECTS = ("matrix", "igor", "questline", "blackhole")
 DEFAULTS = {"enabled": True, "timeout": 180, "lock_minutes": 0, "effect": "matrix"}
 
 

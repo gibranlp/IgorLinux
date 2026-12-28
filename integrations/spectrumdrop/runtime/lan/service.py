@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -20,6 +21,17 @@ import time
 
 from .common import BUFFER, CHUNK, ID_RE, MAX_JSON, TOKEN_RE, TransferError, access_code, atomic_json, manifest, proof
 from .trust import TrustStore, paired_proof
+
+
+def publish_file(source, destination):
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    directory_fd = -100
+    no_replace = 1
+    if rename(directory_fd, os.fsencode(source), directory_fd, os.fsencode(destination), no_replace):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), str(destination))
 
 
 class LimitedThreads:
@@ -350,7 +362,6 @@ class Node:
                     raise TransferError('The receive window expired. Decline this request and restart receiving.')
                 job.stage = Path(tempfile.mkdtemp(prefix='.spectrumdrop-', suffix='.partial', dir=self.config['directory']))
                 (job.stage / 'data').mkdir()
-                (job.stage / 'ready').mkdir()
                 job.phase = 'receiving'
                 for index, row in enumerate(job.files):
                     descriptor = os.open(job.stage / 'data' / str(index), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
@@ -387,27 +398,40 @@ class Node:
                 return job.public()
             if job.phase != 'receiving' or any(job.offsets[i] != row['size'] or job.hashes[i].hexdigest() != row['sha256'] for i, row in enumerate(job.files)):
                 raise TransferError('The transfer is incomplete or a file checksum does not match.')
-            destination = Path(self.config['directory']) / ('SpectrumDrop ' + time.strftime('%Y-%m-%d %H-%M-%S') + ' ' + job.id[:8])
-            if destination.exists():
-                raise TransferError('The destination already exists. Retry the transfer.')
+            destination = job.stage.parent
+            published = []
             try:
                 if any((job.stage / 'data' / str(index)).stat().st_size != row['size'] for index, row in enumerate(job.files)):
                     self.fail(job, 'A received file is incomplete on disk.')
                     raise TransferError(job.error)
-                for row in job.files:
-                    descriptor = os.open(job.stage / 'ready' / row['name'], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-                    os.close(descriptor)
                 for index, row in enumerate(job.files):
-                    os.replace(job.stage / 'data' / str(index), job.stage / 'ready' / row['name'])
-                os.rename(job.stage / 'ready', destination)
-                shutil.rmtree(job.stage)
-                job.stage = None
+                    source = job.stage / 'data' / str(index)
+                    identity = source.stat()
+                    name = Path(row['name'])
+                    for suffix in range(10000):
+                        target = destination / (name.name if not suffix else f'{name.stem}-{suffix}{name.suffix}')
+                        try:
+                            publish_file(source, target)
+                        except FileExistsError:
+                            continue
+                        published.append((identity, target))
+                        break
+                    else:
+                        raise FileExistsError(name.name)
             except OSError:
+                for identity, target in reversed(published):
+                    try:
+                        if os.path.samestat(target.lstat(), identity):
+                            target.unlink()
+                    except OSError:
+                        pass
                 self.fail(job, 'The receiver could not save the files. Check the save folder and available disk space.')
                 raise TransferError(job.error) from None
             job.phase = 'complete'
             job.folder = str(destination)
             job.updated = time.monotonic()
+            shutil.rmtree(job.stage, ignore_errors=True)
+            job.stage = None
         self.notify('SpectrumDrop received files', f'{len(job.files)} files saved in {destination.name}.')
         return job.public()
 

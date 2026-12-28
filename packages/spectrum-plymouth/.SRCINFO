@@ -1,15 +1,18 @@
-pkgbase = spectrum-plymouth
+pkgbase = igor-plymouth
 	pkgdesc = Animated Plymouth boot theme for SpectrumOS
 	pkgver = 1.0.2
-	pkgrel = 3
+	pkgrel = 4
 	url = https://spectrum.gibranlp.dev
 	arch = any
 	license = MIT
 	depends = plymouth
 	depends = python
+	provides = spectrum-plymouth=1.0.2-4
+	conflicts = spectrum-plymouth
+	replaces = spectrum-plymouth
 	options = !strip
 	options = !debug
-	source = spectrumos-source-1.0.0-d4f710fd4861739d.tar.zst
-	sha256sums = 6acb35fa20c45f3e834a8b82d636355e6b06ce32d664a39f4836d808500cec0e
+	source = spectrumos-source-1.0.0-63f3e88802fc86a2.tar.zst
+	sha256sums = f76ccde220307db4d2b81c8af79c2cef7dc064a176efe16fd2d69803bfd36798
 
-pkgname = spectrum-plymouth
+pkgname = igor-plymouth

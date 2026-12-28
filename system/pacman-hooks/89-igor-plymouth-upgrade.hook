@@ -2,6 +2,7 @@
 Operation = Upgrade
 Type = Package
 Target = spectrum-plymouth
+Target = igor-plymouth
 
 [Action]
 Description = Migrating the SpectrumOS Plymouth theme to Igor Linux...

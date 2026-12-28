@@ -105,7 +105,7 @@ if [ "$update_status" -eq 0 ] && [ "$migration_status" -eq 0 ]; then
         sudo "$stash_helper" --apply
         stash_status=$?
     else
-        printf 'Stash updater is missing; reinstall or update spectrum-desktop.\n' >&2
+        printf 'Stash updater is missing; reinstall or update igor-desktop.\n' >&2
         stash_status=1
     fi
 fi

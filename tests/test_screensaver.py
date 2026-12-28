@@ -26,7 +26,7 @@ class ScreensaverTests(unittest.TestCase):
             path = saver.config_path()
             path.parent.mkdir()
             path.write_text('{"personal":"preserved"}')
-            for key, values in [('enabled', ['off', 'on']), ('timeout', ['30', '180', '540', '600', '900']), ('lock_minutes', ['0', '1', '10', '15', '30']), ('effect', ['terminal', 'igor', 'questline', 'matrix'])]:
+            for key, values in [('enabled', ['off', 'on']), ('timeout', ['30', '180', '540', '600', '900']), ('lock_minutes', ['0', '1', '10', '15', '30']), ('effect', ['igor', 'questline', 'blackhole', 'matrix'])]:
                 for value in values:
                     saver.save(key, value)
                     self.assertEqual(json.loads(path.read_text())['personal'], 'preserved')
@@ -39,7 +39,7 @@ class ScreensaverTests(unittest.TestCase):
             saver.save('timeout', '180')
             original = saver.config_path().read_bytes()
             for key, value in [('enabled', 'yes'), ('timeout', '0'), ('timeout', '901'),
-                               ('timeout', '1; echo unsafe'), ('effect', 'bad'), ('effect', 'black-hole'), ('branding', '../logo'), ('bad', 'on')]:
+                               ('timeout', '1; echo unsafe'), ('effect', 'bad'), ('effect', 'black-hole'), ('effect', 'terminal'), ('branding', '../logo'), ('bad', 'on')]:
                 with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                     saver.save(key, value)
                 self.assertEqual(saver.config_path().read_bytes(), original)

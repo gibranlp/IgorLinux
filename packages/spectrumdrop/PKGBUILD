@@ -1,21 +1,22 @@
-pkgname=spectrumdrop
+pkgname=igor-drop
 pkgver=1.0.1
-pkgrel=2
+pkgrel=3
 pkgdesc='Igor Drop encrypted network sharing and native AirDrop file transfers'
+provides=("spectrumdrop=$pkgver-$pkgrel")
 arch=(x86_64)
 url='https://igor.gibranlp.dev'
 license=(MIT GPL-3.0-or-later GPL-2.0-only ISC)
 depends=(bash python python-libarchive-c keyutils openssl systemd polkit iproute2 iputils iw util-linux procps-ng libnotify xdg-utils wl-clipboard python-gobject libpcap libev libnl networkmanager python-pillow python-zeroconf python-ifaddr bluez python-dbus)
 makedepends=(cmake gcc gtest)
-conflicts=(omdrop omdrop-owl brcmfmac-awdl-dkms)
-replaces=(omdrop omdrop-owl)
+conflicts=(spectrumdrop omdrop omdrop-owl brcmfmac-awdl-dkms)
+replaces=(spectrumdrop omdrop omdrop-owl)
 install=spectrumdrop.install
 options=(!debug)
-_source_revision=d4b495c0d0a8a379
+_source_revision=63f3e88802fc86a2
 _source_version=1.0.0
 _source_root="spectrumos-source-$_source_version"
 source=("spectrumos-source-$_source_version-$_source_revision.tar.zst")
-sha256sums=('22037240b8107c3684ef2e2169148408dd94da7a8d0873fb6a380f01febf3c5b')
+sha256sums=('f76ccde220307db4d2b81c8af79c2cef7dc064a176efe16fd2d69803bfd36798')
 
 build() {
     "$srcdir/$_source_root/integrations/spectrumdrop/build" "$srcdir/$_source_root" "$srcdir/build"

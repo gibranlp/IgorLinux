@@ -66,4 +66,4 @@ print(json.dumps({'recorded':request['action']=='drink_water'}))
     assert len([call for call in calls if call['action']=='drink_water' and call.get('reminder_token')=='native-drink'])==1,calls
     assert len([call for call in calls if call['action']=='drink_water' and call.get('reminder_token')=='compact-drink'])==1,calls
     assert not any(call['action']=='drink_water' and call.get('reminder_token')=='native-dismiss' for call in calls),calls
-    print('Verified a single drink request, persistent reminder dismissal, and wallpaper-based Questline notification palettes.')
+    print('Verified a single drink request, persistent reminder dismissal, and fixed Swarm and Hydration notification colors.')

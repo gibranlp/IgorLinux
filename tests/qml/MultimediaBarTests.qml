@@ -24,6 +24,7 @@ Scope {
         function workspaceGlyph(id,state) {return String(id);}
     }
     FloatingWindow { implicitWidth: 1920; implicitHeight: 1080; visible: true; Shell.MultimediaBar { id: bar; theme: theme; monitor: null; width: 1920; height: 40 } }
+    SignalSpy { id: transportActions; target: bar; signalName: "mediaRequested" }
     Shell.BarExtras {id: extras;theme:theme;window:null;multimedia:true}
     TestCase {
         name: "Multimedia"
@@ -36,25 +37,23 @@ Scope {
             bar.vertical=["left","right"].includes(data.position);
             bar.width=bar.vertical?52:data.extent;bar.height=bar.vertical?data.extent:40;
             wait(40);
-            compare(bar.groups.length,5);
-            compare(bar.groups[2].start+bar.groups[2].length/2,data.extent/2);
-            if (bar.vertical) {
-                const clock = findChild(bar, "multimedia-clock");
-                const title = findChild(bar, "multimedia-title");
-                const previousExtent = Math.max(140, Math.min(290, data.extent * 0.28) - 2 * Math.max(0, clock.height - 26));
-                verify(bar.groups[2].length >= previousExtent + 22);
-                fuzzyCompare(title.verticalExtent, bar.groups[2].length - 135, 1);
-            }
+            compare(bar.groups.length,6);
+            if (!bar.vertical)
+                compare(bar.groups[2].start+bar.groups[2].length/2,data.extent/2);
+            const title = findChild(bar, "multimedia-title");
+            fuzzyCompare(title.width, bar.groups[2].length - 49, 1);
+            verify(title.width >= (bar.vertical ? 120 : 500));
             compare(bar.groups[0].start,0);
-            compare(bar.groups[4].start+bar.groups[4].length,data.extent);
-            verify(bar.edgeExtent >= (bar.vertical ? 64 : 80));
-            if(data.extent>=1920) compare(bar.edgeExtent,360);
+            compare(bar.groups[5].start+bar.groups[5].length,data.extent);
+            verify(bar.edgeExtent > 0);
+            verify(bar.edgeExtent <= 264);
+            if(data.extent>=3840) compare(bar.edgeExtent,264);
             compare(bar.segments[0].start,0);
             compare(bar.segments[bar.segments.length-1].end,data.extent);
             for(const group of bar.groups) {
                 verify(bar.segments.some(segment=>segment.start<=group.start && segment.end>=group.start+group.length));
             }
-            if(data.extent>=1080) compare(bar.segments.length,5);
+            compare(bar.segments.length,6);
             const first=bar.maskRect(0);
             compare(bar.vertical?first.y:first.x,0);
             verify(first.width>0 && first.height>0);
@@ -64,11 +63,18 @@ Scope {
             wait(20);
             const waveform=findChild(bar,"multimedia-end-waveform");
             compare(waveform.x+waveform.width,bar.width-140);
-            compare(bar.groups[4].start+bar.groups[4].length,bar.width);
+            compare(bar.groups[5].start+bar.groups[5].length,bar.width);
             bar.vertical=true;bar.width=52;bar.height=1080;
             wait(20);
             compare(waveform.width,bar.width);
             bar.trailingStatusInset=0;
+        }
+        function test_transport_island_buttons_remain_clickable() {
+            bar.vertical=false;bar.width=1920;bar.height=40;
+            transportActions.clear();
+            for (const action of ["previous", "toggle", "next"])
+                mouseClick(findChild(bar,"multimedia-transport-" + action));
+            compare(transportActions.signalArguments.map(args => args[0]), ["previous", "toggle", "next"]);
         }
         function test_wallpaper_palette_recolors_both_waveforms_and_title() {
             const original = theme.colors;

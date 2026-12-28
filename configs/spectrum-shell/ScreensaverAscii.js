@@ -29,13 +29,52 @@ const closedEye = ["        ", "        ", "  \\__/  ", "        "];
 const eyePatch = [": .--. :", "-/####\\-", ":\\####/:", ": '--' :"];
 const eyeRow = 8;
 const eyeColumns = [12, 31];
+// Posiciones del mapa simple; cada vuelta muestra las siguientes seis paradas de la historia.
 const route = [
-    { x: 6, y: 18, name: "[O] CAMPAIGN" },
-    { x: 21, y: 11, name: "[O] SCROLLS" },
-    { x: 35, y: 15, name: "[O] QUESTS" },
-    { x: 48, y: 8, name: "[O] FOCUS" },
-    { x: 62, y: 12, name: "[O] TREASURY" },
-    { x: 75, y: 6, name: "[O] ARCHIVE" }
+    { x: 3, y: 18 }, { x: 17, y: 11 }, { x: 31, y: 15 }, { x: 44, y: 8 }, { x: 57, y: 12 }, { x: 66, y: 6 }
+];
+// Book I, The Chronicle of the Six Orders, en el orden del libro. Las citas vienen de sus capítulos.
+const story = [
+    { place: "THE VOID", art: "void", chapter: "PROLOGUE: BEFORE THE FIRST CURSOR",
+        lines: ["The Void was not empty.", "It contained every thing that had almost happened."] },
+    { place: "THE FIRST SPROUT", art: "sprout", chapter: "PROLOGUE: BEFORE THE FIRST CURSOR",
+        lines: ["She went outside and pulled one weed.", "In the Void-born Realm, the gray soil split."] },
+    { place: "THE CHRONICLE", art: "chronicle", chapter: "PROLOGUE: BEFORE THE FIRST CURSOR",
+        lines: ["\"I brought this back,\" she said. The blinking line moved.", "It existed to remember return."] },
+    { place: "ARCHIVE DISTRICT", art: "archive", chapter: "CHAPTER 1: THE AGE OF OPEN TABS",
+        lines: ["Pell used seventy-three Reference Leaves. He was given a chair.", "The Realm has learned to preserve what it has not learned to finish."] },
+    { place: "ASTERFALL", art: "broken", chapter: "CHAPTER 2: THE RISE OF THE GREAT BACKLOG",
+        lines: ["The bridge entered its fourteenth year of preparatory excellence.", "The ravine remained open."] },
+    { place: "BELLWETHER", art: "school", chapter: "CHAPTER 2: THE RISE OF THE GREAT BACKLOG",
+        lines: ["The schoolhouse sank six inches into the ground.", "Not destroyed. Delayed."] },
+    { place: "THE LANTERN LINE", art: "lanterns", chapter: "CHAPTER 2: THE RISE OF THE GREAT BACKLOG",
+        lines: ["The fog thickened again. This time, it crossed the lantern line.", "A road worker gave it a name: the Great Backlog."] },
+    { place: "ASTERION'S ROOM", art: "page", chapter: "CHAPTER 3: THE FIRST CURSOR",
+        lines: ["At the center of the blank page, a single line blinked.", "Asterion wrote: Hello World. The page answered with light."] },
+    { place: "THE EVERGROWTH", art: "tree", growth: 0.35, chapter: "CHAPTER 4: THE FOUNDING OF QUESTLINE",
+        lines: ["\"Not one quest,\" said the child. \"A line of them.\"", "Words appeared beneath the drawing: Questline."] },
+    { place: "THE SALT TOWNS", art: "scale", chapter: "CHAPTER 6: THE ARCH ACCOUNTANTS",
+        lines: ["Ilyra of the Narrow Ink traced every sack of grain.", "Delivered is not the same as received."] },
+    { place: "THE CLOCK MARKETS", art: "terminal", chapter: "CHAPTER 7: THE CODE WARLOCKS",
+        lines: ["Beneath the oldest bell tower, Tamsin Vale found a terminal awake.", "The machine will obey the command. The command may not obey the intent."] },
+    { place: "THE INFINITE LIBRARY", art: "library", chapter: "CHAPTER 8: THE MIND SAGES",
+        lines: ["No one planned the Infinite Library.", "Remember so that you may return."] },
+    { place: "SELLA'S WORKSHOP", art: "workshop", chapter: "CHAPTER 9: THE TASK PALADINS",
+        lines: ["On the fourth morning, she nearly stopped. Then she repaired a shelf peg.", "Finish what you start."] },
+    { place: "LORNBRIDGE", art: "town", chapter: "CHAPTER 10: THE SYSTEMS ARCHITECTS",
+        lines: ["For six months, Lornbridge was a triumph of process. No one could find the bread.", "The map is not the city."] },
+    { place: "BELLWETHER ABBEY", art: "timer", chapter: "CHAPTER 11: THE TIME CHRONOMANCERS",
+        lines: ["Marello owned a small red kitchen timer shaped like a tomato.", "Begin before the mind negotiates."] },
+    { place: "THE EVERGROWTH", art: "tree", growth: 0.7, chapter: "PART III: THE EVERGROWTH",
+        lines: ["Ilen Marr fixed a latch. On a high branch, one small leaf opened.", "The tree isn't measuring strength. It's measuring consistency."] },
+    { place: "THE SOUTH TERRACE", art: "coins", chapter: "PART IV: THE REALM REBUILDS",
+        lines: ["King Hadrien laid a thousand gold tokens at the roots. Nothing happened.", "They were spent on roads. The Evergrowth put out leaves then."] },
+    { place: "BREN GORGE", art: "gorge", chapter: "PART V: THE COUNCIL OF THE SIX ORDERS",
+        lines: ["Six people under a canvas shelter changed the plan.", "Bren Gorge winter span completed."] },
+    { place: "THE COUNCIL OF THE SIX", art: "council", growth: 1, chapter: "PART V: THE COUNCIL OF THE SIX ORDERS",
+        lines: ["Six traditions recognized beneath The Evergrowth.", "The Realm entered the Age of the Six Orders."] },
+    { place: "BEYOND THE LANTERNS", art: "backlog", chapter: "PART V: THE COUNCIL OF THE SIX ORDERS",
+        lines: ["The Great Backlog was not defeated. It waited still.", "At dawn, the Chronicle opened again. There was work to record."] }
 ];
 const cases = [
     {
@@ -171,13 +210,6 @@ const cases = [
         ]
     }
 ];
-const transmissions = [
-    "FIELD LOG    // IGOR FOUND THE MISSING SCROLL",
-    "FOCUS TIMER  // THE NEXT QUEST CAN WAIT",
-    "TREASURY     // PIRATE IGOR COUNTED THE COINS TWICE",
-    "ARCHIVE      // STAR TROOPER BEACON RECEIVED"
-];
-
 function hash(seed) {
     const value = Math.imul(seed ^ (seed >>> 16), 0x45d9f3b);
     return (value >>> 0) / 4294967296;
@@ -284,6 +316,7 @@ function atlas(frame, elapsed, cycle) {
             if ((x + 1) % 6 === 0) put(frame, x, y, "-", 0);
     }
     const current = Math.min(route.length - 1, Math.floor(time / 3.4));
+    const chapterAt = index => story[(cycle * route.length + index) % story.length];
     for (let index = 1; index < route.length; ++index) {
         const from = route[index - 1];
         const to = route[index];
@@ -298,20 +331,56 @@ function atlas(frame, elapsed, cycle) {
     }
     for (let index = 0; index < route.length; ++index) {
         const node = route[index];
-        const name = index === current ? node.name.replace("[O]", "[*]") : node.name;
+        const name = (index === current ? "[*] " : "[O] ") + chapterAt(index).place;
         frame.fill(0, node.y * columns + node.x, node.y * columns + node.x + name.length);
         write(frame, node.x, node.y, name, index === current ? 3 : index < current ? 1 : 2);
     }
-    const message = transmissions[cycle % transmissions.length];
-    const length = Math.min(message.length, Math.max(0, Math.floor((time - 1) * 16)));
-    frame.fill(0, 24 * columns, 27 * columns);
-    center(frame, 24, message.slice(0, length) + (tick % 16 < 8 ? "_" : ""), 2);
-    center(frame, 26, "[ " + (time < 20.4 ? "TRACING ROUTE" : "ROUTE ARCHIVED") + " ]", 1);
+    const chapter = chapterAt(current);
+    const typed = Math.floor((time - current * 3.4) * 48);
+    frame.fill(0, 23 * columns, 28 * columns);
+    center(frame, 23, "[ " + chapter.chapter + " ]", 1);
+    center(frame, 25, chapter.lines[0].slice(0, typed), 2);
+    center(frame, 26, chapter.lines[1].slice(0, Math.max(0, typed - chapter.lines[0].length)), 2);
+}
+
+function blackHole(frame, elapsed) {
+    const tick = Math.floor(elapsed * 20);
+    specks(frame, tick);
+    // Los mundos de Interstellar dan vuelta y media, de uno en uno: atrás los tapa el hoyo y adelante no.
+    const life = (elapsed % 120 - 1) / 84;
+    const angle = Math.PI * (0.5 + 3 * life);
+    const world = ["(~) MILLER'S PLANET", "(*) MANN'S PLANET", "(o) EDMUNDS' PLANET"][Math.floor(elapsed / 120) % 3];
+    const far = 40 + 60 * Math.max(0, 0.1 - life, life - 0.9) * 10;
+    const orbit = () => write(frame, Math.round(columns / 2 - Math.sin(angle) * far) - 1,
+        Math.round(rows / 2 + Math.cos(angle) * 10), world, 2);
+    const passing = life > 0 && life < 1;
+    if (passing && Math.cos(angle) <= 0) orbit();
+    for (let y = 0; y < rows; ++y)
+        for (let x = 0; x < columns; ++x) {
+            const dx = (x - columns / 2) / 2.1;
+            const dy = y - rows / 2;
+            const ring = Math.hypot(dx, dy);
+            const band = Math.hypot(dx / 20, dy / 2.4);
+            const swirl = Math.sin(Math.atan2(dy * 4, dx) * 5 - elapsed * 3.2 + ring);
+            if (ring < 6.2 && !(dy > 0 && band > 0.45 && band < 1)) frame[y * columns + x] = 0;
+            else if (ring < 8.4) put(frame, x, y, swirl > 0 ? "#" : "+", ring < 7.2 ? 3 : 1);
+            else if (band < 1) put(frame, x, y, swirl > 0 ? "=" : "-", band < 0.6 ? 1 : 2);
+        }
+    // Los planetas se achican conforme caen en espiral.
+    for (let index = 0; index < 3; ++index) {
+        const left = 1 - (elapsed / 21 + index / 3) % 1;
+        const angle = index * 2.4 + 7 * (1 - Math.pow(left, 0.33));
+        const x = Math.round(columns / 2 + Math.cos(angle) * 42 * Math.pow(left, 0.45));
+        const y = Math.round(rows / 2 + Math.sin(angle) * 12 * Math.pow(left, 0.45));
+        write(frame, x - 1, y, left > 0.5 ? "(@)" : left > 0.15 ? "o" : ".", 3);
+    }
+    if (passing && Math.cos(angle) > 0) orbit();
 }
 
 function render(effect, elapsed) {
     const frame = new Uint16Array(frameSize);
     if (effect === "igor") igor(frame, elapsed, Math.floor(elapsed / 22));
+    else if (effect === "blackhole") blackHole(frame, elapsed);
     else atlas(frame, elapsed, Math.floor(elapsed / 25));
 
     const planes = [[], [], [], []];

@@ -116,3 +116,11 @@ the current Hyprland shortcut defaults, import the complete candidate set, and
 publish it through the normal signed channel workflow. Existing snapshots remain
 unchanged until publication. The ISO's `check-bundled-apps` preflight requires the
 Magnet package, Desktop dependency, engine binary, launcher, adapter, and widget.
+
+## Igor package names
+
+The Igor Linux Stable channel uses Igor names for the distribution packages,
+including `igor-base`, `igor-desktop`, `igor-companion`, and `igor-drop`.
+A normal full Pacman upgrade offers to replace the corresponding old packages.
+The repository ID, signing key, service names, and user data paths stay the same.
+The recipe directory mapping and clean build order are in `scripts/spectrum-repo`.

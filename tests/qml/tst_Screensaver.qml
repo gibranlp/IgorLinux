@@ -28,17 +28,23 @@ Item {
         y: 490; width: 600; height: 210
         colors: theme.colors
     }
-    Shell.ScreensaverTerminal {
-        id: terminal
-        y: 305; width: 600; height: 395
-        colors: theme.colors
-        visible: false
-    }
     Shell.ScreensaverAscii {
         id: ascii
         width: 600; height: 395
         colors: theme.colors
         effect: "igor"
+        visible: false
+    }
+    Shell.ScreensaverIgor {
+        id: igorScene
+        width: 600; height: 395
+        colors: theme.colors
+        visible: false
+    }
+    Shell.ScreensaverIgorLoader {
+        id: igorLoader
+        width: 600; height: 395
+        colors: theme.colors
         visible: false
     }
     TestCase {
@@ -50,7 +56,6 @@ Item {
             theme.commands = []; theme.screensaverBusy = false;
             theme.screensaverSettings = {enabled: true, timeout: 180};
             scene.running = false; scene.visible = true;
-            terminal.running = false; terminal.visible = false;
             ascii.running = false; ascii.visible = false;
             selectedPlayer.isPlaying = false; videoPlayer.isPlaying = false; videoWindow.fullscreen = false;
             activity.players = [selectedPlayer, videoPlayer]; activity.windows = [videoWindow];
@@ -126,14 +131,15 @@ Item {
             compare(theme.commands[3], ["timeout", 900]);
             compare(findChild(controls, "screensaver-branding-logo"), null);
             compare(findChild(controls, "screensaver-effect-rain"), null);
-            mouseClick(findChild(controls, "screensaver-effect-terminal"));
-            compare(theme.commands[4], ["effect", "terminal"]);
+            compare(findChild(controls, "screensaver-effect-terminal"), null);
             mouseClick(findChild(controls, "screensaver-preview"));
-            compare(theme.commands[5], ["preview"]);
+            compare(theme.commands[4], ["preview"]);
             mouseClick(findChild(controls, "screensaver-effect-igor"));
-            compare(theme.commands[6], ["effect", "igor"]);
+            compare(theme.commands[5], ["effect", "igor"]);
             mouseClick(findChild(controls, "screensaver-effect-questline"));
-            compare(theme.commands[7], ["effect", "questline"]);
+            compare(theme.commands[6], ["effect", "questline"]);
+            mouseClick(findChild(controls, "screensaver-effect-blackhole"));
+            compare(theme.commands[7], ["effect", "blackhole"]);
         }
         function test_ascii_scenes_animate_and_use_only_ascii() {
             ascii.effect = "igor";
@@ -150,11 +156,11 @@ Item {
             ascii.effect = "questline";
             ascii.renderFrame(7);
             const map = ascii.planes.join("");
-            verify(map.includes("TREASURY"));
+            verify(map.includes("ASTERFALL"));
             verify(map.includes("[*]"));
             ascii.renderFrame(29);
-            verify(ascii.planes.join("").includes("FOCUS TIMER"));
-            for (const effect of ["igor", "questline"]) {
+            verify(ascii.planes.join("").includes("At the center of"));
+            for (const effect of ["igor", "questline", "blackhole"]) {
                 ascii.effect = effect;
                 for (const time of [0, 4.2, 12, 21, 34, 58]) {
                     ascii.renderFrame(time);
@@ -166,41 +172,217 @@ Item {
             }
             ascii.visible = true;
             ascii.running = true;
-            tryVerify(() => ascii.elapsed > 0);
+            if (!igorLoader.gpu) tryVerify(() => ascii.elapsed > 0);
             ascii.visible = false;
             verify(!ascii.animating);
         }
-        function test_terminal_replays_stages_and_stops_when_hidden() {
-            terminal.visible = true;
-            terminal.elapsed = 5.55;
-            verify(terminal.terminalText(0, 12).includes("candidate:"));
-            verify(!terminal.terminalText(1, 12).includes("role changed"));
-            terminal.elapsed = terminal.authenticatedAt - 0.7;
-            verify(terminal.terminalText(0, 12).includes("challenge ["));
-            verify(!terminal.terminalText(1, 12).includes("role changed"));
-            verify(terminal.terminalText(1, 12).includes("Igor agent"));
-            verify(terminal.terminalText(3, 12).includes("Questline beacon"));
-            terminal.elapsed = terminal.privilegedAt + 3.2;
-            verify(terminal.terminalText(1, 12).includes("root@sim-07"));
-            verify(terminal.terminalText(2, 12).includes("UFO-041"));
-            terminal.elapsed = terminal.transferAt + 1.2;
-            verify(terminal.terminalText(2, 12).includes("copy ["));
-            verify(terminal.terminalText(3, 12).includes("0x"));
-            terminal.elapsed = terminal.transferEnd + 0.9;
-            verify(terminal.terminalText(2, 12).includes("transfer complete"));
-            verify(terminal.terminalText(2, 12).includes("IGOR_FIELD_NOTES"));
-            terminal.elapsed = 54;
-            terminal.elapsed += terminal.privilegedAt + 3;
-            verify(terminal.terminalText(2, 12).includes("VAULT-09"));
-            const cursors = [0, 1, 2, 3].map(index => terminal.cursorVisible(index, 0.22));
-            verify(cursors.includes(true) && cursors.includes(false));
-            for (let index = 0; index < cursors.length; index++)
-                verify(Array.from({length: 20}, (_, sample) => terminal.cursorVisible(index, sample / 20))
-                    .some(visible => visible !== cursors[index]));
-            terminal.running = true;
-            tryVerify(() => terminal.elapsed > 0);
-            terminal.visible = false;
-            verify(!findChild(terminal, "screensaver-terminal-clock").running);
+        function test_igor_changes_outfit_only_while_hidden() {
+            verify(igorScene.outfits.includes("none"));
+            verify(igorScene.outfits.includes("pirate"));
+            igorScene.firstOutfit = 0;
+            igorScene.mode = "igor";
+            igorScene.elapsed = igorScene.visitLength / 2;
+            compare(igorScene.presence, 1);
+            const seen = [];
+            let previous = igorScene.outfit;
+            for (let time = 0; time < igorScene.visitLength * igorScene.outfits.length; time += 0.05) {
+                igorScene.elapsed = time;
+                if (igorScene.outfit !== previous && time > 0) verify(igorScene.presence < 0.02);
+                previous = igorScene.outfit;
+                if (!seen.includes(previous)) seen.push(previous);
+            }
+            compare(seen.length, igorScene.outfits.length);
+        }
+        function test_igor_only_appears_in_his_own_saver() {
+            verify(findChild(igorScene, "screensaver-igor"));
+            for (const mode of ["matrix", "atlas"]) {
+                igorScene.mode = mode;
+                tryVerify(() => findChild(igorScene, "screensaver-igor") === null);
+            }
+            igorScene.mode = "igor";
+            tryVerify(() => findChild(igorScene, "screensaver-igor") !== null);
+        }
+        function test_black_hole_swallows_planets_and_random_igors() {
+            igorScene.mode = "blackhole";
+            tryVerify(() => findChild(igorScene, "screensaver-igor") !== null);
+            igorScene.chanceSeed = 0.37;
+            const cats = {};
+            const planets = {};
+            for (let time = 0; time < 280; time += 0.1) {
+                igorScene.elapsed = time;
+                compare(igorScene.bodies.length, 6);
+                igorScene.bodies.forEach((body, slot) => {
+                    if (body.kind < 0) return;
+                    compare(body.kind >= 10, slot > 2);
+                    if (body.kind >= 10) compare(body.kind - 10, slot - 3);
+                    const tracks = slot > 2 ? cats : planets;
+                    if (!tracks[body.number]) tracks[body.number] = {first: body};
+                    else verify(body.radius <= tracks[body.number].last.radius);
+                    tracks[body.number].last = body;
+                });
+            }
+            const arrivals = Object.values(cats).map(track => track.first);
+            verify(arrivals.length >= 3 && arrivals.length < Object.keys(planets).length / 2);
+            let visits = 0;
+            for (let number = 1; number <= 1000; number++) {
+                igorScene.elapsed = number * 7 + 10;
+                if (igorScene.fallingBody(number, true).kind >= 10) visits++;
+            }
+            verify(visits > 170 && visits < 270);
+            const sizes = [];
+            for (let number = 0; number < 1000; number++) sizes.push(igorScene.fallingBody(number, true).size);
+            const giants = sizes.filter(size => size > 3).length;
+            verify(giants > 30 && giants < 120);
+            verify(Math.min(...sizes) < 1.4 && Math.max(...sizes) > 4);
+            // Nadie desaparece de golpe: el tamaño baja poco a poco hasta casi nada.
+            for (let number = 0; number < 30; number++) {
+                let previous = -1;
+                for (let time = number * 7 + 12; time <= number * 7 + 21; time += 0.05) {
+                    igorScene.elapsed = time;
+                    const body = igorScene.fallingBody(number, true);
+                    if (previous >= 0) verify(Math.abs(previous - body.place.w) < 0.15);
+                    previous = body.place.w;
+                }
+                verify(previous < 0.05);
+                igorScene.elapsed = number * 7 + 20.995;
+                compare(igorScene.fallingBody(number, true).kind, -1);
+            }
+            igorScene.mode = "igor";
+        }
+        function test_interstellar_worlds_orbit_one_at_a_time() {
+            igorScene.mode = "blackhole";
+            const label = findChild(igorScene, "screensaver-world");
+            const names = [];
+            let empty = 0;
+            for (let turn = 0; turn < 3; turn++) {
+                let behind = 0, front = 0, last = null;
+                for (let time = 0; time < 120; time += 0.25) {
+                    igorScene.elapsed = turn * 120 + time;
+                    const orb = igorScene.orbiter;
+                    if (!orb) { empty++; last = null; continue; }
+                    // Siempre afuera del disco: gira, pero nunca cae.
+                    verify(orb.radius > 10.5);
+                    if (last) verify(Qt.vector3d(orb.place.x - last.x, orb.place.y - last.y, orb.place.z - last.z).length() < 1.6);
+                    else verify(orb.place.w < 0.1 && orb.x < -0.89);
+                    if (Math.abs(orb.x) < 0.1 && orb.depth > 17 && (!last || last.away !== true)) behind++;
+                    if (Math.abs(orb.x) < 0.1 && orb.depth < 17 && (!last || last.close !== true)) front++;
+                    if (orb.depth < 17) verify(Math.abs(orb.y) + orb.reach < 0.5);
+                    if (Math.abs(orb.x) < 0.1 && orb.depth > 17) compare(orb.clear, 0);
+                    last = {x: orb.place.x, y: orb.place.y, z: orb.place.z,
+                        away: Math.abs(orb.x) < 0.1 && orb.depth > 17, close: Math.abs(orb.x) < 0.1 && orb.depth < 17};
+                    if (orb.clear > 0 && !names.includes(label.text)) names.push(label.text);
+                }
+                compare(behind, 2);
+                compare(front, 1);
+            }
+            compare(names, ["MILLER'S PLANET", "MANN'S PLANET", "EDMUNDS' PLANET"]);
+            verify(empty > 300);
+            igorScene.mode = "igor";
+            compare(igorScene.orbiter, null);
+        }
+        function test_matrix_spells_the_phrase_only_now_and_then() {
+            igorScene.mode = "matrix";
+            compare(igorScene.glyphs.slice(-10), "IGOR LINUX");
+            const columns = new Set();
+            let visible = 0;
+            let falls = 0;
+            let previous = -1;
+            for (let time = 0; time < 450; time += 0.1) {
+                igorScene.elapsed = time;
+                const head = igorScene.phraseHead;
+                if (head >= 0) {
+                    visible++;
+                    if (previous < 0) falls++;
+                    else verify(head > previous);
+                    verify(igorScene.phraseColumn > 0 && igorScene.phraseColumn < igorScene.columns);
+                    columns.add(igorScene.phraseColumn);
+                } else if (previous >= 0) {
+                    verify(previous - igorScene.phrase.length >= igorScene.rows);
+                }
+                previous = head;
+            }
+            compare(falls, 10);
+            verify(columns.size > 3);
+            verify(visible < 4500 / 3);
+            igorScene.mode = "igor";
+            igorScene.elapsed = 8;
+            compare(igorScene.phraseHead, -1);
+        }
+        function test_black_hole_wardrobe_is_shuffled_without_repeats() {
+            const deck = igorScene.shuffled(igorScene.outfits);
+            compare(deck.slice().sort(), igorScene.outfits.slice().sort());
+            const firsts = new Set();
+            for (let index = 0; index < 60; index++) firsts.add(igorScene.shuffled(igorScene.outfits)[0]);
+            verify(firsts.size > 3);
+            igorScene.wardrobe = deck;
+            const worn = new Set();
+            for (let number = -2; number < deck.length - 2; number++) worn.add(igorScene.floatingOutfit(number));
+            compare(worn.size, deck.length);
+        }
+        function test_atlas_tells_the_book_in_order() {
+            igorScene.mode = "atlas";
+            const places = [];
+            let previous = -1;
+            for (let time = 0; time < igorScene.legLength * 20; time += 0.25) {
+                igorScene.elapsed = time;
+                verify(igorScene.travelerX >= previous);
+                previous = igorScene.travelerX;
+                if (places[places.length - 1] !== igorScene.chapter.place) places.push(igorScene.chapter.place);
+                // El dibujo de la parada actual siempre está puesto y cabe en la pantalla.
+                const slots = [];
+                for (let slot = 0; slot < igorScene.stopsInView; slot++) slots.push(igorScene.stopFor(slot));
+                compare(new Set(slots).size, slots.length);
+                const landmark = findChild(igorScene, "screensaver-landmark-" + slots.indexOf(igorScene.currentStop));
+                compare(landmark.kind, igorScene.chapter.art);
+                verify(landmark.opacity > 0.9 && landmark.y > 0);
+                verify(typeof landmark["draw_" + landmark.kind] === "function", landmark.kind);
+            }
+            compare(places.length, 21);
+            compare(places[0], "THE VOID");
+            compare(places[8], "THE EVERGROWTH");
+            compare(places[19], "BEYOND THE LANTERNS");
+            compare(places[20], "THE VOID");
+            const growth = [8, 15, 18].map(stop => igorScene.storyAt(stop).growth);
+            verify(growth[0] < growth[1] && growth[1] < growth[2]);
+            // Las dos líneas terminan de escribirse antes de volver a caminar y de cambiar de lugar.
+            for (let stop = 0; stop < 20; stop++) {
+                igorScene.elapsed = igorScene.legLength * (stop + 1) + 5.3;
+                verify(igorScene.currentStop === stop + 1);
+                verify(igorScene.typed > igorScene.chapter.lines.join("").length);
+                verify(igorScene.chapter.lines.every(line => line.length <= 92));
+            }
+            igorScene.elapsed = igorScene.legLength * 2 + 5.5;
+            verify(igorScene.typed < 4);
+            igorScene.mode = "igor";
+        }
+        function test_igor_scene_stops_when_hidden() {
+            igorScene.visible = true; igorScene.running = true;
+            tryVerify(() => igorScene.elapsed > 0);
+            igorScene.visible = false;
+            verify(!findChild(igorScene, "screensaver-igor-clock").running);
+            const elapsed = igorScene.elapsed;
+            igorScene.advance(0.1); compare(igorScene.elapsed, elapsed);
+            igorScene.running = false;
+        }
+        function test_igor_scene_follows_palette() {
+            const previous = theme.colors;
+            theme.colors = Object.assign({}, previous, {accent: "#ff8866", background: "#101820"});
+            tryVerify(() => Qt.colorEqual(igorScene.background, "#101820"), 4000);
+            theme.colors = previous;
+        }
+        function test_igor_scene_falls_back_without_gpu() {
+            compare(igorLoader.fallback, !igorLoader.gpu);
+            if (!igorLoader.gpu) skip("GPU renderer required for shader assertion");
+            igorLoader.visible = true; igorLoader.running = true;
+            tryVerify(() => igorLoader.live, 3000);
+            igorLoader.item.elapsed = 6; wait(150);
+            const image = grabImage(igorLoader);
+            let lit = 0;
+            for (let y = 0; y < image.height; y += 3)
+                for (let x = 0; x < image.width; x += 3) if (image.blue(x, y) > 90) lit++;
+            verify(lit > 100);
+            verify(!igorLoader.fallback);
+            igorLoader.running = false; igorLoader.visible = false;
         }
         function test_busy_disables_actions() {
             theme.screensaverBusy = true;
@@ -277,12 +459,18 @@ Item {
         }
         function test_rain_remains_animated_after_old_branding_times() {
             const canvas = findChild(scene, "screensaver-canvas");
+            const atlas = findChild(scene, "screensaver-glyph-atlas");
+            tryCompare(atlas, "ready", true);
             for (const time of [2, 21, 57, 150]) {
                 scene.elapsed = time;
-                canvas.requestPaint(); wait(40);
+                let painted = scene.paintedFrames;
+                canvas.requestPaint();
+                tryVerify(() => scene.paintedFrames > painted);
                 const first = grabImage(scene);
                 scene.elapsed = time + 0.17;
-                canvas.requestPaint(); wait(40);
+                painted = scene.paintedFrames;
+                canvas.requestPaint();
+                tryVerify(() => scene.paintedFrames > painted);
                 const second = grabImage(scene);
                 let lit = 0;
                 let changed = 0;

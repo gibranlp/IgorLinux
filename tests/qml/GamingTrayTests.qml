@@ -90,6 +90,7 @@ Scope {
             const hotspot=findChild(tray,"gaming-tray-hotspot");
             mouseMove(hotspot,16,4);
             tryCompare(tray,"expanded",true,1000);
+            verify(!findChild(tray,"gaming-tray-hotspot-window").visible);
             const surface=findChild(tray,"gaming-tray-surface");
             mouseMove(hotspot,hotspot.width+80,hotspot.height+80);
             mouseMove(surface,20,20);wait(100);verify(tray.expanded);

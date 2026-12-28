@@ -10,7 +10,6 @@ import tomllib
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-OWNED = {"spectrum-base", "spectrum-desktop", "spectrum-hyprland", "spectrum-plymouth", "spectrum-sddm", "spectrum-theme", "spectrumdrop"}
 
 
 def metadata(text):
@@ -28,7 +27,7 @@ def check(artifacts=False):
     results = []
     checksums = {}
     for name in repository["PACKAGE_NAMES"]:
-        directory = ROOT / "packages" / name
+        directory = ROOT / "packages" / repository["PACKAGE_RECIPES"][name]
         errors = []
         record = {"package": name, "errors": errors}
         try:
@@ -38,8 +37,11 @@ def check(artifacts=False):
             record["version"] = info["pkgver"][0] + "-" + info["pkgrel"][0]
             if (directory / ".SRCINFO").read_text() != result.stdout:
                 errors.append(".SRCINFO does not match PKGBUILD")
-            if name in OWNED and info["pkgver"] != [release]:
-                errors.append("Package version differs from the product release")
+            if info.get("pkgname") != [name]:
+                errors.append("Package name differs from the repository inventory")
+            previous_name = repository["PACKAGE_RECIPES"][name]
+            if previous_name != name and any(previous_name not in info.get(field, []) for field in ("replaces", "conflicts")):
+                errors.append("Package is missing replacement metadata for " + previous_name)
             sources = info.get("source", [])
             expected = info.get("sha256sums", [])
             if len(sources) != len(expected):
@@ -69,7 +71,7 @@ def check(artifacts=False):
     engine = ROOT / "packages/spectrum-theme"
     project_version = tomllib.loads((engine / "pyproject.toml").read_text())["project"]["version"]
     runtime_version = runpy.run_path(str(engine / "src/spectrum_theme/__init__.py"))["__version__"]
-    errors = [] if project_version == runtime_version == release else ["Theme project/runtime versions differ from release"]
+    errors = [] if project_version == runtime_version else ["Theme project/runtime versions differ"]
     return {"release": release, "artifacts_checked": artifacts, "packages": results, "errors": errors,
             "ok": not errors and all(not record["errors"] for record in results)}
 

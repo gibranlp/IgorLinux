@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls as Controls
 
 ColumnLayout {
     id: calendar
@@ -9,6 +10,7 @@ ColumnLayout {
     property bool loaded: false
     property var appointments: []
     property var evolution: null
+    property Item eventEditorHost: parent
     property bool sourcesExpanded: false
     signal eventRequested(var event)
     signal evolutionRequested()
@@ -23,6 +25,29 @@ ColumnLayout {
     readonly property var selectedEntries: entries.filter(item => item.date === selectedDate)
     signal itemRequested(string taskId, string stepId)
     spacing: 12
+
+    component EventField: Controls.TextField {
+        id: field
+        Layout.fillWidth: true
+        implicitHeight: 36
+        padding: 10
+        color: enabled ? calendar.theme.colors.foreground : calendar.theme.colors.muted
+        placeholderTextColor: calendar.theme.colors.muted
+        selectionColor: calendar.theme.colors.accent
+        selectedTextColor: calendar.theme.colors.background || calendar.theme.colors.surface
+        font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize }
+        background: Rectangle {
+            radius: 10
+            color: calendar.theme.colors.surface_alt
+            border.width: field.activeFocus ? 1 : 0
+            border.color: calendar.theme.colors.accent
+        }
+    }
+
+    component EventLabel: Text {
+        color: calendar.theme.colors.foreground
+        font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize }
+    }
 
     function dateKey(value): string { return Qt.formatDate(value, "yyyy-MM-dd"); }
     function validDate(value): bool {
@@ -85,6 +110,252 @@ ColumnLayout {
         selectedDate = dateKey(month);
     }
     onSelectedDateChanged: agenda.contentY = 0
+
+    function openEventEditor(day): void {
+        if (!evolution) return;
+        selectedDate = day;
+        evolution.clearSaveError();
+        eventEditor.open(day);
+    }
+
+    Connections {
+        target: calendar.evolution
+        function onEventSaved() { eventEditor.close(); }
+        function onEventEditorRequested(event) { eventEditor.open(event.date, event); }
+        function onActiveChanged() {
+            if (!calendar.evolution.active) eventEditor.close();
+        }
+        function onCalendarsChanged() {
+            if (eventEditor.visible && !eventEditor.sources.length) eventEditor.loadSources();
+        }
+    }
+
+    FocusScope {
+        id: eventEditor
+        objectName: "calendar-event-editor"
+        parent: calendar.eventEditorHost
+        anchors.fill: parent
+        visible: false
+        z: 2
+        palette.window: calendar.theme.colors.surface
+        palette.windowText: calendar.theme.colors.foreground
+        palette.base: calendar.theme.colors.surface_alt
+        palette.text: calendar.theme.colors.foreground
+        palette.placeholderText: calendar.theme.colors.muted
+        palette.button: calendar.theme.colors.surface_alt
+        palette.buttonText: calendar.theme.colors.foreground
+        palette.highlight: calendar.theme.colors.accent
+        palette.highlightedText: calendar.theme.colors.surface
+        property string day: ""
+        property var original: null
+        property var sources: []
+        readonly property bool saving: calendar.evolution !== null && calendar.evolution.savingEvent
+        function loadSources(): void {
+            sources = calendar.evolution.calendars;
+            sourceChoice.currentIndex = sources.length === 1 ? 0 : -1;
+        }
+        function open(date, event = null): void {
+            day = date;
+            original = event;
+            eventTitle.text = event ? event.title : "";
+            eventLocation.text = event ? event.location : "";
+            eventNotes.text = event ? event.notes : "";
+            allDay.checked = event ? event.all_day : false;
+            startTime.text = event && !event.all_day ? event.start : "09:00";
+            endTime.text = event && !event.all_day ? event.end : "10:00";
+            loadSources();
+            visible = true;
+            eventTitle.forceActiveFocus();
+        }
+        function close(): void { visible = false; }
+        Keys.onEscapePressed: if (!saving) close()
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 32
+            color: Qt.alpha(calendar.theme.colors.background || calendar.theme.colors.surface, 0.72)
+        }
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onWheel: wheel => wheel.accepted = true
+        }
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(440, parent.width - 32)
+            height: editorFields.implicitHeight + 36
+            radius: 18
+            color: calendar.theme.colors.surface
+            border.color: calendar.theme.colors.surface_alt
+        }
+        ColumnLayout {
+            id: editorFields
+            anchors.centerIn: parent
+            width: Math.min(440, parent.width - 32) - 36
+            spacing: 8
+            EventLabel {
+                Layout.fillWidth: true
+                text: (eventEditor.original ? qsTranslate("Spectrum", "Edit event") : qsTranslate("Spectrum", "New event"))
+                    + " · " + Qt.formatDate(new Date(eventEditor.day + "T12:00:00"), "ddd, d MMM yyyy")
+                font.pixelSize: calendar.theme.fontSize + 3
+                font.bold: true
+            }
+            EventField {
+                id: eventTitle
+                objectName: "calendar-event-title"
+                enabled: !eventEditor.saving
+                placeholderText: qsTranslate("Spectrum", "Event title")
+                Accessible.name: placeholderText
+                maximumLength: 512
+            }
+            FocusChoice {
+                id: sourceChoice
+                objectName: "calendar-event-source"
+                theme: calendar.theme
+                visible: !eventEditor.original
+                Layout.fillWidth: true
+                enabled: !eventEditor.saving && count > 0
+                model: eventEditor.sources
+                textRole: "name"
+                valueRole: "uid"
+                displayText: currentIndex < 0 ? qsTranslate("Spectrum", "Choose a calendar") : currentText
+                Accessible.name: qsTranslate("Spectrum", "Calendar")
+                indicator: EventLabel {
+                    anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                    text: sourceChoice.popup.visible ? "▴" : "▾"
+                }
+                popup.background: Rectangle {
+                    radius: 10
+                    color: calendar.theme.colors.surface_alt
+                    border.color: calendar.theme.colors.accent
+                }
+            }
+            EventLabel {
+                Layout.fillWidth: true
+                visible: !!eventEditor.original
+                text: eventEditor.original ? eventEditor.sources.find(source => source.uid === eventEditor.original.source_uid)?.name || "" : ""
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: calendar.theme.colors.muted
+            }
+            Controls.CheckBox {
+                id: allDay
+                enabled: !eventEditor.saving
+                text: qsTranslate("Spectrum", "All day")
+                spacing: 8
+                indicator: Rectangle {
+                    x: allDay.leftPadding
+                    y: (allDay.height - height) / 2
+                    implicitWidth: 20
+                    implicitHeight: 20
+                    radius: 5
+                    color: allDay.checked ? calendar.theme.colors.accent : calendar.theme.colors.surface_alt
+                    border.color: allDay.activeFocus || allDay.hovered ? calendar.theme.colors.accent : calendar.theme.colors.muted
+                    EventLabel {
+                        anchors.centerIn: parent
+                        visible: allDay.checked
+                        text: "✓"
+                        color: calendar.theme.colors.background || calendar.theme.colors.surface
+                    }
+                }
+                contentItem: EventLabel {
+                    leftPadding: allDay.indicator.width + allDay.spacing
+                    text: allDay.text
+                    color: allDay.enabled ? calendar.theme.colors.foreground : calendar.theme.colors.muted
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+            GridLayout {
+                visible: !allDay.checked
+                enabled: !eventEditor.saving
+                columns: 2
+                EventLabel { text: qsTranslate("Spectrum", "Start (HH:MM)") }
+                EventLabel { text: qsTranslate("Spectrum", "End (HH:MM)") }
+                EventField {
+                    id: startTime
+                    Accessible.name: qsTranslate("Spectrum", "Start (HH:MM)")
+                    maximumLength: 5
+                }
+                EventField {
+                    id: endTime
+                    Accessible.name: qsTranslate("Spectrum", "End (HH:MM)")
+                    maximumLength: 5
+                }
+            }
+            EventField {
+                id: eventLocation
+                enabled: !eventEditor.saving
+                placeholderText: qsTranslate("Spectrum", "Location")
+                Accessible.name: placeholderText
+                maximumLength: 512
+            }
+            ThinScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 60
+                contentWidth: availableWidth
+                thumbColor: calendar.theme.colors.muted
+                enabled: !eventEditor.saving
+                background: Rectangle {
+                    radius: 10
+                    color: calendar.theme.colors.surface_alt
+                    border.width: eventNotes.activeFocus ? 1 : 0
+                    border.color: calendar.theme.colors.accent
+                }
+                Controls.TextArea {
+                    id: eventNotes
+                    padding: 10
+                    wrapMode: TextEdit.Wrap
+                    textFormat: TextEdit.PlainText
+                    placeholderText: qsTranslate("Spectrum", "Notes")
+                    Accessible.name: placeholderText
+                    color: enabled ? calendar.theme.colors.foreground : calendar.theme.colors.muted
+                    placeholderTextColor: calendar.theme.colors.muted
+                    selectionColor: calendar.theme.colors.accent
+                    selectedTextColor: calendar.theme.colors.background || calendar.theme.colors.surface
+                    font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize }
+                    background: null
+                }
+            }
+            EventLabel {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: eventNotes.length > 4096 ? qsTranslate("Spectrum", "Keep notes to 4,096 characters or fewer.")
+                    : !calendar.evolution ? "" : calendar.evolution.saveError
+                    || (!eventEditor.sources.length && !calendar.evolution.busy
+                        ? qsTranslate("Spectrum", "Add a calendar in Evolution to save events here.") : "")
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                ShellButton {
+                    enabled: !eventEditor.saving
+                    label: qsTranslate("Spectrum", "Cancel")
+                    fontFamily: calendar.theme.fontFamily
+                    fontSize: calendar.theme.fontSize
+                    backgroundColor: calendar.theme.colors.surface_alt
+                    foregroundColor: calendar.theme.colors.foreground
+                    onClicked: eventEditor.close()
+                }
+                ShellButton {
+                    objectName: "calendar-save-event"
+                    enabled: calendar.evolution && !calendar.evolution.busy && (eventEditor.original || sourceChoice.currentIndex >= 0)
+                        && eventTitle.text.trim().length > 0 && eventNotes.length <= 4096
+                    label: eventEditor.saving ? qsTranslate("Spectrum", "Saving…") : qsTranslate("Spectrum", "Save event")
+                    fontFamily: calendar.theme.fontFamily
+                    fontSize: calendar.theme.fontSize
+                    backgroundColor: enabled ? calendar.theme.colors.accent : calendar.theme.colors.surface_alt
+                    foregroundColor: enabled ? calendar.theme.colors.background || calendar.theme.colors.surface : calendar.theme.colors.foreground
+                    onClicked: calendar.evolution.saveEvent({
+                        uid: eventEditor.original ? eventEditor.original.uid : "",
+                        revision: eventEditor.original ? eventEditor.original.revision : "",
+                        source_uid: eventEditor.original ? eventEditor.original.source_uid : sourceChoice.currentValue, date: eventEditor.day,
+                        title: eventTitle.text, all_day: allDay.checked, start: startTime.text, end: endTime.text,
+                        location: eventLocation.text, notes: eventNotes.text
+                    })
+                }
+            }
+        }
+    }
 
     RowLayout {
         visible: calendar.evolution !== null
@@ -249,8 +520,12 @@ ColumnLayout {
                         KeyboardAction {
                             anchors.fill: parent
                             enabled: cell.valid
+                            acceptedButtons: calendar.evolution ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
                             cursorShape: Qt.PointingHandCursor
-                            onActivated: calendar.selectedDate = cell.key
+                            onActivated: button => {
+                                if (button === Qt.RightButton) calendar.openEventEditor(cell.key);
+                                else calendar.selectedDate = cell.key;
+                            }
                         }
                     }
                 }
@@ -307,6 +582,7 @@ ColumnLayout {
         boundsBehavior: Flickable.StopAtBounds
         model: calendar.selectedEntries
         delegate: Rectangle {
+            id: entry
             required property var modelData
             width: agenda.width
             implicitHeight: agendaText.implicitHeight + 18
@@ -314,6 +590,7 @@ ColumnLayout {
             color: calendar.theme.colors.surface_alt
             RowLayout {
                 anchors { fill: parent; margins: 9 }
+                z: 1
                 spacing: 10
                 Rectangle { width: 4; Layout.fillHeight: true; radius: 2; color: calendar.entryColor(modelData) }
                 ColumnLayout {
@@ -337,14 +614,27 @@ ColumnLayout {
                         font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize - 2 }
                     }
                 }
+                ShellButton {
+                    objectName: "calendar-edit-event"
+                    visible: entry.modelData.kind === "event" && calendar.evolution !== null
+                    enabled: calendar.evolution !== null && !calendar.evolution.busy
+                    label: qsTranslate("Spectrum", "Edit")
+                    fontFamily: calendar.theme.fontFamily
+                    fontSize: calendar.theme.fontSize - 1
+                    backgroundColor: calendar.theme.colors.surface
+                    foregroundColor: calendar.theme.colors.foreground
+                    onClicked: calendar.evolution.editEvent(entry.modelData)
+                }
                 Text { text: "›"; color: calendar.theme.colors.muted; font.pixelSize: calendar.theme.fontSize + 4 }
             }
             KeyboardAction {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
-                onActivated: {
-                    if (modelData.kind === "event") calendar.eventRequested(modelData);
-                    else calendar.itemRequested(modelData.taskId, modelData.stepId);
+                acceptedButtons: entry.modelData.kind === "event" ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
+                onActivated: button => {
+                    if (entry.modelData.kind !== "event") calendar.itemRequested(entry.modelData.taskId, entry.modelData.stepId);
+                    else if (button === Qt.RightButton || !calendar.evolution) calendar.eventRequested(entry.modelData);
+                    else calendar.evolution.editEvent(entry.modelData);
                 }
             }
         }

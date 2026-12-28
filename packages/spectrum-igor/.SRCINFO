@@ -1,7 +1,7 @@
-pkgbase = spectrum-igor
+pkgbase = igor-companion
 	pkgdesc = Free Igor desktop companion runtime for Igor Linux
 	pkgver = 0.3.8
-	pkgrel = 1
+	pkgrel = 4
 	url = https://igor.gibranlp.dev
 	arch = any
 	license = MIT
@@ -13,6 +13,9 @@ pkgbase = spectrum-igor
 	depends = openssl
 	depends = libsecret
 	depends = quickshell>=0.3.0
+	provides = spectrum-igor=0.3.8-4
+	conflicts = spectrum-igor
+	replaces = spectrum-igor
 	options = !strip
 	options = !debug
 	source = igor-runtime-0.3.7-909b8fd107bb0e1b.tar.zst::https://igor.gibranlp.dev/sources/igor-runtime-0.3.7-909b8fd107bb0e1b.tar.zst
@@ -20,6 +23,7 @@ pkgbase = spectrum-igor
 	source = toast-week.patch
 	source = holiday-accessories.patch
 	source = coffee-overload-week.patch
+	source = petting.patch
 	source = toast-base.png
 	source = toast-bread.png
 	source = toast-crumbs.png
@@ -31,8 +35,9 @@ pkgbase = spectrum-igor
 	sha256sums = 480d80b09bac3c1941fe08ca167f1259867c4a5a0efafda2c02e00ebca654216
 	sha256sums = ef1e9c7577fbaefe45c266194b76f4371cf2068e03627d1d342fb3965f4138e3
 	sha256sums = 969ed514a42c4ddd77a0ac4088dc944e5e25f2e3b97081573009987f4a53e9d7
-	sha256sums = 3003c681cca12537102e5a6354cca3db35a8445414dcd4f55dc38e1fa985b568
+	sha256sums = 02cc2dc9843b4a9ff5921e636429298d06f1168b11295cc5c65ecc673daa1c0e
 	sha256sums = 237964bb24de84e8f5785bd45d62c34650f3054d147316f73988575c7946854f
+	sha256sums = 1558e6a46cc507a3f010d1f235efae423dab83bba738cd30b44c9f142ae5f3d9
 	sha256sums = 14d0cd5543c3da2d7b3e6e8f7286896e289706c06cc3a3df1c7b51ccc166fe70
 	sha256sums = d7e00dd214d5bd1dc3dd083212a9171beaa83022e5443cfd453e803830d6eb79
 	sha256sums = b7dc6cbd2e5289541f62cfeb8ec8ebcfd6f6b0c9a0b445ef102d387089d862ec
@@ -40,6 +45,6 @@ pkgbase = spectrum-igor
 	sha256sums = 2b4d1cfbcf8875873b1a8ae301375037408af330b3c3985bbb98cbf76f92a8f3
 	sha256sums = e4e4f9adf72cdbcf4886d5d491b437c55e77027a1e733714ebae26f23e65c099
 	sha256sums = 14d0cd5543c3da2d7b3e6e8f7286896e289706c06cc3a3df1c7b51ccc166fe70
-	sha256sums = 8a653c7dc223fd34b8a0a04c1faa9e3b53f8aa95e340bdb2e46d220b3acbef41
+	sha256sums = f75b3367bbf5a3bf19299f8b3534877a7d519f4582647f6fe66ac1ad5523f6f3
 
-pkgname = spectrum-igor
+pkgname = igor-companion

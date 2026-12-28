@@ -13,9 +13,11 @@ Item {
     property string mediaKind: "unknown"
     property bool meeting: false
     property bool gaming: false
+    property bool petting: false
     property bool celebrationsAllowed: true
     readonly property bool runtimeReady: runtime.status === Loader.Ready && !!runtime.item && runtime.item.apiVersion === 1
     readonly property bool gamingSupported: runtimeReady && typeof runtime.item.gaming !== "undefined"
+    readonly property bool pettingSupported: runtimeReady && typeof runtime.item.petting !== "undefined"
     readonly property bool gamingActive: gamingSupported && runtime.item.gamingActive === true
     readonly property string runtimeVersion: runtimeReady ? runtime.item.runtimeVersion : ""
     readonly property var wardrobe: runtimeReady && runtime.item.wardrobe ? runtime.item.wardrobe : null
@@ -35,6 +37,11 @@ Item {
     function nap(): bool { return runtimeReady ? runtime.item.nap() : false; }
     function celebrate(): bool { return runtimeReady ? runtime.item.celebrate() : false; }
     function appear(edge, monitor = ""): bool { return runtimeReady ? runtime.item.appear(edge, monitor) : false; }
+    function place(edge, position): void {
+        if (!runtimeReady) return;
+        runtime.item.edge = edge;
+        runtime.item.position = position;
+    }
     function retreat(): void { if (runtimeReady) runtime.item.retreat(); }
 
     Loader { id: runtime; source: bridge.runtimeSource }
@@ -47,5 +54,6 @@ Item {
     Binding { target: bridge.runtimeReady ? runtime.item : null; property: "mediaKind"; value: bridge.mediaKind; when: bridge.runtimeReady }
     Binding { target: bridge.runtimeReady ? runtime.item : null; property: "meeting"; value: bridge.meeting; when: bridge.runtimeReady }
     Binding { target: bridge.gamingSupported ? runtime.item : null; property: "gaming"; value: bridge.gaming; when: bridge.gamingSupported }
+    Binding { target: bridge.pettingSupported ? runtime.item : null; property: "petting"; value: bridge.petting; when: bridge.pettingSupported }
     Binding { target: bridge.runtimeReady ? runtime.item : null; property: "celebrationsAllowed"; value: bridge.celebrationsAllowed; when: bridge.runtimeReady }
 }

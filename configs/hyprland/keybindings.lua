@@ -24,7 +24,7 @@ hl.bind(mainMod .. " + E", hl.dsp.exec_cmd('uwsm app -- gio open "$HOME"'))
 hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("/usr/lib/spectrumos/spectrum-shell-launcher"))
 hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("/usr/lib/spectrumos/spectrum-shell-open calculator"))
 hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("/usr/lib/spectrumos/spectrum-shell-open control"))
-hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("hyprlock -c $HOME/.cache/spectrumos/theme/current/hyprlock.conf"))
+hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("timeout 2 /usr/lib/spectrumos/lock-ascii prepare; hyprlock -c $HOME/.cache/spectrumos/theme/current/hyprlock.conf"))
 hl.bind(mainMod .. " + W", hl.dsp.exec_cmd("/usr/lib/spectrumos/spectrum-shell-open wallpapers"))
 -- Only the wallpaper is random here -- the currently selected palette backend, dark/light
 -- variant, and gowall filter all keep applying to it. "Surprise me" in the control center

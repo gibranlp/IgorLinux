@@ -13,8 +13,11 @@ import time
 
 DEFAULTS = dict(enabled=False, scheduled=True, start="20:00", end="07:00", temperature=4500)
 UNIT = "spectrum-night-color.service"
-TRANSITION_SECONDS = 4.0
-TRANSITION_INTERVAL = 0.5
+# Cada cambio de temperatura le cuesta un cuadro a la pantalla, sin importar el tamaño del paso.
+# A mano conviene un fundido corto y continuo; por horario, pasos imperceptibles y muy espaciados.
+QUICK_FADE = (0.8, 1 / 30)
+GRADUAL_FADE = (300.0, 5.0)
+POLL_SECONDS = 0.25
 
 
 def directory():
@@ -80,10 +83,12 @@ def status():
                 running=process.returncode == 0, scheduled_active=active(settings))
 
 
-def temperature_at(start, target, elapsed):
-    progress = min(1.0, max(0.0, elapsed / TRANSITION_SECONDS))
-    eased = progress * progress * (3 - 2 * progress)
-    return round(start + (target - start) * eased)
+def temperature_at(start, target, elapsed, fade=QUICK_FADE):
+    progress = min(1.0, max(0.0, elapsed / fade[0]))
+    if fade is QUICK_FADE:
+        progress = progress * progress * (3 - 2 * progress)
+    # En mireds cada paso se ve igual de grande; en kelvins los tonos cálidos cambian de golpe.
+    return round(1e6 / (1e6 / start + (1e6 / target - 1e6 / start) * progress))
 
 
 def engine_command(*args):
@@ -109,7 +114,9 @@ def run_engine():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     current = start = target = 6500
-    began = time.monotonic()
+    began = due = time.monotonic()
+    fade = QUICK_FADE
+    previous = None
     ready = False
     try:
         for _ in range(50):
@@ -131,9 +138,16 @@ def run_engine():
             settings = read()
             desired = settings['temperature'] if active(settings) else 6500
             now = time.monotonic()
-            if desired != target:
-                start, target, began = current, desired, now
-            value = temperature_at(start, target, now - began)
+            # Si los ajustes no cambiaron, fue el reloj y no hay prisa.
+            touched = settings != previous
+            if desired != target or touched and fade is GRADUAL_FADE and current != target:
+                fade = QUICK_FADE if touched else GRADUAL_FADE
+                start, target, began, due = current, desired, now, now
+            previous = settings
+            value = current
+            if current != target and now >= due:
+                value = temperature_at(start, target, now - began, fade)
+                due = now + fade[1]
             if value != current:
                 engine_command('temperature', value)
                 current = value
@@ -144,7 +158,8 @@ def run_engine():
                         notify_temperature(target)
                     except (OSError, subprocess.SubprocessError):
                         pass
-            time.sleep(TRANSITION_INTERVAL if current != target else 1)
+            wait = due - time.monotonic() if current != target else POLL_SECONDS
+            time.sleep(min(POLL_SECONDS, max(0.001, wait)))
     finally:
         if engine.poll() is None:
             engine.terminate()

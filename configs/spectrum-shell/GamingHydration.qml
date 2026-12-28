@@ -5,7 +5,7 @@ Item {
     required property var toastModel
     property bool gaming: false
     property bool paused: false
-    property int collapseDelay: 10000
+    property int collapseDelay: 2000
     readonly property var reminder: {
         for (let index = 0; index < toastModel.count; index++) {
             const toast = toastModel.get(index);

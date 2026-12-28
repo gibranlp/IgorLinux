@@ -29,6 +29,12 @@ def set_automatic_override(suppressed):
 
 
 GAMING_OPTIONS = {"power", "animations", "blur", "transparency", "desktop", "sounds", "hydration", "igor"}
+TOGGLE_SETTINGS = {
+    "set-logo": "desktop_logo_enabled",
+    "set-quote": "desktop_quote_enabled",
+    "set-bounce": "widget_bounce_enabled",
+    "set-gaming": "gaming_enabled",
+}
 
 
 def main():
@@ -46,6 +52,7 @@ def main():
             per_monitor = {}
         print(json.dumps({
             "desktop_logo_enabled": data.get("desktop_logo_enabled", True) is not False,
+            "desktop_quote_enabled": data.get("desktop_quote_enabled", True) is not False,
             "desktop_logo_corner": data.get("desktop_logo_corner") if data.get("desktop_logo_corner") in (
                 "top-left", "top-right", "bottom-left", "bottom-right"
             ) else "bottom-right",
@@ -69,13 +76,13 @@ def main():
         os.replace(temporary, path)
         return 0
     if len(sys.argv) == 3 and (
-        (sys.argv[1] in ("set-logo", "set-bounce", "set-gaming") and sys.argv[2] in ("on", "off")) or
+        (sys.argv[1] in TOGGLE_SETTINGS and sys.argv[2] in ("on", "off")) or
         (sys.argv[1] == "set-logo-corner" and sys.argv[2] in (
             "top-left", "top-right", "bottom-left", "bottom-right"
         ))
     ):
-        if sys.argv[1] in ("set-logo", "set-bounce", "set-gaming"):
-            key = {"set-logo": "desktop_logo_enabled", "set-bounce": "widget_bounce_enabled", "set-gaming": "gaming_enabled"}[sys.argv[1]]
+        if sys.argv[1] in TOGGLE_SETTINGS:
+            key = TOGGLE_SETTINGS[sys.argv[1]]
             data[key] = sys.argv[2] == "on"
             if key == "gaming_enabled":
                 set_automatic_override(sys.argv[2] == "off")
@@ -132,7 +139,7 @@ def main():
         temporary.write_text(json.dumps(data, indent=2) + "\n")
         os.replace(temporary, path)
         return 0
-    print("Usage: spectrum-shell-layout --json | set top|bottom|left|right | set-style full|islands | set-bounce on|off | set-mascot on|off | set-logo on|off | set-gaming on|off | set-logo-corner top-left|top-right|bottom-left|bottom-right | set-profile standard|minimal|detailed|multimedia|gaming [MONITOR]", file=sys.stderr)
+    print("Usage: spectrum-shell-layout --json | set top|bottom|left|right | set-style full|islands | set-bounce on|off | set-mascot on|off | set-logo on|off | set-quote on|off | set-gaming on|off | set-logo-corner top-left|top-right|bottom-left|bottom-right | set-profile standard|minimal|detailed|multimedia|gaming [MONITOR]", file=sys.stderr)
     return 2
 
 

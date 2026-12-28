@@ -830,7 +830,9 @@ class SendPickTests(SenderFixture):
         root = Path(self.tmp.name)
         self.downloads = root / "Downloads"
         self.downloads.mkdir()
-        (root / "config" / "spectrumdrop" / "receiver.toml").write_text(
+        config = Path(self.env["XDG_CONFIG_HOME"]) / "spectrumdrop" / "receiver.toml"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(
             f'name = "Study Mac"\ndownload_dir = "{self.downloads}"\n')
         self.opened_at = root / "opened-at"
         # Stands in for the chooser: notes where it was asked to open, and

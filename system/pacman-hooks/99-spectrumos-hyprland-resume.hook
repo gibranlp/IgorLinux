@@ -2,6 +2,7 @@
 Operation = Upgrade
 Type = Package
 Target = spectrum-hyprland
+Target = igor-hyprland
 
 [Action]
 Description = Reloading the completed Hyprland configuration...

@@ -19,6 +19,11 @@ PanelWindow {
     readonly property int shellOverlap: 3
     readonly property int leftInset: Math.max(geometry.frameThickness, panelLeftInset)
     readonly property int topInset: panelTopInset
+    readonly property var stageGeometry: ({
+        width: targetScreen ? targetScreen.width : 0, height: targetScreen ? targetScreen.height : 0,
+        left: leftInset, top: topInset, right: geometry.frameThickness, bottom: gamingVisit ? 0 : geometry.frameThickness,
+        size: catSize, clearance: geometry.curveRadius + 4
+    })
     ShellGeometry { id: geometry }
 
     screen: targetScreen
@@ -28,7 +33,10 @@ PanelWindow {
     WlrLayershell.namespace: "spectrum-igor"
     color: "transparent"
     focusable: false
-    mask: Region { item: visitor.gamingVisit ? null : sleeper.hoverTarget }
+    mask: Region {
+        item: visitor.gamingVisit ? null : sleeper.hoverTarget
+        Region { item: visitor.gamingVisit ? null : stage.petTarget || null }
+    }
     visible: !!targetScreen && (theme.animationsEnabled !== false || gamingVisit)
         && ((!routine.napping && stage.motionActive) || sleeper.motionActive)
 
@@ -81,5 +89,17 @@ PanelWindow {
         bubbleTextColor: visitor.theme.colors.foreground
         fontFamily: visitor.theme.fontFamily
         fontSize: visitor.theme.fontSize
+    }
+
+    Connections {
+        target: stage
+        ignoreUnknownSignals: true
+        function onPetRejected() { visitor.routine.retreat(); }
+    }
+    Binding {
+        target: visitor.routine
+        property: "petting"
+        value: stage.petting === true
+        when: stage.visiting
     }
 }

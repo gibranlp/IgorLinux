@@ -8,6 +8,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "ShellPalette.js" as ShellPalette
+import "QuestlineLinks.js" as QuestlineLinks
 
 PanelWindow {
     id: panel
@@ -1470,7 +1471,10 @@ PanelWindow {
     }
 
     DockedSurface {
-        fullHeightSide: panel.page === "shortcuts" ? "left" : ""
+        fullHeightSide: panel.page === "shortcuts" ? "left"
+            : panel.page === "spectrumdrop" && dropPreferredHeight >= availableHeight ? (position === "left" ? "left" : "right") : ""
+        readonly property real dropPreferredHeight: Math.max(650, (dropContent.item?.contentHeight ?? 0)
+            + panelHeader.implicitHeight + panelContent.spacing + 2 * panelContent.anchors.margins)
         dockTheme: panel.theme
         dockMonitor: panel.screen ? panel.screen.name : ""
         dockEnabled: !panel.calculatorCompanion && !panel.topPanel
@@ -1494,8 +1498,8 @@ PanelWindow {
             ? Math.max(0, y - 8) : 0
         leftAttachmentWidth: attachLeft && panel.theme.barStyle === "islands" && panel.theme.barPosition === "left"
             ? Math.max(0, x - leftFrameThickness) : 0
-        undockedWidth: panel.calculatorCompanion ? panel.companionQuestlineWidth : panel.page === "profile-picture" ? Math.min(440, panel.screen.width - 40) : panel.page === "night-color" ? 440 : panel.page === "timer" ? 500 : ["focus", "default-apps"].includes(panel.page) ? 560 : ["password", "color"].includes(panel.page) ? 520 : panel.page === "clipboard" ? Math.min(680, panel.screen.width - 40) : panel.page === "breaks" ? 390 : panel.cornerPanel ? 680 : panel.sidePanel ? 660 : panel.page === "questline" ? Math.min(1500, panel.screen.width * 0.88) : Math.min(680, panel.screen.width - 40)
-        undockedHeight: panel.calculatorCompanion ? panel.companionQuestlineHeight : panel.page === "profile-picture" ? Math.min(490, panel.workspaceHeight) : panel.page === "night-color" ? Math.min(440, panel.screen.height - 70) : panel.page === "default-apps" ? Math.min(520, panel.screen.height - 70) : panel.page === "breaks" ? 460 : panel.cornerPanel ? 650 : panel.sidePanel ? availableHeight : (panel.page === "magnet" || panel.page === "hotkey" || panel.page === "breaks" || panel.page === "services" || panel.page === "default-apps" || panel.page === "webapps") ? Math.min(650, panel.screen.height - 70) : panel.page === "questline" ? Math.min(1120, panel.screen.height * 0.82) : panel.page === "clipboard" || panel.page === "emoji" ? Math.min(570, panel.screen.height - 90) : panel.page === "calculator" ? Math.min(calculatorContent.implicitHeight + 100, panel.screen.height - 50) : panel.page === "timer" ? Math.min(timerContent.implicitHeight + 100, panel.screen.height - 50) : panel.page === "focus" ? Math.min(focusContent.implicitHeight + 100, panel.screen.height - 50) : panel.page === "color" ? Math.min(400, panel.screen.height - 50) : panel.page === "updates" ? Math.min(430, panel.screen.height - 50) : Math.min(350, panel.screen.height - 50)
+        undockedWidth: panel.calculatorCompanion ? panel.companionQuestlineWidth : panel.page === "profile-picture" ? Math.min(440, panel.screen.width - 40) : panel.page === "night-color" ? 440 : panel.page === "timer" ? 500 : ["focus", "default-apps"].includes(panel.page) ? 560 : ["password", "color"].includes(panel.page) ? 520 : panel.page === "clipboard" ? Math.min(680, panel.screen.width - 40) : panel.page === "breaks" ? 390 : panel.page === "spectrumdrop" ? 680 - topIslandWidthBonus : panel.sidePanel ? 660 : panel.page === "questline" ? Math.min(1500, panel.screen.width * 0.88) : Math.min(680, panel.screen.width - 40)
+        undockedHeight: panel.calculatorCompanion ? panel.companionQuestlineHeight : panel.page === "profile-picture" ? Math.min(490, panel.workspaceHeight) : panel.page === "night-color" ? Math.min(440, panel.screen.height - 70) : panel.page === "default-apps" ? Math.min(520, panel.screen.height - 70) : panel.page === "breaks" ? 460 : panel.page === "spectrumdrop" ? dropPreferredHeight : panel.sidePanel ? availableHeight : (panel.page === "magnet" || panel.page === "hotkey" || panel.page === "breaks" || panel.page === "services" || panel.page === "default-apps" || panel.page === "webapps") ? Math.min(650, panel.screen.height - 70) : panel.page === "questline" ? Math.min(1120, panel.screen.height * 0.82) : panel.page === "clipboard" || panel.page === "emoji" ? Math.min(570, panel.screen.height - 90) : panel.page === "calculator" ? Math.min(calculatorContent.implicitHeight + 100, panel.screen.height - 50) : panel.page === "timer" ? Math.min(timerContent.implicitHeight + 100, panel.screen.height - 50) : panel.page === "focus" ? Math.min(focusContent.implicitHeight + 100, panel.screen.height - 50) : panel.page === "color" ? Math.min(400, panel.screen.height - 50) : panel.page === "updates" ? Math.min(430, panel.screen.height - 50) : Math.min(350, panel.screen.height - 50)
         undockedX: panel.calculatorCompanion ? panel.companionBeside
             ? panel.panelLeftInset + (panel.screen.width - panel.rightBarInset - panel.panelLeftInset - width - panel.companionWidth - 8) / 2
             : panel.panelLeftInset + 8
@@ -1521,6 +1525,7 @@ PanelWindow {
             spacing: 14
 
             RowLayout {
+                id: panelHeader
                 Layout.fillWidth: true
                 QuestlineCharacterHeader {
                     objectName: "questline-character-header"
@@ -1536,6 +1541,17 @@ PanelWindow {
                     font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize + (panel.page === "questline" ? 10 : 5); bold: true }
                 }
                 Item { Layout.fillWidth: true; visible: panel.page !== "questline" || !panel.questline.hero }
+                ShellButton {
+                    objectName: "drop-save-folder"
+                    visible: panel.page === "spectrumdrop"
+                    enabled: dropContent.item?.canChangeSaveFolder ?? false
+                    label: qsTranslate("Spectrum", "󰉋  Save folder")
+                    fontFamily: panel.theme.fontFamily
+                    fontSize: panel.theme.fontSize
+                    backgroundColor: panel.theme.colors.surface_alt
+                    foregroundColor: panel.theme.colors.foreground
+                    onClicked: spectrumDrop.command(["folder"])
+                }
                 ShellButton {
                     label: "✕"
                     fontFamily: panel.theme.fontFamily
@@ -3226,9 +3242,49 @@ PanelWindow {
                                         selectByMouse: true
                                         persistentSelection: true
                                         wrapMode: TextEdit.Wrap
-                                        textFormat: panel.questlineTab === "Scrolls" ? TextEdit.MarkdownText : TextEdit.PlainText
+                                        readonly property bool markdown: panel.questlineTab === "Scrolls"
+                                        readonly property string plainDetails: !panel.questlineSelected || markdown ? ""
+                                            : panel.questlineTab === "Treasury" ? panel.questlineEntryDetails(panel.questlineSelected)
+                                            : (panel.questlineSelected.description || qsTranslate("Spectrum", "No description yet."))
+                                        readonly property bool linked: QuestlineLinks.hasLink(plainDetails)
+                                        readonly property color linkInk: panel.featureAccent
+                                        property bool painting: false
+                                        textFormat: markdown ? TextEdit.MarkdownText : linked ? TextEdit.RichText : TextEdit.PlainText
                                         onLinkActivated: link => Qt.openUrlExternally(link)
-                                        text: !panel.questlineSelected ? "" : panel.questlineTab === "Scrolls" ? panel.questlineScrollPreview(panel.questlineSelected.markdown_content || "") : panel.questlineTab === "Treasury" ? panel.questlineEntryDetails(panel.questlineSelected) : (panel.questlineSelected.description || qsTranslate("Spectrum", "No description yet."))
+                                        text: markdown ? (panel.questlineSelected ? panel.questlineScrollPreview(panel.questlineSelected.markdown_content || "") : "")
+                                            : linked ? QuestlineLinks.linkify(plainDetails, String(linkInk)) : plainDetails
+                                        HoverHandler { cursorShape: detailText.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
+                                        onTextChanged: if (markdown && !painting) Qt.callLater(paintLinks)
+                                        onLinkInkChanged: if (markdown) Qt.callLater(paintLinks)
+                                        // Qt pinta los enlaces de Markdown con un azul fijo y no deja cambiarlo; se recolorean ya dibujados.
+                                        function paintLinks(): void {
+                                            if (!markdown || !panel.questlineSelected || !/https?:|www\.|\]\(|\]:|<\w+:|@/i.test(panel.questlineSelected.markdown_content || ""))
+                                                return;
+                                            painting = true;
+                                            const shown = getText(0, length);
+                                            // Basta probar una letra por palabra; solo dentro de un enlace se avanza letra por letra.
+                                            const words = /[^\s.,;:!?()\[\]"'\/-]+/g;
+                                            let word;
+                                            while ((word = words.exec(shown)) !== null) {
+                                                const link = linkOver(word.index);
+                                                if (!link) continue;
+                                                let start = word.index;
+                                                let end = start + 1;
+                                                while (start > 0 && linkOver(start - 1) === link) --start;
+                                                if (shown.startsWith(link, start)) end = start + link.length;
+                                                while (end < length && linkOver(end) === link) ++end;
+                                                select(start, end);
+                                                cursorSelection.color = linkInk;
+                                                words.lastIndex = end;
+                                            }
+                                            deselect();
+                                            painting = false;
+                                        }
+                                        function linkOver(index): string {
+                                            const here = positionToRectangle(index);
+                                            const next = positionToRectangle(index + 1);
+                                            return linkAt(next.y === here.y && next.x > here.x ? (here.x + next.x) / 2 : here.x + 2, here.y + here.height / 2);
+                                        }
                                         color: panel.theme.colors.foreground
                                         selectionColor: panel.featureAccent
                                         selectedTextColor: panel.theme.colors.background

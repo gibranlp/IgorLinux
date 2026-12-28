@@ -1,7 +1,7 @@
-pkgbase = spectrum-desktop
+pkgbase = igor-desktop
 	pkgdesc = Integrated Igor Linux desktop frontends and visual defaults
 	pkgver = 1.1.64
-	pkgrel = 7
+	pkgrel = 8
 	url = https://igor.gibranlp.dev
 	arch = x86_64
 	license = MIT
@@ -13,7 +13,7 @@ pkgbase = spectrum-desktop
 	makedepends = python-polib
 	makedepends = qt6-tools
 	depends = ukvm>=0.1.0.r21
-	depends = spectrumdrop>=1.0.1
+	depends = igor-drop>=1.0.1
 	depends = acl
 	depends = adwaita-cursors
 	depends = alacritty
@@ -84,11 +84,11 @@ pkgbase = spectrum-desktop
 	depends = satty>=0.21
 	depends = sddm
 	depends = slurp
-	depends = spectrum-base
-	depends = spectrum-hyprland>=1.0.14-2
-	depends = spectrum-plymouth
-	depends = spectrum-sddm
-	depends = spectrum-theme>=1.0.1
+	depends = igor-base
+	depends = igor-hyprland>=1.0.14-2
+	depends = igor-plymouth
+	depends = igor-sddm
+	depends = igor-theme>=1.0.1
 	depends = swayimg
 	depends = systemd-libs
 	depends = thunar
@@ -133,15 +133,15 @@ pkgbase = spectrum-desktop
 	depends = wireplumber
 	depends = wl-clipboard
 	depends = xdg-desktop-portal-gtk
-	depends = spectrum-xdg-desktop-portal-hyprland
+	depends = igor-xdg-desktop-portal-hyprland
 	depends = xdg-user-dirs
 	depends = xdg-utils
 	depends = xdg-terminal-exec
 	depends = quickshell>=0.3.0
 	depends = qt6-declarative
 	depends = gamemode
-	depends = spectrum-igor>=0.3.8
-	depends = spectrum-magnet>=0.1.1
+	depends = igor-companion>=0.3.8
+	depends = igor-magnet>=0.1.1
 	depends = fuse2
 	depends = squashfs-tools
 	depends = zenity
@@ -186,12 +186,15 @@ pkgbase = spectrum-desktop
 	optdepends = transmission-cli: Background transfers (full install)
 	optdepends = cups: Printing (full install)
 	optdepends = tuned: Performance profiles on desktops (full install)
+	provides = spectrum-desktop=1.1.64-8
 	provides = notification-daemon
+	conflicts = spectrum-desktop
 	conflicts = eww
 	conflicts = eww-git
 	conflicts = wofi
 	conflicts = waybar
 	conflicts = dunst
+	replaces = spectrum-desktop
 	replaces = eww
 	replaces = eww-git
 	replaces = wofi
@@ -204,13 +207,13 @@ pkgbase = spectrum-desktop
 	backup = etc/xdg/mimeapps.list
 	backup = etc/xdg/xdg-terminals.list
 	backup = etc/xdg/fastfetch/config.jsonc
-	source = spectrumos-source-1.0.0-fb7fef370b43b458.tar.zst
+	source = spectrumos-source-1.0.0-e035758f9de2fa00.tar.zst
 	source = questline-2.0.4-spectrum-fellowship-65abfae46cd1fbd0.tar.zst::https://spectrum.gibranlp.dev/sources/questline-2.0.4-spectrum-fellowship-65abfae46cd1fbd0.tar.zst
 	source = questline.LICENSE
 	source = stash-1.0.7-linux-x86_64::https://github.com/gibranlp/stash/releases/download/v1.0.7/stash-linux-x86_64
-	sha256sums = 829acb0a8e7a166d7cfee879a21c9851121bfeeb52a51db2672e5c8b02a9f62a
+	sha256sums = 0b60e6904213f19a64987f3e377b851d436f0f206b2d6ef0b0a4ec75b186dec2
 	sha256sums = 65abfae46cd1fbd0b3f853b5e9dcd6436f81841a582dc94d4baf77b5fec3ac00
 	sha256sums = 3efed6b0e985fae8682a49dce6785d829e37ce858a799e4b201e59fc14df1daa
 	sha256sums = da6d036ce30a09176f3acd1df14b84252c3c1044e5d78569b840308dd6ffd8b4
 
-pkgname = spectrum-desktop
+pkgname = igor-desktop

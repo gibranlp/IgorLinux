@@ -89,7 +89,7 @@ Item {
         margins.right: tray.hotspotRightInset
         implicitWidth: 32
         implicitHeight: 8
-        visible: tray.active
+        visible: tray.active && (!tray.expanded || tray.topInset >= implicitHeight)
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "spectrum-gaming-tray-hotspot"

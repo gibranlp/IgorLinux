@@ -2,6 +2,7 @@
 Operation = Upgrade
 Type = Package
 Target = spectrum-hyprland
+Target = igor-hyprland
 
 [Action]
 Description = Pausing Hyprland automatic reloads during the update...

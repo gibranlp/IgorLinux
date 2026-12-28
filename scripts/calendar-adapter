@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 from urllib.parse import urlencode
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 MAX_CALENDARS = 64
@@ -237,14 +238,158 @@ def check_event(request):
     return dict(uri=uri)
 
 
+def event_values(request, change_time=True):
+    source_uid, day = request.get("source_uid"), request.get("date")
+    title, location = request.get("title"), request.get("location", "")
+    notes, all_day = request.get("notes", ""), request.get("all_day")
+    if not valid_id(source_uid) or not isinstance(day, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise ValueError("invalid_event")
+    if not isinstance(title, str) or not title.strip() or len(title) > 512 or type(all_day) is not bool:
+        raise ValueError("invalid_event")
+    if not isinstance(location, str) or len(location) > 512 or not isinstance(notes, str) or len(notes) > 4096:
+        raise ValueError("invalid_event")
+    if any(ord(char) < 32 and char not in "\n\t" for char in title + location + notes):
+        raise ValueError("invalid_event")
+    if not change_time:
+        return title.strip(), location.strip(), notes.strip(), None, None
+    try:
+        month_range(day[:7])
+        event_day = date.fromisoformat(day)
+        if all_day:
+            start = event_day.strftime("%Y%m%d")
+            end = (event_day + timedelta(days=1)).strftime("%Y%m%d")
+        else:
+            zone = local_zone()
+            times = []
+            for value in (request.get("start"), request.get("end")):
+                if not isinstance(value, str) or not re.fullmatch(r"[0-9]{2}:[0-9]{2}", value):
+                    raise ValueError("invalid_event_time")
+                local = datetime.combine(event_day, time.fromisoformat(value), zone)
+                utc = local.astimezone(timezone.utc)
+                if utc.astimezone(zone).replace(tzinfo=None) != local.replace(tzinfo=None):
+                    raise ValueError("invalid_event_time")
+                times.append(utc.strftime("%Y%m%dT%H%M%SZ"))
+            start, end = times
+            if start >= end:
+                raise ValueError("invalid_event_time")
+    except ValueError:
+        raise ValueError("invalid_event_time") from None
+    return title.strip(), location.strip(), notes.strip(), start, end
+
+
+def create_event(request):
+    title, location, notes, start, end = event_values(request)
+    source_uid = request["source_uid"]
+    client, _, _, ICal = calendar_client(source_uid)
+    if client.is_readonly():
+        raise ValueError("calendar_read_only")
+    ECal, _, _, _, _ = libraries()
+    event = ICal.Component.new_vevent()
+    event.set_uid(str(uuid4()))
+    event.set_summary(title)
+    event.set_location(location)
+    event.set_description(notes)
+    event.set_dtstart(ICal.Time.new_from_string(start))
+    event.set_dtend(ICal.Time.new_from_string(end))
+    success, uid = client.create_object_sync(event, ECal.OperationFlags.NONE, None)
+    if not success or not uid:
+        raise ValueError("event_create_failed")
+    return dict(created=True)
+
+
+def editable_event(request, client, event, zone, ICal):
+    uri = event_uri(request["source_uid"], request["uid"], request.get("recurrence_id", ""))
+    kinds = ICal.PropertyKind
+    if (client.is_readonly() or request.get("recurrence_id")
+            or any(event.get_first_property(kind) for kind in (
+                kinds.RRULE_PROPERTY, kinds.RDATE_PROPERTY, kinds.RECURRENCEID_PROPERTY,
+                kinds.ATTENDEE_PROPERTY, kinds.ORGANIZER_PROPERTY))):
+        return dict(uri=uri)
+    start, end = event.get_dtstart(), event.get_dtend()
+    if start.is_null_time() or end.is_null_time():
+        return dict(uri=uri)
+
+    def local(value):
+        tz = value.get_timezone()
+        if tz:
+            return datetime.fromtimestamp(value.as_timet_with_zone(tz), zone)
+        return datetime(value.get_year(), value.get_month(), value.get_day(),
+                        value.get_hour(), value.get_minute(), value.get_second(), tzinfo=zone)
+
+    begin, finish = local(start), local(end)
+    if start.is_date() != end.is_date() or finish <= begin:
+        return dict(uri=uri)
+    if start.is_date():
+        if finish.date() != begin.date() + timedelta(days=1):
+            return dict(uri=uri)
+    elif finish.date() != begin.date():
+        return dict(uri=uri)
+    title, location, notes = event.get_summary() or "", event.get_location() or "", event.get_description() or ""
+    if len(title) > 512 or len(location) > 512 or len(notes) > 4096:
+        return dict(uri=uri)
+    return dict(editor=dict(source_uid=request["source_uid"], uid=request["uid"],
+                            revision=hashlib.sha256(event.as_ical_string().encode()).hexdigest(),
+                            date=begin.date().isoformat(), title=title, location=location, notes=notes,
+                            all_day=start.is_date(), start=begin.strftime("%H:%M"), end=finish.strftime("%H:%M")))
+
+
+def edit_event(request, save=False):
+    source_uid, uid, rid = request.get("source_uid"), request.get("uid"), request.get("recurrence_id", "")
+    event_uri(source_uid, uid, rid)
+    if rid and not save:
+        return check_event(request)
+    client, _, zone, ICal = calendar_client(source_uid)
+    found, event = client.get_object_sync(uid, None, None)
+    if not found or event is None:
+        raise ValueError("event_unavailable")
+    result = editable_event(request, client, event, zone, ICal)
+    if not save:
+        return result
+    if "editor" not in result:
+        raise ValueError("event_requires_evolution")
+    original = result["editor"]
+    if request.get("revision") != original["revision"] or request.get("date") != original["date"]:
+        raise ValueError("event_changed")
+    change_time = request.get("all_day") != original["all_day"] or (
+        not original["all_day"] and (request.get("start"), request.get("end")) != (original["start"], original["end"])
+    )
+    title, location, notes, start, end = event_values(request, change_time)
+    for key, value, setter in (
+        ("title", title, event.set_summary),
+        ("location", location, event.set_location),
+        ("notes", notes, event.set_description),
+    ):
+        if request.get(key, "") != original[key]:
+            setter(value)
+    if change_time:
+        kinds = ICal.PropertyKind
+        for kind in (kinds.DTSTART_PROPERTY, kinds.DTEND_PROPERTY, kinds.DURATION_PROPERTY):
+            prop = event.get_first_property(kind)
+            if prop:
+                event.remove_property(prop)
+        event.set_dtstart(ICal.Time.new_from_string(start))
+        event.set_dtend(ICal.Time.new_from_string(end))
+    ECal, _, _, _, _ = libraries()
+    if not client.modify_object_sync(event, ECal.ObjModType.THIS, ECal.OperationFlags.NONE, None):
+        raise ValueError("event_update_failed")
+    return dict(updated=True)
+
+
 def worker(action, payload):
     process = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--worker", action, json.dumps(payload)],
-                             capture_output=True, text=True, timeout=4)
-    if process.returncode or len(process.stdout) > 4 * 1024 * 1024:
+                             capture_output=True, text=True, timeout=20 if action in ("create", "update") else 4)
+    if len(process.stdout) > 4 * 1024 * 1024:
         raise ValueError("calendar_unavailable")
-    result = json.loads(process.stdout)
+    try:
+        result = json.loads(process.stdout)
+    except ValueError:
+        raise ValueError("calendar_unavailable") from None
+    if not isinstance(result, dict):
+        raise ValueError("calendar_unavailable")
     if not result.get("ok"):
         raise ValueError(result.get("error", "calendar_unavailable"))
+    if process.returncode:
+        raise ValueError("calendar_unavailable")
     return result
 
 
@@ -286,6 +431,10 @@ def main():
             result = read_events(payload["uid"], payload["month"])
         elif action == "open":
             result = check_event(payload)
+        elif action == "create":
+            result = create_event(payload)
+        elif action in ("edit", "update"):
+            result = edit_event(payload, save=action == "update")
         else:
             raise ValueError("invalid_action")
         return dict(ok=True, **result)
@@ -299,8 +448,8 @@ def main():
         sources = worker("sources", {})["calendars"]
         select_source(payload.get("uid"), payload.get("selected"), sources)
         return snapshot(payload, sources)
-    if action == "open":
-        return worker("open", payload)
+    if action in ("open", "create", "edit", "update"):
+        return worker(action, payload)
     raise ValueError("invalid_action")
 
 

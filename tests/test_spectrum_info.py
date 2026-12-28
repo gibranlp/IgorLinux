@@ -48,7 +48,7 @@ class SpectrumInfoTests(unittest.TestCase):
         self.assertEqual(info["release"]["version"], "1.0.0")
         self.assertIn("kernel", info["system"])
         self.assertIn("gpus", info["system"])
-        self.assertIn("spectrum-base", info["packages"])
+        self.assertIn("igor-base", info["packages"])
         serialized = result.stdout.lower()
         for forbidden in ("hostname", "username", "machine_id", "serial", "ip_address", "home"):
             self.assertNotIn(forbidden, serialized)

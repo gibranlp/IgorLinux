@@ -1,6 +1,6 @@
 pkgname=ukvm
 pkgver=0.1.0.r21
-pkgrel=1
+pkgrel=2
 pkgdesc="Permissioned software KVM for Linux Wayland with interactive remote sessions, secure clipboard/files and structured management APIs"
 arch=(x86_64)
 url="https://github.com/gibranlp/UKVM"

@@ -3,6 +3,7 @@ Operation = Install
 Operation = Upgrade
 Type = Package
 Target = spectrum-desktop
+Target = igor-desktop
 
 [Action]
 Description = Updating SpectrumOS desktop defaults and removing retired widgets...

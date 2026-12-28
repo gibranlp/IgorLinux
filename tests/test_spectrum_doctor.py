@@ -23,8 +23,8 @@ def result(returncode=0, stdout="", stderr=""):
 class SpectrumDoctorTests(unittest.TestCase):
     def test_package_integrity_detects_pacman_summary_even_with_success_exit(self):
         def run(command):
-            if command[:2] == ["pacman", "-Qkk"] and command[-1] == "spectrum-sddm":
-                return result(stdout="spectrum-sddm: 29 total files, 2 altered files\n")
+            if command[:2] == ["pacman", "-Qkk"] and command[-1] == "igor-sddm":
+                return result(stdout="igor-sddm: 29 total files, 2 altered files\n")
             if command[:2] == ["pacman", "-Qkk"]:
                 return result(stdout=f"{command[-1]}: 10 total files, 0 altered files\n")
             return result(stdout=f"{command[-1]} 0.1.0-1\n")
@@ -33,7 +33,7 @@ class SpectrumDoctorTests(unittest.TestCase):
             check = SPECTRUM.package_integrity_check()
 
         self.assertEqual(check["status"], "fail")
-        self.assertEqual(check["details"], ["integrity mismatch: spectrum-sddm"])
+        self.assertEqual(check["details"], ["integrity mismatch: igor-sddm"])
 
     def test_failed_services_are_reported_by_scope_without_log_content(self):
         responses = [

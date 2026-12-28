@@ -14,7 +14,8 @@ if (($# == 0)); then
 fi
 
 case ${1:-} in
-    lock) systemd-run --user --collect --quiet --unit="spectrum-lock-$$" -- hyprlock -c "$HOME/.cache/spectrumos/theme/current/hyprlock.conf" >/dev/null ;;
+    lock) systemd-run --user --collect --quiet --unit="spectrum-lock-$$" -- \
+        sh -c 'timeout 2 /usr/lib/spectrumos/lock-ascii prepare; exec hyprlock -c "$HOME/.cache/spectrumos/theme/current/hyprlock.conf"' >/dev/null ;;
     run)
         case ${2:-} in
             suspend) systemctl suspend ;;

@@ -9,6 +9,16 @@ Item {
     property int panelLeftInset: theme.panelLeftInset
     property int panelTopInset: theme.panelTopInset
     readonly property bool runtimeReady: visitor.status === Loader.Ready
+    property alias panels: space.panels
+    property alias recording: space.recording
+    readonly property alias blocked: space.blocked
+    readonly property alias area: space.area
+    IgorSpace {
+        id: space
+        routine: bridge.routine
+        monitorName: bridge.targetScreen ? bridge.targetScreen.name : ""
+        stage: visitor.item ? visitor.item.stageGeometry : null
+    }
     Loader { id: visitor; active: bridge.routine.runtimeReady }
     function loadVisitor(): void {
         if (!routine.runtimeReady || !targetScreen) { visitor.source = ""; return; }

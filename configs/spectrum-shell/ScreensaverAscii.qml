@@ -31,7 +31,16 @@ Rectangle {
         font { family: "DejaVu Sans Mono"; pixelSize: scene.effect === "igor" ? 14 : 16 }
     }
 
+    ScreensaverIgorLoader {
+        id: igorScene
+        anchors.fill: parent
+        colors: scene.colors
+        mode: scene.effect === "questline" ? "atlas" : scene.effect
+        running: scene.running
+    }
+
     Item {
+        visible: igorScene.fallback
         width: metrics.advanceWidth("M") * Ascii.columns
         height: Math.ceil(metrics.height) * Ascii.rows
         anchors.centerIn: parent
@@ -57,7 +66,7 @@ Rectangle {
     Timer {
         interval: 50
         repeat: true
-        running: scene.animating
+        running: scene.animating && igorScene.fallback
         onTriggered: scene.renderFrame((Date.now() - scene.startedAt) / 1000)
     }
 }

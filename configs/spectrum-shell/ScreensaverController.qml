@@ -84,7 +84,7 @@ Item {
                 : "Finish recording or disable Gaming before previewing.";
             return false;
         }
-        if (effectName && !["matrix", "terminal", "igor", "questline"].includes(effectName)) return false;
+        if (effectName && !["matrix", "igor", "questline", "blackhole"].includes(effectName)) return false;
         return requestStart(true, effectName);
     }
     function dismiss(): void {
@@ -179,7 +179,7 @@ Item {
             }
         }
     }
-    Timer { id: previewDeadline; interval: saver.effect === "terminal" ? 55000 : saver.effect === "matrix" ? 20000 : 30000; onTriggered: saver.dismiss() }
+    Timer { id: previewDeadline; interval: saver.effect === "matrix" ? 20000 : 30000; onTriggered: saver.dismiss() }
 
     Variants {
         model: Quickshell.screens.filter(screen => screen.name && screen.name !== "FALLBACK" && screen.width > 0 && screen.height > 0)
@@ -202,8 +202,7 @@ Item {
                 Loader {
                     anchors.fill: parent
                     active: lifecycle.active
-                    sourceComponent: saver.effect === "terminal" ? terminalScene
-                        : saver.effect === "igor" || saver.effect === "questline" ? asciiScene : matrixScene
+                    sourceComponent: saver.effect === "matrix" ? matrixScene : asciiScene
                     Component {
                         id: asciiScene
                         ScreensaverAscii { colors: saver.theme.colors; effect: saver.effect; running: lifecycle.active }
@@ -211,10 +210,6 @@ Item {
                     Component {
                         id: matrixScene
                         ScreensaverScene { colors: saver.theme.colors; running: lifecycle.active }
-                    }
-                    Component {
-                        id: terminalScene
-                        ScreensaverTerminal { colors: saver.theme.colors; running: lifecycle.active }
                     }
                 }
                 MouseArea {

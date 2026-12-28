@@ -133,7 +133,7 @@ transmission-cli
 acl
 vlc
 xdg-desktop-portal-gtk
-spectrum-xdg-desktop-portal-hyprland
+igor-xdg-desktop-portal-hyprland
 ukvm
 xdg-user-dirs
 python-pillow
@@ -147,8 +147,8 @@ fuse2
 squashfs-tools
 zenity
 
-spectrum-igor
-spectrum-magnet
+igor-companion
+igor-magnet
 
 python-pyqt6-webengine
 

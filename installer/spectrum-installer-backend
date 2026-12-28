@@ -213,7 +213,7 @@ collect_packages() {
         "$project_root/bootstrap/packages/gpu/$gpu_profile.txt" \
         "$project_root/bootstrap/packages/form-factor/$form_factor.txt" | \
         # Estos paquetes se instalan después de registrar el repositorio firmado.
-        grep -vx -e paru -e ukvm -e spectrum-xdg-desktop-portal-hyprland -e spectrum-igor -e spectrum-magnet | { if [[ $form_factor == laptop ]]; then
+        grep -vx -e paru -e ukvm -e igor-xdg-desktop-portal-hyprland -e igor-companion -e igor-magnet | { if [[ $form_factor == laptop ]]; then
             grep -vx tuned
         else
             cat
@@ -253,7 +253,7 @@ install_spectrum_repository() {
     fi
     run arch-chroot "$target" pacman-key --add /usr/share/spectrumos/repository/spectrumos-production.asc
     run arch-chroot "$target" pacman-key --lsign-key "$fingerprint"
-    run arch-chroot "$target" pacman -Syu --needed --noconfirm spectrum-desktop ukvm spectrum-xdg-desktop-portal-hyprland
+    run arch-chroot "$target" pacman -Syu --needed --noconfirm igor-desktop ukvm igor-xdg-desktop-portal-hyprland
     run arch-chroot "$target" test -x /usr/bin/stash
     run arch-chroot "$target" /usr/bin/questline --version
     if [[ $mode == apply ]]; then
@@ -475,7 +475,7 @@ EOF
     run mount -o subvol=@home,compress=zstd,noatime "$root_partition" "$target/home"
     run mount -o subvol=@snapshots,compress=zstd,noatime "$root_partition" "$target/.snapshots"
     [[ $firmware == bios ]] || run mount "$boot_partition" "$target/boot"
-    # spectrum-base registra su preset de rescate durante la primera transacción
+    # igor-base registra su preset de rescate durante la primera transacción
     # de Pacman; mkinitcpio exige que el directorio padre del UKI ya exista.
     run mkdir -p "$target/boot/EFI/Linux"
     progress 15

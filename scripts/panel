@@ -366,7 +366,7 @@ session_menu() {
     local choice
     choice=$(choose_right 'Session (Super+X)' "Lock (Super+L)" "Suspend" "Log out" "Restart" "Power off")
     case $choice in
-        Lock*) hyprlock -c "$HOME/.cache/spectrumos/theme/current/hyprlock.conf" ;;
+        Lock*) timeout 2 /usr/lib/spectrumos/lock-ascii prepare || true; hyprlock -c "$HOME/.cache/spectrumos/theme/current/hyprlock.conf" ;;
         Suspend) systemctl suspend ;;
         "Log out") uwsm stop ;;
         Restart) systemctl reboot ;;

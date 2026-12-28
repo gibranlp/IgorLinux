@@ -513,6 +513,18 @@ PanelWindow {
                             }
                         }
 
+                        ShellButton {
+                            objectName: "control-desktop-quote"
+                            Layout.fillWidth: true
+                            label: qsTranslate("Spectrum", "Daily desktop quote") + " · "
+                                + (center.theme.desktopQuoteEnabled ? qsTranslate("Spectrum", "On") : qsTranslate("Spectrum", "Off"))
+                            fontFamily: center.theme.fontFamily
+                            fontSize: center.theme.fontSize
+                            backgroundColor: center.theme.desktopQuoteEnabled ? center.sectionAccents.desktopLogo : center.theme.colors.surface_alt
+                            foregroundColor: center.theme.desktopQuoteEnabled ? center.theme.colors.background : center.theme.colors.foreground
+                            onClicked: center.theme.toggleDesktopQuote()
+                        }
+
                         RowLayout {
                             Layout.fillWidth: true
                             enabled: center.igorAvailable

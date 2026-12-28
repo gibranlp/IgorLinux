@@ -93,6 +93,17 @@ class LanTransferTests(unittest.TestCase):
         self.assertEqual(again['folder'], final['folder'])
         self.assertEqual(len(list(self.downloads.iterdir())), 1)
 
+    def test_separate_transfers_share_folder_without_overwriting(self):
+        for payload in (b'first', b'second'):
+            client, ticket = self.offer(payload)
+            self.node.decide(ticket['id'], True)
+            path = f'/v1/transfers/{ticket["id"]}'
+            client.request('PUT', path + '/files/0', body=payload, token=ticket['token'], offset=0)
+            final = client.request('POST', path + '/commit', token=ticket['token'])
+            self.assertEqual(Path(final['folder']), self.downloads)
+        self.assertEqual({path.name: path.read_bytes() for path in self.downloads.iterdir()},
+                         {'example.txt': b'first', 'example-1.txt': b'second'})
+
     def test_bad_checksum_never_publishes_files(self):
         client, ticket = self.offer(b'correct')
         self.node.decide(ticket['id'], True)

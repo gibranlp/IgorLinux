@@ -1,7 +1,10 @@
-pkgname=spectrum-base
+pkgname=igor-base
 pkgver=1.0.5
-pkgrel=4
+pkgrel=5
 pkgdesc="Core identity and shared appearance handoff for Igor Linux"
+provides=("spectrum-base=$pkgver-$pkgrel")
+conflicts=(spectrum-base)
+replaces=(spectrum-base)
 arch=(any)
 url="https://igor.gibranlp.dev"
 license=(MIT)
@@ -9,11 +12,11 @@ depends=(python ffmpeg limine btrfs-progs exfatprogs libarchive pacman neovim th
 depends+=(kmod python-pillow curl gnupg)
 install=spectrum-base.install
 options=(!strip !debug)
-_source_revision=946ad817b11f3e41
+_source_revision=e035758f9de2fa00
 _source_version=1.0.0
 _source_root="spectrumos-source-$_source_version"
 source=("spectrumos-source-$_source_version-$_source_revision.tar.zst")
-sha256sums=('7d7575e035b42f2478b3206d0195b49a2b0ed7579f60746a59a8f3674baf4e63')
+sha256sums=('0b60e6904213f19a64987f3e377b851d436f0f206b2d6ef0b0a4ec75b186dec2')
 
 check() {
     local _project="$srcdir/$_source_root"
@@ -118,5 +121,5 @@ package() {
         "$pkgdir/usr/lib/systemd/system/"
     printf 'enable spectrumos-limine-appearance.path\nenable spectrumos-legion-audio.service\n' > \
         "$pkgdir/usr/lib/systemd/system-preset/60-spectrumos.preset"
-    install -m 0644 "$_project/packages/$pkgname/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -m 0644 "$_project/packages/spectrum-base/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

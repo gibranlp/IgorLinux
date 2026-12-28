@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""Moving content for the hyprlock screen: ASCII rain plus text and images that drift slowly."""
+import datetime
+import functools
+from html import escape
+import json
+import math
+import os
+from pathlib import Path
+import pwd
+import random
+import subprocess
+import sys
+import time
+
+GLYPHS = "0123456789ABCDEFGHJKLNPRTUVXYZ<>*+=$#"
+PHRASE = "IGOR LINUX"
+STEP_SECONDS = 10
+RAIN_DELAY = 300
+RAIN_FPS = 4
+# Ancho y alto de cada letra de la lluvia con la fuente que fija el tema.
+CELL = 14.4, 31.7
+# Margen que el lienzo de cada imagen deja para moverse hacia cada lado.
+SWAY = 60
+LOGO_SIZE = 378
+AVATAR_SIZE = 120
+APPEARANCE = Path("/var/lib/spectrumos/appearance")
+PALETTE = Path.home() / ".cache/spectrumos/theme/current/palette.json"
+FALLBACK_COLORS = "101218", "e9edf5", "76b7ff", "c49aff"
+
+
+def runtime():
+    path = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "spectrumos-lock"
+    path.mkdir(mode=0o700, exist_ok=True)
+    return path
+
+
+def drift(now):
+    """Return a slow position between -1 and 1 on each axis; every element shares it."""
+    step = math.floor(now / STEP_SECONDS) * STEP_SECONDS
+    return math.sin(step / 97), math.sin(step / 61 + 1)
+
+
+@functools.lru_cache(maxsize=1024)
+def mix(first, second, amount):
+    pairs = zip(bytes.fromhex(first), bytes.fromhex(second))
+    return "".join(f"{round(a + (b - a) * amount):02x}" for a, b in pairs)
+
+
+def canvas():
+    """Return the largest logical display size and whether any display is still on."""
+    try:
+        result = subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, timeout=1)
+        monitors = json.loads(result.stdout)
+        sizes = [(m["width"] / m["scale"], m["height"] / m["scale"], m.get("transform", 0)) for m in monitors]
+        sizes = [(h, w) if turn % 2 else (w, h) for w, h, turn in sizes]
+        return max(w for w, _ in sizes), max(h for _, h in sizes), any(m.get("dpmsStatus", True) for m in monitors)
+    except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError, subprocess.SubprocessError):
+        return 1920, 1080, True
+
+
+def sway(height):
+    # En pantallas chicas se mueve menos para no encimarse con el campo de contraseña.
+    return round(min(SWAY, height * 0.045))
+
+
+def stream(column, now, rows, begin=-math.inf):
+    """Return head row, trail length and phrase flag, or None if the stream predates the rain."""
+    seed = random.Random(column * 7919)
+    period = seed.uniform(18, 40)
+    turn, elapsed = divmod(now + seed.uniform(0, period), period)
+    # Solo cuentan los chorros que nacen ya empezada la lluvia; así todos entran desde arriba.
+    if now - elapsed < begin:
+        return None
+    luck = random.Random(f"{column}/{turn}")
+    trail = luck.randint(8, 22)
+    slowest = max(4, (rows + 22) / period)
+    speed = luck.uniform(slowest, max(8, slowest))
+    return math.floor(elapsed * speed), trail, luck.random() < 0.002
+
+
+def rain(columns, rows, now, background, foreground, accent, accent_alt, begin=-math.inf):
+    grid = [[" "] * columns for _ in range(rows)]
+    tones = [[""] * columns for _ in range(rows)]
+    beat = math.floor(now)
+    for column in range(columns):
+        ink = accent_alt if random.Random(column).random() < 0.25 else accent
+        drop = stream(column, now, rows, begin)
+        if drop is None:
+            continue
+        head, trail, phrase = drop
+        for back in range(len(PHRASE) if phrase else trail):
+            row = head - back
+            if not 0 <= row < rows:
+                continue
+            if phrase:
+                grid[row][column] = PHRASE[-1 - back]
+                tones[row][column] = mix(background, foreground, 0.7)
+                continue
+            grid[row][column] = GLYPHS[hash((column, row, (beat + row * 7 + column) // 5)) % len(GLYPHS)]
+            strength = 0.62 * (1 - back / trail) ** 1.3 + 0.06
+            tones[row][column] = mix(background, foreground, 0.75) if back == 0 else mix(background, ink, round(strength, 1))
+    lines = []
+    for row in range(rows):
+        line, current, text = [], None, ""
+        for char, tone in zip(grid[row], tones[row]):
+            if char != " " and tone != current:
+                if text:
+                    line.append(f'<span foreground="#{current}">{escape(text)}</span>' if current else text)
+                current, text = tone, ""
+            text += char
+        line.append(f'<span foreground="#{current}">{escape(text)}</span>' if current else text)
+        lines.append("".join(line))
+    return "\n".join(lines)
+
+
+def colors():
+    try:
+        roles = json.loads(PALETTE.read_text(encoding="utf-8"))["roles"]
+        return tuple(roles[name].lstrip("#") for name in ("background", "foreground", "accent", "accent_alt"))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return FALLBACK_COLORS
+
+
+def write_frame(text):
+    target = runtime() / "rain"
+    temporary = target.with_suffix(".tmp")
+    temporary.write_text(text, encoding="utf-8")
+    os.replace(temporary, target)
+
+
+def locked():
+    return subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "hyprlock"], stdout=subprocess.DEVNULL).returncode == 0
+
+
+def rain_loop(token):
+    """Draw frames until this lock ends; a newer lock replaces the token and retires this process."""
+    os.nice(10)
+    begin = float(token) + RAIN_DELAY
+    ink, checked, lit = colors(), 0, True
+    time.sleep(10)
+    while True:
+        now = time.time()
+        if now - checked >= 5:
+            if (runtime() / "started").read_text() != token or not locked():
+                return
+            width, height, lit = canvas()
+            checked = now
+            if not lit:
+                write_frame("")
+        if now < begin or not lit:
+            time.sleep(min(5, max(0.25, begin - now)) if now < begin else 1)
+            continue
+        write_frame(rain(math.ceil(width / CELL[0]), math.ceil(height / CELL[1]), now, *ink, begin))
+        time.sleep(max(0.02, 1 / RAIN_FPS - (time.time() - now)))
+
+
+def start_rain(now):
+    token = repr(now)
+    (runtime() / "started").write_text(token)
+    write_frame("")
+    subprocess.Popen([sys.executable, __file__, "rain-loop", token], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def nudge(lines, x, y):
+    """Move text inside its label with small blank characters, about 5 by 10 pixels each."""
+    across, down = "\u00a0" * abs(round(x / 5)), abs(round(y / 10))
+    small = lambda text: f'<span size="6000">{text}</span>'
+    # En una etiqueta centrada el relleno solo mueve la mitad, y del lado contrario mueve hacia allá.
+    lead, tail = (small(across), "") if x >= 0 else ("", small(across))
+    padded = [lead + line + tail for line in lines]
+    blank = [small("\u00a0")] * down
+    return "\n".join(blank + padded if y >= 0 else padded + blank)
+
+
+def keyboard():
+    try:
+        result = subprocess.run(["hyprctl", "devices", "-j"], capture_output=True, text=True, timeout=1)
+        boards = json.loads(result.stdout)["keyboards"]
+        return next((board["active_keymap"] for board in boards if board.get("main")), "")
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return ""
+
+
+def info(now, size, foreground, accent, accent_alt, height=2160):
+    moment = datetime.datetime.fromtimestamp(now)
+    span = lambda text, scale, color: f'<span size="{round(size * scale * 1024)}" foreground="#{color}">{text}</span>'
+    lines = [span(f"<b>{moment:%H:%M}</b>", 6, accent), span(escape(f"{moment:%A, %B %d}"), 1.5, foreground), ""]
+    try:
+        weather = subprocess.run(["/usr/lib/spectrumos/weather-adapter", "--lockscreen"],
+                                 capture_output=True, text=True, timeout=2).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        weather = ""
+    if weather:
+        # El marcado abarca varios renglones; se cierra y se abre en cada uno para poder moverlos.
+        plain = weather.replace("<b>", "").replace("</b>", "").split("\n")
+        lines += [span(f"<b>{line}</b>", 1.7, accent_alt) for line in plain] + [""]
+    lines.append(span(escape("󰌾  Session locked" + (f"  ·  {name}" if (name := keyboard()) else "")), 1, foreground))
+    x, y = drift(now)
+    reach = min(1, max(0.35, height / 2160))
+    return nudge(lines, (x + 1) * 130 * reach, (y + 1) * 90 * reach)
+
+
+def person(now, size, foreground, accent, height=2160):
+    name = pwd.getpwuid(os.getuid()).pw_name
+    big = max(28, min(40, round(size * 2.2)))
+    lines = [f'<span size="{big * 1024}" foreground="#{accent}"><b>{escape(name)}</b></span>',
+             f'<span size="{size * 1024}" foreground="#{foreground}">Type your password to unlock</span>']
+    x, y = drift(now)
+    return nudge(lines, x * sway(height) * 2, y * sway(height) * 2)
+
+
+def picture(kind, now, height=2160):
+    """Write the logo or avatar on a larger transparent canvas, displaced by the shared drift."""
+    from PIL import Image, ImageDraw
+    source, size = (APPEARANCE / "lock-branding.png", LOGO_SIZE) if kind == "logo" \
+        else (APPEARANCE / f"{pwd.getpwuid(os.getuid()).pw_name}.png", AVATAR_SIZE)
+    side = size + 2 * SWAY
+    sheet = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    art = Image.open(source).convert("RGBA").resize((size, size), Image.LANCZOS)
+    if kind == "avatar":
+        mask = Image.new("L", (size * 4, size * 4), 0)
+        ImageDraw.Draw(mask).ellipse((0, 0, size * 4 - 1, size * 4 - 1), fill=255)
+        rounded = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        rounded.paste(art, (0, 0), mask.resize((size, size), Image.LANCZOS))
+        art = rounded
+    x, y = drift(now)
+    sheet.paste(art, (SWAY + round(x * sway(height)), SWAY + round(y * sway(height))), art)
+    return sheet
+
+
+def save_picture(kind, now, name):
+    target = runtime() / name
+    temporary = target.with_suffix(".tmp")
+    picture(kind, now, canvas()[1]).save(temporary, "PNG", compress_level=1)
+    os.replace(temporary, target)
+    return target
+
+
+def main(arguments):
+    now = time.time()
+    action, *rest = arguments or [""]
+    if action == "rain-loop" and rest:
+        rain_loop(rest[0])
+    elif action == "info":
+        print(info(now, int(rest[0]), *rest[1:4], canvas()[1]))
+    elif action == "person":
+        print(person(now, int(rest[0]), *rest[1:3], canvas()[1]))
+    elif action == "prepare":
+        start_rain(now)
+        for kind in ("logo", "avatar"):
+            save_picture(kind, now, f"{kind}.png")
+    elif action == "picture" and rest and rest[0] in ("logo", "avatar"):
+        # hyprlock solo recarga si cambia la ruta, así que se alternan dos archivos.
+        print(save_picture(rest[0], now, f"{rest[0]}-{math.floor(now / STEP_SECONDS) % 2}.png"))
+    else:
+        raise SystemExit("Usage: lock-ascii {prepare|info|person|picture}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -18,8 +18,25 @@ request=json.loads(sys.argv[2]);action=sys.argv[1];month=request.get('month','20
 selected=json.loads(path.read_text()) if path.exists() else True
 if action=='set-selection':selected=request['selected'];path.write_text(json.dumps(selected))
 if action=='open':print(json.dumps(dict(ok=True,uri='calendar:?source-uid=work&comp-uid=event')));sys.exit()
+if action=='create':
+    assert request['source_uid']=='personal' and request['date']=='2026-11-25' and request['title']=='Fixture appointment',request
+    path.with_suffix('.event').write_text(request['title'])
+    print(json.dumps(dict(ok=True,created=True)));sys.exit()
+if action=='edit':
+    assert request['uid']=='created' and request['source_uid']=='personal',request
+    editor=dict(request,revision='fixture-revision',date='2026-11-25',title=path.with_suffix('.event').read_text(),
+                location='Office',notes='Existing notes',all_day=False,start='09:00',end='10:00')
+    print(json.dumps(dict(ok=True,editor=editor)));sys.exit()
+if action=='update':
+    assert request['uid']=='created' and request['source_uid']=='personal' and request['revision']=='fixture-revision',request
+    assert request['location']=='Office' and request['notes']=='Existing notes' and request['start']=='09:00',request
+    path.with_suffix('.event').write_text(request['title'])
+    print(json.dumps(dict(ok=True,updated=True)));sys.exit()
 if month=='2026-10':time.sleep(.25)
-print(json.dumps(dict(ok=True,available=True,month=month,calendars=[dict(uid='work',name='Work',color='#8899cc',selected=selected)],events=[dict(kind='event',uid='event',source_uid='work',date=month+'-24',title='Fixture',calendar='Work',color='#8899cc')] if selected else [],errors=[],limited=False)))
+events=[dict(kind='event',uid='event',source_uid='work',date=month+'-24',title='Fixture',calendar='Work',color='#8899cc')] if selected else []
+if path.with_suffix('.event').exists():
+    events.append(dict(uid='created',source_uid='personal',date=month+'-25',title=path.with_suffix('.event').read_text(),calendar='Personal',color='#88aaee',all_day=True))
+print(json.dumps(dict(ok=True,available=True,month=month,calendars=[dict(uid='work',name='Work',color='#8899cc',selected=selected),dict(uid='personal',name='Personal',color='#88aaee',selected=True)],events=events,errors=[],limited=False)))
 ''');helper.chmod(0o755)
     env=dict(os.environ,QT_QPA_PLATFORM='offscreen',QT_QUICK_BACKEND='software',XDG_RUNTIME_DIR=str(folder/'runtime'),SPECTRUM_CALENDAR_FIXTURE=str(folder))
     env.pop('WAYLAND_DISPLAY',None);env.pop('DISPLAY',None)

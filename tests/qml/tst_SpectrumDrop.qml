@@ -10,7 +10,7 @@ TestCase {
     when: windowShown
     QtObject {
         id: theme
-        property var colors: ({surface:"#222222",background:"#111111",foreground:"#eeeeee",surface_alt:"#333333",accent:"#66ccee",muted:"#aaaaaa"})
+        property var colors: ({surface:"#222222",background:"#111111",foreground:"#eeeeee",surface_alt:"#333333",accent:"#66ccee",accent_alt:"#f49063",muted:"#aaaaaa"})
         property string fontFamily: "monospace"
         property int fontSize: 12
     }
@@ -30,6 +30,7 @@ TestCase {
     }
     Shell.SpectrumDrop { id: editor; anchors.fill: parent; theme: theme; backend: backend }
     function init() {
+        editor.messageLifetime = 60000;
         backend.transport="airdrop";backend.lastPayload={};
         backend.busy=false; backend.scanning=false; backend.peers=[]; backend.error="";
         backend.state={available:true,receiving:false,visible:false,transfer:{}}; backend.calls=[];
@@ -69,6 +70,79 @@ TestCase {
         verify(status.visible);
         compare(status.text,"Send failed: Recipient unavailable");
     }
+    function test_dismissed_send_result_stays_hidden_on_status_refresh() {
+        const result = {active: false, phase: "complete", message: "Sent", updated: 1};
+        backend.state = {transfer: result};
+        const close = findChild(editor, "drop-dismiss-transfer");
+        verify(close.visible);
+        close.clicked();
+        verify(!findChild(editor, "drop-transfer-status").visible);
+        backend.state = {transfer: Object.assign({}, result)};
+        verify(!close.visible);
+        backend.state = {transfer: Object.assign({}, result, {updated: 2})};
+        verify(close.visible);
+    }
+
+    function test_dismissed_receive_result_stays_hidden_on_status_refresh() {
+        backend.transport = "pc";
+        const result = {id: "done", sender: "Other PC", phase: "complete", files: [{name: "photo.png"}]};
+        backend.state = {lan: {incoming: [result]}};
+        tryVerify(() => findChild(editor, "drop-dismiss-incoming-done")?.visible);
+        findChild(editor, "drop-dismiss-incoming-done").clicked();
+        verify(!findChild(editor, "drop-dismiss-incoming-done").visible);
+        backend.state = {lan: {incoming: [Object.assign({}, result), Object.assign({}, result, {id: "next"})]}};
+        tryVerify(() => findChild(editor, "drop-dismiss-incoming-next")?.visible);
+        verify(!findChild(editor, "drop-dismiss-incoming-done").visible);
+    }
+
+    function test_content_height_grows_to_include_paired_pcs() {
+        backend.transport = "pc";
+        backend.state = {lan: {paired: []}};
+        waitForRendering(editor);
+        const emptyHeight = editor.contentHeight;
+        const paired = Array.from({length: 20}, (_, index) => ({id: String(index), name: "PC " + index}));
+        backend.state = {lan: {paired: paired}};
+        tryVerify(() => editor.contentHeight >= emptyHeight + 20 * 34);
+        verify(findChild(editor, "drop-saved-send-19") !== null);
+    }
+
+    function test_inactive_send_and_error_expire_while_active_send_stays_visible() {
+        editor.messageLifetime = 50;
+        backend.error = "Operation failed";
+        backend.state = {transfer: {active: true, phase: "sending", message: "Sending files"}};
+        const error = findChild(editor, "drop-error");
+        const status = findChild(editor, "drop-transfer-status");
+        verify(error.visible);
+        tryCompare(error, "visible", false);
+        verify(status.visible);
+        backend.state = {transfer: {active: false, phase: "complete", message: "Sent"}};
+        verify(status.visible);
+        tryCompare(status, "visible", false);
+    }
+
+    function test_receive_result_expires_across_status_refreshes() {
+        editor.messageLifetime = 100;
+        backend.transport = "pc";
+        const result = {id: "done", sender: "Other PC", phase: "failed", error: "Failed", files: []};
+        backend.state = {lan: {incoming: [result]}};
+        tryVerify(() => findChild(editor, "drop-dismiss-incoming-done")?.visible);
+        const deadline = editor.incomingDeadlines.done;
+        backend.state = {lan: {incoming: [Object.assign({}, result)]}};
+        compare(editor.incomingDeadlines.done, deadline);
+        tryVerify(() => !findChild(editor, "drop-dismiss-incoming-done").visible);
+    }
+
+    function test_paired_pc_backgrounds_use_distinct_accents() {
+        backend.transport = "pc";
+        backend.state = {lan: {paired: [{id: "first", name: "First"}, {id: "second", name: "Second"}]}};
+        tryVerify(() => findChild(editor, "drop-saved-pc-second") !== null);
+        const first = findChild(editor, "drop-saved-pc-first");
+        const second = findChild(editor, "drop-saved-pc-second");
+        verify(!Qt.colorEqual(first.color, second.color));
+        verify(!Qt.colorEqual(first.color, theme.colors.surface));
+        verify(!Qt.colorEqual(second.color, theme.colors.surface));
+    }
+
     function test_error_and_progress_are_plain_text() {
         backend.error="<b>Failure</b>";
         backend.state={transfer:{message:"<img>"}};
@@ -105,6 +179,8 @@ TestCase {
         backend.peers=[{id:id.slice(4),name:"Other PC",mac:id,fingerprint:"b".repeat(64)}];
         tryVerify(()=>findChild(editor,"drop-pair-"+id)!==null);
         const code=findChild(editor,"drop-code-"+id),pair=findChild(editor,"drop-pair-"+id);
+        compare(code.echoMode, TextInput.Normal);
+        compare(findChild(editor, "drop-manual-code").echoMode, TextInput.Normal);
         verify(!pair.enabled);code.text="ABCD-EFGH-JKLM-NPQR";verify(pair.enabled);pair.clicked();
         compare(backend.calls[0],["pair-lan",id]);compare(backend.lastPayload.code,"ABCD-EFGH-JKLM-NPQR");compare(code.text,"");
     }

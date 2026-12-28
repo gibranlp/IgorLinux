@@ -350,7 +350,7 @@ tildify() { local p=$1; printf '%s\n' "${p/#$HOME/\~}"; }
 
 default_name() { hostname -s 2>/dev/null || echo spectrumdrop; }
 effective_name() { local n; n=$(cfg_get name); [[ -n "$n" ]] && printf '%s\n' "$n" || default_name; }
-effective_dir() { local d; d=$(cfg_get download_dir); [[ -n "$d" ]] && printf '%s\n' "$d" || printf '%s\n' "$HOME/Downloads"; }
+effective_dir() { local d; d=$(cfg_get download_dir); [[ -n "$d" ]] && printf '%s\n' "$d" || printf '%s\n' "$HOME/Downloads/IgorDrop"; }
 effective_limit() { local n; n=$(cfg_get max_receive_percent); printf '%s\n' "${n:-30}"; }
 
 cfg_get() {
@@ -1121,6 +1121,9 @@ cmd_on() {
   start_receiver() {
     local plugin
     plugin=$(plugin_dir) || { echo "spectrumdrop cannot tell where it is installed." >&2; return 1; }
+    if [[ -z "$(cfg_get download_dir)" ]]; then
+      (umask 077 && mkdir -p -- "$(effective_dir)") || return 1
+    fi
     unit_install "$plugin" || true
     prepare_identity >&2 || return 1
     ensure_tls; (( $? == 2 )) && return 1

@@ -3,6 +3,14 @@ local fileDialogTitles = "^(Save File|Open File|Select a File|Open Folder|Save A
 local floatingTitles = "^(Picture-in-Picture|Save File|Open File|Select a File|Open Folder|Save As)$"
 
 hl.window_rule({
+    name = "spectrum-browser-opacity",
+    match = {
+        class = "(?i)^(zen|zen-bin|zen-browser|app\\.zen_browser\\.zen|brave|brave-browser|com\\.brave\\.Browser|chrome|google-chrome(-stable)?|com\\.google\\.Chrome|chromium(-browser)?|org\\.chromium\\.Chromium|firefox(-esr)?|org\\.mozilla\\.firefox)$",
+    },
+    opaque = true,
+})
+
+hl.window_rule({
     name = "spectrum-webapps-tiled",
     match = { class = "^spectrum-webapp-[0-9a-f]{32}$" },
     float = false,

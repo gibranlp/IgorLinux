@@ -50,7 +50,7 @@
 -    // Capas extra con movimiento (formato 2); las prendas sin capas siguen mostrando solo su imagen.
 -    readonly property var layers: selection && selection.layers ? selection.layers : []
 +    readonly property var layers: (selection && selection.layers ? selection.layers : [])
-+        .concat(Outfits.holidayLayers(currentDate, lightsRoll, hatRoll, outfitId))
++        .concat((outfitSelection?.mode || "auto") === "auto" ? Outfits.holidayLayers(currentDate, lightsRoll, hatRoll, outfitId) : [])
      source: selection ? selection.assetUrl || Qt.resolvedUrl("igor/" + selection.asset) : ""
      sourceSize.width: Math.ceil(width * 2)
  

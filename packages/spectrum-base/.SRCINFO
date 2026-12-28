@@ -1,7 +1,7 @@
-pkgbase = spectrum-base
+pkgbase = igor-base
 	pkgdesc = Core identity and shared appearance handoff for Igor Linux
 	pkgver = 1.0.5
-	pkgrel = 4
+	pkgrel = 5
 	url = https://igor.gibranlp.dev
 	install = spectrum-base.install
 	arch = any
@@ -24,9 +24,12 @@ pkgbase = spectrum-base
 	depends = python-pillow
 	depends = curl
 	depends = gnupg
+	provides = spectrum-base=1.0.5-5
+	conflicts = spectrum-base
+	replaces = spectrum-base
 	options = !strip
 	options = !debug
-	source = spectrumos-source-1.0.0-946ad817b11f3e41.tar.zst
-	sha256sums = 7d7575e035b42f2478b3206d0195b49a2b0ed7579f60746a59a8f3674baf4e63
+	source = spectrumos-source-1.0.0-e035758f9de2fa00.tar.zst
+	sha256sums = 0b60e6904213f19a64987f3e377b851d436f0f206b2d6ef0b0a4ec75b186dec2
 
-pkgname = spectrum-base
+pkgname = igor-base

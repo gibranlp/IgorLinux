@@ -1,5 +1,19 @@
 .pragma library
-.import "ShellPalette.js" as ShellPalette
+
+const swarmColors = {
+    background: "#3b2059",
+    alternate: "#4a2d68",
+    accent: "#e3c6ff",
+    foreground: "#f8efff",
+    muted: "#d6c0e9"
+};
+const hydrationColors = {
+    background: "#123d64",
+    alternate: "#204c77",
+    accent: "#a9dcff",
+    foreground: "#eff8ff",
+    muted: "#b8d4ec"
+};
 
 function kind(notification) {
     if (String(notification.appName || "").toLowerCase() !== "questline") return "";
@@ -16,16 +30,14 @@ function token(notification) {
 }
 function palette(notification, colors) {
     const type = kind(notification);
-    const feature = type.startsWith("hydration") ? "hydration" : "notifications";
-    return {
-        kind: type,
-        background: type ? ShellPalette.tintedSurface(colors, feature, 0.11) : colors.surface,
-        alternate: type ? ShellPalette.tintedSurface(colors, feature, 0.20) : colors.surface_alt,
-        accent: type ? ShellPalette.accent(colors, feature) : colors.accent,
+    const cardColors = type === "swarm" ? swarmColors : type.startsWith("hydration") ? hydrationColors : {
+        background: colors.surface,
+        alternate: colors.surface_alt,
+        accent: colors.accent,
         foreground: colors.foreground,
-        muted: colors.muted,
-        persistent: type === "hydration"
+        muted: colors.muted
     };
+    return Object.assign({kind: type, persistent: type === "hydration"}, cardColors);
 }
 function isStableUpdate(notification) {
     return notification.stableUpdate === true || (["Igor Linux Updates", "SpectrumOS Updates"].includes(notification.appName) && (notification.hints || {})["x-spectrumos-kind"] === "stable-updates");

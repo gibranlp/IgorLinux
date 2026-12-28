@@ -13,6 +13,7 @@ import "NotificationStyle.js" as NotificationStyle
 import "NotificationSound.js" as NotificationAudioPolicy
 import "NotificationPlacement.js" as NotificationPlacement
 import "ShellPalette.js" as ShellPalette
+import "DesktopQuotes.js" as DesktopQuotes
 import Quickshell.Wayland
 import Spectrum.I18n 1.0
 
@@ -25,6 +26,9 @@ ShellRoot {
     readonly property string fontPath: cacheHome + "/spectrumos/theme/current/kitty.conf"
     readonly property bool liveSession: Quickshell.env("SPECTRUM_LIVE_SESSION") === "1"
     readonly property bool leanMode: Quickshell.env("SPECTRUM_LEAN_MODE") === "1"
+    property string desktopQuoteWallpaper: ""
+    property int desktopQuoteWallpaperChanges: 0
+    readonly property string desktopQuote: DesktopQuotes.forDate(desktopQuoteClock.date, desktopQuoteWallpaperChanges)
     readonly property string backendDir: Quickshell.env("SPECTRUM_SHELL_BACKEND_DIR") || "/usr/lib/spectrumos"
     property var colors: ShellPalette.withFeatureAccents({
         background: "#151515", surface: "#232323", surface_alt: "#303030",
@@ -176,6 +180,7 @@ ShellRoot {
     function openIgorWardrobe(): void { openWidgetOnFocused("igor"); }
     property bool igorEnabled: false
     property bool desktopLogoEnabled: true
+    property bool desktopQuoteEnabled: true
     property string desktopLogoCorner: "bottom-right"
     property bool igorGreetingPending: false
     FavoritesManager { id: sharedFavorites; theme: shell }
@@ -664,6 +669,11 @@ ShellRoot {
             layoutActionProcess.exec([backend("spectrum-shell-layout"), "set-logo", desktopLogoEnabled ? "off" : "on"]);
     }
 
+    function toggleDesktopQuote(): void {
+        if (!layoutActionProcess.running)
+            layoutActionProcess.exec([backend("spectrum-shell-layout"), "set-quote", desktopQuoteEnabled ? "off" : "on"]);
+    }
+
     function setDesktopLogoCorner(corner): void {
         if (["top-left", "top-right", "bottom-left", "bottom-right"].includes(corner) && !layoutActionProcess.running)
             layoutActionProcess.exec([backend("spectrum-shell-layout"), "set-logo-corner", corner]);
@@ -728,6 +738,27 @@ ShellRoot {
         watchChanges: true
         onFileChanged: reload()
         onTextChanged: shell.applyPalette(text())
+    }
+
+    SystemClock {
+        id: desktopQuoteClock
+        precision: SystemClock.Minutes
+    }
+
+    FileView {
+        path: shell.stateHome + "/spectrumos/theme/last-rendered-wallpaper"
+        watchChanges: true
+        preload: true
+        printErrors: false
+        onFileChanged: reload()
+        onTextChanged: {
+            const wallpaper = text().trim();
+            if (!wallpaper || wallpaper === shell.desktopQuoteWallpaper)
+                return;
+            if (shell.desktopQuoteWallpaper)
+                shell.desktopQuoteWallpaperChanges++;
+            shell.desktopQuoteWallpaper = wallpaper;
+        }
     }
 
     FileView {
@@ -917,6 +948,7 @@ ShellRoot {
     FileView {
         path: shell.configHome + "/spectrumos/shell.json"
         watchChanges: true
+        preload: true
         onFileChanged: { reload(); layoutProcess.refresh(); }
     }
 
@@ -949,6 +981,7 @@ ShellRoot {
                 shell.igorEnabled = state.igor_enabled !== false;
                 shell.widgetBounceEnabled = state.widget_bounce_enabled !== false;
                 shell.desktopLogoEnabled = state.desktop_logo_enabled !== false;
+                shell.desktopQuoteEnabled = state.desktop_quote_enabled !== false;
                 shell.desktopLogoCorner = state.desktop_logo_corner || "bottom-right";
                 if (shell.igorGreetingPending) {
                     shell.igorGreetingPending = false;
@@ -1437,7 +1470,9 @@ ShellRoot {
         function igorStatus(): string {
             return JSON.stringify({runtimeReady: igorRoutine.runtimeReady, runtimeVersion: igorRoutine.runtimeVersion, meeting: meetingState.active, playing: igorRoutine.playing,
                 mediaKind: igorRoutine.mediaKind, headphones: igorRoutine.musicPlaying, glasses: igorRoutine.watching,
-                gaming: igorRoutine.gamingActive, visiting: igorRoutine.visiting, monitor: igorRoutine.selectedMonitor,
+                gaming: igorRoutine.gamingActive, visiting: igorRoutine.visiting, petting: igorRoutine.petting, monitor: igorRoutine.selectedMonitor,
+                edge: igorRoutine.edge, position: igorRoutine.position, blockedMonitors: igorRoutine.blockedMonitors,
+                areas: bars.instances.map(bar => ({monitor: bar.modelData.name, igor: bar.igorArea, widgets: bar.openWidgetAreas})),
                 targetMonitor: igorRoutine.gamingActive ? igorRoutine.monitorNames[0] || "" : ""});
         }
         function previewIgor(edge: string): bool {
@@ -1693,7 +1728,7 @@ ShellRoot {
             PanelWindow {
                 id: focusCorner
                 screen: bar.modelData
-                anchors { top: true; left: shell.barPosition === "right"; right: shell.barPosition !== "right" }
+                anchors { top: true; left: focusCorner.leftCorner; right: !focusCorner.leftCorner }
                 implicitWidth: shellFrame.curveRadius + cornerContents.implicitWidth + edgeInset
                 implicitHeight: edgeInset + 34 + shellFrame.curveRadius
                 exclusionMode: ExclusionMode.Ignore
@@ -1704,6 +1739,7 @@ ShellRoot {
                 readonly property int edgeInset: shell.gamingDesktopHidden ? 0 : shellFrame.thickness
                 readonly property bool hydrationVisible: gamingHydration.compact && !gamingHydration.paused
                     && shell.focusedBar() === bar
+                readonly property bool leftCorner: shell.barPosition === "right" && !hydrationVisible
                 readonly property bool auxiliaryStatusAllowed: !shell.gamingDesktopHidden && bar.barProfile !== "gaming"
                 visible: hydrationVisible || (cornerTimers.active && cornerTimers.cornerPlacement) || (auxiliaryStatusAllowed
                     && (["minimal", "multimedia"].includes(bar.barProfile) || ["left", "right"].includes(shell.barPosition))
@@ -1711,7 +1747,7 @@ ShellRoot {
                         || (["minimal", "multimedia"].includes(bar.barProfile) && ukvmControl.active)))
                 mask: Region { item: cornerContents }
                 ShellSurface {
-                    x: shell.barPosition === "right" ? focusCorner.edgeInset : shellFrame.curveRadius
+                    x: focusCorner.leftCorner ? focusCorner.edgeInset : shellFrame.curveRadius
                     y: focusCorner.edgeInset
                     width: cornerContents.implicitWidth
                     height: 34
@@ -1719,8 +1755,8 @@ ShellRoot {
                     clip: gamingTray.joinedToCorner && gamingTray.expanded
                     color: shell.colors.surface
                     attachTop: true
-                    attachRight: shell.barPosition !== "right"
-                    attachLeft: shell.barPosition === "right" || (gamingTray.joinedToCorner && gamingTray.expanded)
+                    attachRight: !focusCorner.leftCorner
+                    attachLeft: focusCorner.leftCorner || (gamingTray.joinedToCorner && gamingTray.expanded)
                     topFrameThickness: 0
                     rightFrameThickness: 0
                     Row {
@@ -1796,12 +1832,12 @@ ShellRoot {
                 igorEnabled: shell.gamingOptions.igor !== false
                 igorBusy: shell.gamingOptionsBusy
                 onIgorToggleRequested: enabled => shell.setGamingOption("igor", enabled)
-                cornerHovered: focusCorner.hydrationVisible && shell.barPosition !== "right" && cornerHydration.hovered
-                shelfRightInset: focusCorner.hydrationVisible && shell.barPosition !== "right"
+                cornerHovered: focusCorner.hydrationVisible && cornerHydration.hovered
+                shelfRightInset: focusCorner.hydrationVisible
                     ? focusCorner.edgeInset + cornerContents.width : 0
-                topInset: focusCorner.visible && shell.barPosition !== "right"
+                topInset: focusCorner.visible && !focusCorner.leftCorner
                     ? focusCorner.edgeInset + (joinedToCorner ? 0 : cornerContents.height) : 0
-                hotspotRightInset: focusCorner.hydrationVisible && shell.barPosition !== "right" ? focusCorner.width : 0
+                hotspotRightInset: focusCorner.hydrationVisible ? focusCorner.width : 0
             }
             function gamingTrayState(): var {
                 return {monitor: modelData.name, active: gamingTray.active, expanded: gamingTray.expanded,
@@ -1810,7 +1846,26 @@ ShellRoot {
                     width: gamingTray.shelfWidth, height: gamingTray.shelfHeight};
             }
             readonly property bool updatesOpen: updatePanel.expanded
-            readonly property bool igorSuppressed: shell.recording.active || shell.audioRecording.active || audioRecorderPanel.expanded || barWidget.expanded || controlCenter.expanded || favoritesPanel.expanded || appStorePanel.expanded || appLauncher.expanded || dashboard.expanded || screenshotPanel.expanded || recorderPanel.expanded || updatePanel.expanded || utilityPanel.expanded || calculatorPanel.expanded || notificationCenter.expanded || sessionRail.expanded || wallpaperBrowser.expanded || pickerPanel.visible || notificationToast.visible
+            readonly property bool igorSuppressed: igorVisitor.blocked
+            readonly property var igorArea: igorVisitor.area
+            readonly property var openWidgetAreas: {
+                const areas = [barWidget, controlCenter, favoritesPanel, appStorePanel, appLauncher, dashboard,
+                    screenshotPanel, recorderPanel, audioRecorderPanel, updatePanel, utilityPanel, calculatorPanel,
+                    notificationCenter, sessionRail, wallpaperBrowser, pickerPanel, androidMirror]
+                    .filter(window => window.expanded && window.screen === bar.modelData)
+                    .map(window => window.panelGeometry);
+                if (notificationToast.visible)
+                    areas.push(Qt.rect(toastViewport.x, notificationToast.toastTop, toastViewport.width, toastViewport.height));
+                return areas;
+            }
+
+            DesktopQuote {
+                screen: bar.modelData
+                visible: shell.desktopQuoteEnabled
+                theme: shell
+                quote: shell.desktopQuote
+                bottomInset: bar.barVisible && shell.barPosition === "bottom" ? bar.implicitHeight : 0
+            }
 
             DesktopBranding {
                 targetScreen: bar.modelData
@@ -1829,6 +1884,8 @@ ShellRoot {
                 panelLeftInset: shell.barStyle === "islands" ? 8 : bar.panelLeftInset
                 panelTopInset: shell.barStyle === "islands" ? 8 : bar.panelTopInset
                 routine: igorRoutine
+                panels: bar.openWidgetAreas
+                recording: shell.recording.active === true || shell.audioRecording.active === true
             }
 
             function calendarState(): var {
@@ -2491,9 +2548,13 @@ ShellRoot {
                         notificationCenter, sessionRail, wallpaperBrowser, pickerPanel];
                     const blocked = windows.filter(window => window.visible && window.screen === bar.modelData)
                         .map(window => window.panelGeometry);
-                    if (shell.gamingActive && gamingHydration.reminderId >= 0 && gamingTray.expanded)
-                        blocked.push(Qt.rect(bar.modelData.width - gamingTray.shelfWidth, gamingTray.topInset,
-                            gamingTray.shelfWidth, gamingTray.shelfHeight));
+                    if (focusCorner.hydrationVisible) {
+                        blocked.push(Qt.rect(bar.modelData.width - focusCorner.width, focusCorner.edgeInset,
+                            focusCorner.width, cornerContents.height));
+                    }
+                    if (gamingTray.active && gamingTray.expanded)
+                        blocked.push(Qt.rect(bar.modelData.width - gamingTray.shelfRightInset - gamingTray.shelfWidth,
+                            gamingTray.topInset, gamingTray.shelfWidth, gamingTray.shelfHeight));
                     return blocked;
                 }
                 readonly property var placement: NotificationPlacement.place(bar.modelData.width,

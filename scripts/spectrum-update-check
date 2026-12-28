@@ -47,7 +47,7 @@ def installed_packages():
     packages = []
     for line in result.stdout.splitlines():
         fields = line.split()
-        if len(fields) == 2 and (fields[0].startswith('spectrum-') or fields[0] in ('spectrumdrop', 'ukvm', 'questline', 'stash')):
+        if len(fields) == 2 and (fields[0].startswith(('igor-', 'spectrum-')) or fields[0] in ('spectrumdrop', 'ukvm', 'questline', 'stash')):
             packages.append({'name': fields[0], 'installed': fields[1]})
     return sorted(packages, key=lambda item: item['name'])
 

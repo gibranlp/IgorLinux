@@ -16,19 +16,20 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "repo" / "config.toml"
-PACKAGE_NAMES = (
-    "ukvm",
-    "spectrum-xdg-desktop-portal-hyprland",
-    "spectrumdrop",
-    "spectrum-theme",
-    "spectrum-hyprland",
-    "spectrum-base",
-    "spectrum-igor",
-    "spectrum-magnet",
-    "spectrum-desktop",
-    "spectrum-plymouth",
-    "spectrum-sddm",
-)
+PACKAGE_RECIPES = {
+    "ukvm": "ukvm",
+    "igor-xdg-desktop-portal-hyprland": "spectrum-xdg-desktop-portal-hyprland",
+    "igor-drop": "spectrumdrop",
+    "igor-theme": "spectrum-theme",
+    "igor-hyprland": "spectrum-hyprland",
+    "igor-base": "spectrum-base",
+    "igor-companion": "spectrum-igor",
+    "igor-magnet": "spectrum-magnet",
+    "igor-plymouth": "spectrum-plymouth",
+    "igor-sddm": "spectrum-sddm",
+    "igor-desktop": "spectrum-desktop",
+}
+PACKAGE_NAMES = tuple(PACKAGE_RECIPES)
 
 
 class RepoError(RuntimeError):
@@ -349,7 +350,7 @@ def build_repository(config: dict, channel: str, skip_checks: bool) -> None:
         build_root = Path(temporary) / "build"
         build_root.mkdir()
         for name in PACKAGE_NAMES:
-            source = ROOT / "packages" / name
+            source = ROOT / "packages" / PACKAGE_RECIPES[name]
             if not (source / "PKGBUILD").is_file():
                 raise RepoError(f"Missing PKGBUILD for {name}")
             command = ["makepkg", "--dir", str(source), "--cleanbuild", "--clean", "--force", "--noconfirm", "--sign", "--key", signing_key]
@@ -404,7 +405,7 @@ def import_clean_repository(config: dict, channel: str) -> None:
         staging.mkdir(parents=True)
         evidence = []
         for name in PACKAGE_NAMES:
-            source = ROOT / "packages" / name
+            source = ROOT / "packages" / PACKAGE_RECIPES[name]
             recipe = source / "PKGBUILD"
             expected = run(["makepkg", "--dir", str(source), "--packagelist"], cwd=ROOT).splitlines()
             if len(expected) != 1:

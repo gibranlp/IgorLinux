@@ -25,9 +25,9 @@ for entry in entries:
             fields[section].append(line)
     if fields.get('NAME'):
         packages[fields['NAME'][0]] = [re.split(r'[<>=]', value, 1)[0] for value in fields.get('DEPENDS', [])]
-if 'spectrum-desktop' not in packages:
-    raise SystemExit('The signed repository has no spectrum-desktop metadata.')
-queue = [('spectrum-desktop', ['spectrum-desktop'])]
+if 'igor-desktop' not in packages:
+    raise SystemExit('The signed repository has no igor-desktop metadata.')
+queue = [('igor-desktop', ['igor-desktop'])]
 seen = set()
 conflicts = []
 while queue:

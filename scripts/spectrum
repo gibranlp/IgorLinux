@@ -29,16 +29,16 @@ LIMINE_CONFIGS = (
     Path("/boot/limine/limine.conf"),
     Path("/boot/limine.conf"),
 )
-SPECTRUM_PACKAGES = (
-    "ukvm",
-    "spectrum-xdg-desktop-portal-hyprland",
-    "spectrum-base",
-    "spectrum-theme",
-    "spectrum-hyprland",
-    "spectrum-desktop",
-    "spectrum-sddm",
-    "spectrum-plymouth",
-)
+PACKAGE_IDENTITIES = {
+    "ukvm": "ukvm",
+    "igor-xdg-desktop-portal-hyprland": "spectrum-xdg-desktop-portal-hyprland",
+    "igor-base": "spectrum-base",
+    "igor-theme": "spectrum-theme",
+    "igor-hyprland": "spectrum-hyprland",
+    "igor-desktop": "spectrum-desktop",
+    "igor-sddm": "spectrum-sddm",
+    "igor-plymouth": "spectrum-plymouth",
+}
 REQUIRED_RELEASE_FIELDS = {
     "schema_version": int,
     "id": str,
@@ -167,8 +167,10 @@ def gpu_names() -> list[str]:
 
 def package_versions() -> dict[str, str | None]:
     versions: dict[str, str | None] = {}
-    for package in SPECTRUM_PACKAGES:
+    for package, legacy in PACKAGE_IDENTITIES.items():
         output = command_output(["pacman", "-Q", package])
+        if not output and legacy != package:
+            output = command_output(["pacman", "-Q", legacy])
         versions[package] = output.rsplit(" ", 1)[-1] if output else None
     return versions
 
@@ -249,15 +251,19 @@ def package_integrity_check() -> dict[str, Any]:
     missing = []
     altered = []
     unavailable = []
-    for package in SPECTRUM_PACKAGES:
+    for package, legacy in PACKAGE_IDENTITIES.items():
         installed = command_result(["pacman", "-Q", package])
+        target = package
+        if installed is not None and installed.returncode and legacy != package:
+            installed = command_result(["pacman", "-Q", legacy])
+            target = legacy
         if installed is None:
             unavailable.append(package)
             continue
         if installed.returncode != 0:
             missing.append(package)
             continue
-        integrity = command_result(["pacman", "-Qkk", package])
+        integrity = command_result(["pacman", "-Qkk", target])
         if integrity is None:
             unavailable.append(package)
         elif integrity.returncode != 0 or any(
@@ -269,7 +275,7 @@ def package_integrity_check() -> dict[str, Any]:
         return check("packages", "fail", "Igor Linux package integrity requires attention", details)
     if unavailable:
         return check("packages", "warn", "Package integrity could not be checked", unavailable)
-    return check("packages", "pass", f"All {len(SPECTRUM_PACKAGES)} Igor Linux packages pass integrity checks")
+    return check("packages", "pass", f"All {len(PACKAGE_IDENTITIES)} Igor Linux packages pass integrity checks")
 
 
 def failed_services_check() -> dict[str, Any]:
@@ -733,8 +739,8 @@ def collect_update_plan(release_file: Path, manifest_file: Path, system_root: Pa
         warnings.append("Pending official packages could not be read from the current local sync database")
     if not foreign_available:
         warnings.append("Foreign package inventory is unavailable")
-    local_spectrum = [name for name in foreign if name.startswith("spectrum-")]
-    third_party_foreign = [name for name in foreign if not name.startswith("spectrum-")]
+    local_spectrum = [name for name in foreign if name.startswith(("igor-", "spectrum-"))]
+    third_party_foreign = [name for name in foreign if not name.startswith(("igor-", "spectrum-"))]
 
     safety_gates = [
         {

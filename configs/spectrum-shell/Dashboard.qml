@@ -265,6 +265,7 @@ PanelWindow {
                     questline: dashboard.questline
                     loaded: dashboard.questlineLoaded
                     evolution: evolutionCalendar
+                    eventEditorHost: card
                     appointments: evolutionCalendar.events
                     onEventRequested: event => evolutionCalendar.openEvent(event)
                     onEvolutionRequested: {

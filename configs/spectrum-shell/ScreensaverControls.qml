@@ -28,9 +28,9 @@ ColumnLayout {
         Repeater {
             model: [
                 { key: "matrix", name: qsTranslate("Spectrum", "Matrix") },
-                { key: "terminal", name: qsTranslate("Spectrum", "Terminal") },
                 { key: "igor", name: qsTranslate("Spectrum", "Igor Portrait") },
-                { key: "questline", name: qsTranslate("Spectrum", "Questline Atlas") }
+                { key: "questline", name: qsTranslate("Spectrum", "Questline Atlas") },
+                { key: "blackhole", name: qsTranslate("Spectrum", "Black Hole") }
             ]
             ShellButton {
                 required property var modelData

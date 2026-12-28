@@ -44,18 +44,18 @@ class LiveDesktopTests(unittest.TestCase):
             root = Path(directory)
             project = root / "project"
             entries = {
-                "spectrum-desktop": {
+                "igor-desktop": {
                     "usr/lib/spectrumos/wallpaper-restore": "scripts/wallpaper-restore",
                     "usr/share/spectrumos/spectrum-shell/shell.qml": "configs/spectrum-shell/shell.qml",
                     "usr/share/spectrumos/branding/logo.svg": "assets/branding/logo.svg",
                 },
-                "spectrum-base": {
+                "igor-base": {
                     "usr/share/backgrounds/spectrumos/1.png": "IgorLinux/Wallpapers/1.png",
                     "usr/lib/spectrumos/appearance-stage": "scripts/appearance-stage",
                     "usr/share/spectrumos/branding/igor-linux.png": "assets/branding/igor-linux.png",
                     "usr/share/spectrumos/release.toml": "system/release/release.toml",
                 },
-                "spectrum-plymouth": {
+                "igor-plymouth": {
                     f"usr/share/plymouth/themes/igorlinux/{name}": f"IgorLinux/plymouth/{name}"
                     for name in ("igorlinux.script", "igorlinux.plymouth",
                                  *(f"ilp{number:04}.png" for number in range(1, 150)))
@@ -78,11 +78,11 @@ class LiveDesktopTests(unittest.TestCase):
             checker = module("check-live-desktop")
             checker.check(project, root)
             source.write_text("newer")
-            with self.assertRaisesRegex(ValueError, "Rebuild and sign spectrum-desktop"):
+            with self.assertRaisesRegex(ValueError, "Rebuild and sign igor-desktop"):
                 checker.check(project, root)
             source.write_text("current")
             (project / "IgorLinux/plymouth/ilp0149.png").write_text("newer")
-            with self.assertRaisesRegex(ValueError, "spectrum-plymouth.*ilp0149"):
+            with self.assertRaisesRegex(ValueError, "igor-plymouth.*ilp0149"):
                 checker.check(project, root)
 
     def test_only_live_sessions_expose_the_installer_and_share_language(self):

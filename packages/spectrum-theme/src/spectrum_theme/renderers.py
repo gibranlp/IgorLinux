@@ -1175,64 +1175,59 @@ def render_eww(palette: Palette, font_size: int = 13, font_family: str = DEFAULT
 
 
 def render_hyprlock(palette: Palette, font_size: int = 13, font_family: str = DEFAULT_FONT_FAMILY) -> str:
-    date_offset = font_size * 9 + 76
-    weather_offset = date_offset + round(font_size * 2.25) + 24
-    username_size = max(28, min(40, round(font_size * 2.2)))
-    def label(text: str, size: int, role: str, position: str, halign: str = "center", valign: str = "center") -> str:
+    helper = "/usr/lib/spectrumos/lock-ascii"
+    background, foreground, accent, accent_alt = (
+        palette.bare(role) for role in ("background", "foreground", "accent", "accent_alt"))
+
+    def label(command: str, size: int, family: str, position: str, halign: str, valign: str, extra: str = "") -> str:
         return f"""label {{
     monitor =
-    text = {text}
+    text = {command}
     font_size = {size}
-    font_family = {font_family}
-    color = rgb({palette.bare(role)})
+    font_family = {family}
+    color = rgb({foreground})
     position = {position}
     halign = {halign}
     valign = {valign}
+{extra}}}
+"""
+
+    # La imagen trae margen transparente: lock-ascii la mueve dentro de su lienzo para cuidar la pantalla.
+    def image(kind: str, size: int, position: str) -> str:
+        return f"""image {{
+    monitor =
+    path = $XDG_RUNTIME_DIR/spectrumos-lock/{kind}.png
+    reload_time = 10
+    reload_cmd = {helper} picture {kind}
+    size = {size}
+    border_size = 0
+    rounding = 0
+    shadow_passes = 0
+    position = {position}
+    halign = center
+    valign = center
 }}
 """
 
     return f"""general {{
     hide_cursor = true
+    text_trim = false
 }}
 
 background {{
     monitor =
     path = /var/lib/spectrumos/appearance/current.png
-    blur_passes = 2
-    blur_size = 5
-    brightness = 0.55
-    color = rgb({palette.bare("background")})
+    blur_passes = 3
+    blur_size = 6
+    brightness = 0.35
+    color = rgb({background})
 }}
 
-image {{
-    monitor =
-    path = /var/lib/spectrumos/appearance/lock-branding.png
-    size = 378
-    border_size = 0
-    border_color = rgba(00000000)
-    rounding = 0
-    shadow_passes = 0
-    position = 0, 18%
-    halign = center
-    valign = center
-}}
-
-image {{
-    monitor =
-    path = /var/lib/spectrumos/appearance/$USER.png
-    size = 120
-    border_size = 0
-    rounding = -1
-    shadow_passes = 0
-    position = 0, -10%
-    halign = center
-    valign = center
-}}
-
-{label("<b>$TIME</b>", font_size * 6, "accent", "4%, -64", "left", "top")}
-{label('cmd[update:60000] date +"%A, %B %d"', round(font_size * 1.5), "foreground", f"4%, -{date_offset}", "left", "top")}
-{label("cmd[update:60000] /usr/lib/spectrumos/weather-adapter --lockscreen", round(font_size * 1.7), "accent_alt", f"4%, -{weather_offset}", "left", "top")}
-{label("<b>$USER</b>", username_size, "accent", "0, -19.5%")}
+{label("cmd[update:250] cat $XDG_RUNTIME_DIR/spectrumos-lock/rain 2>/dev/null", 18, "JetBrainsMono Nerd Font", "0, 0", "left", "top", "    zindex = -1" + chr(10))}
+{image("logo", 498, "0, 18%")}
+{image("avatar", 240, "0, -10%")}
+{label(f"cmd[update:5000] {helper} info {font_size} {foreground} {accent} {accent_alt} || date +%H:%M", font_size, font_family, "4%, -64", "left", "top")}
+{label(f"cmd[update:5000] {helper} person {font_size} {foreground} {accent} || id -un", font_size, font_family, "0, -21%", "center", "center", "    text_align = center" + chr(10))}
 input-field {{
     monitor =
     size = 360, 60
@@ -1244,19 +1239,16 @@ input-field {{
     capslock_color = rgb({palette.bare("warning")})
     font_color = rgb({palette.bare("foreground")})
     font_family = {font_family}
-    fade_on_empty = false
+    fade_on_empty = true
+    fade_timeout = 3000
     placeholder_text = Enter your password
     check_text = Unlocking…
     fail_text = Password not recognized. Try again.
     rounding = 16
-    position = 0, -26.5%
+    position = 0, -35%
     halign = center
     valign = center
 }}
-
-{label("Press Enter to unlock", font_size, "foreground", "0, -40%")}
-{label("󰌾  Session locked", font_size, "foreground", "4%, 36", "left", "bottom")}
-{label("Keyboard: $LAYOUT", font_size, "foreground", "-4%, 36", "right", "bottom")}
 """
 
 

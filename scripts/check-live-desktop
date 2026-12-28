@@ -41,19 +41,19 @@ def check(project, repository):
              frames / "igorlinux.plymouth", frames / "igorlinux.script")
     wallpapers = sorted((project / "IgorLinux/Wallpapers").glob("[0-9]*.png"))
     packages = {
-        "spectrum-desktop": {
+        "igor-desktop": {
             "usr/lib/spectrumos/wallpaper-restore": project / "scripts/wallpaper-restore",
             **{f"usr/share/spectrumos/spectrum-shell/{path.name}": path
                for path in shell.iterdir() if path.is_file() and path.suffix in {".qml", ".js", ".qsb"}},
             "usr/share/spectrumos/branding/logo.svg": project / "assets/branding/logo.svg",
         },
-        "spectrum-base": {
+        "igor-base": {
             **{f"usr/share/backgrounds/spectrumos/{path.name}": path for path in wallpapers},
             "usr/lib/spectrumos/appearance-stage": project / "scripts/appearance-stage",
             "usr/share/spectrumos/branding/igor-linux.png": project / "assets/branding/igor-linux.png",
             "usr/share/spectrumos/release.toml": project / "system/release/release.toml",
         },
-        "spectrum-plymouth": {f"usr/share/plymouth/themes/igorlinux/{path.name}": path for path in theme},
+        "igor-plymouth": {f"usr/share/plymouth/themes/igorlinux/{path.name}": path for path in theme},
     }
     indexed = indexed_packages(repository / "spectrumos.db.tar.zst", packages)
     errors = []

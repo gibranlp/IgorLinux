@@ -526,6 +526,46 @@ Scope {
             panel.switchQuestlineTab("Tasks");wait(30);
             compare(field("detail-text").textFormat,TextEdit.PlainText);
         }
+        function linkColors(detail) {
+            const colors={};
+            for(let i=0;i<detail.length;i++) {
+                const rect=detail.positionToRectangle(i);
+                const link=detail.linkAt(rect.x+2,rect.y+rect.height/2);
+                if(!link) continue;
+                detail.select(i,i+1);
+                colors[link]=String(detail.cursorSelection.color);
+            }
+            detail.deselect();
+            return colors;
+        }
+        function showLinks(kind,id,field_,value) {
+            panel.questline=Object.assign({},panel.questline,{[kind]:panel.questline[kind].map(item=>item.id===id ? Object.assign({},item,{[field_]:value}) : item)});
+        }
+        function test_preview_links_use_the_theme_accent() {
+            const url="https://euroysx.github.io/asciiwm/";
+            const accent=String(panel.featureAccent);
+            showLinks("scrolls","scroll-a","markdown_content","See "+url+" and [named](https://example.com/a).\n\nPlain text");
+            panel.switchQuestlineTab("Scrolls");panel.selectQuestlineScrollProject("campaign-a");wait(80);
+            const detail=field("detail-text");
+            compare(linkColors(detail),{[url]:accent,"https://example.com/a":accent});
+            detail.select(0,1);verify(String(detail.cursorSelection.color)!==accent);detail.deselect();
+
+            const long=("Words with "+url+" inside a long scroll.\n\n").repeat(400);
+            showLinks("scrolls","scroll-a","markdown_content",long);panel.questlineSelected=panel.questline.scrolls.find(item=>item.id==="scroll-a");wait(80);
+            verify(detail.length>10000);const began=Date.now();detail.paintLinks();
+            const spent=Date.now()-began;console.log("paintLinks",detail.length,"characters",spent,"ms");
+            compare(linkColors(detail),{[url]:accent});
+            verify(spent<400,"painting took "+spent+" ms");
+
+            const description="First <b>line</b>  (see "+url+").\nSecond & last";
+            showLinks("tasks","task-a","description",description);
+            panel.switchQuestlineTab("Tasks");panel.selectQuestlineProject("campaign-a");wait(80);
+            compare(detail.getText(0,detail.length).replace(/[\u2028\u2029]/g,"\n"),description);
+            compare(linkColors(detail),{[url]:accent});
+            showLinks("tasks","task-a","description","No links\nhere <i>either</i>");panel.questlineSelected=panel.questline.tasks.find(item=>item.id==="task-a");wait(80);
+            compare(detail.textFormat,TextEdit.PlainText);
+            compare(detail.getText(0,detail.length).replace(/[\u2028\u2029]/g,"\n"),"No links\nhere <i>either</i>");
+        }
         function test_dashboard_calendar_click_opens_the_exact_step() {
             dashboard.expanded=true;
             wait(150);

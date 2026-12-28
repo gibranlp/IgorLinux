@@ -612,9 +612,9 @@ pacman() { printf '%s\\n' "$TEST_OWNER"; }
             staged_checker.chmod(0o644)
             database = Path(directory) / "spectrumos.db.tar.zst"
             for dependencies, expected_code in (("docker\nwaybar\n", 1), ("waybar\npipewire\n", 0)):
-                payload = f"%NAME%\nspectrum-desktop\n\n%DEPENDS%\n{dependencies}\n".encode()
+                payload = f"%NAME%\nigor-desktop\n\n%DEPENDS%\n{dependencies}\n".encode()
                 with tarfile.open(database, "w") as archive:
-                    entry = tarfile.TarInfo("spectrum-desktop-0.1.0-124/desc")
+                    entry = tarfile.TarInfo("igor-desktop-0.1.0-124/desc")
                     entry.size = len(payload)
                     archive.addfile(entry, io.BytesIO(payload))
                 result = subprocess.run(("bash", str(staged_checker), str(database), str(exclusions)), capture_output=True, text=True)
@@ -694,10 +694,10 @@ pacman() { printf '%s\\n' "$TEST_OWNER"; }
         self.assertIn("pacman-key --add", installer)
         self.assertIn("pacman-key --lsign-key", installer)
         self.assertIn("Required DatabaseRequired TrustedOnly", installer)
-        self.assertIn("pacman -Syu --needed --noconfirm spectrum-desktop", installer)
+        self.assertIn("pacman -Syu --needed --noconfirm igor-desktop", installer)
         self.assertIn("https://igor.gibranlp.dev/repo/stable/$arch", installer)
         self.assertLess(
-            installer.index("pacman -Syu --needed --noconfirm spectrum-desktop"),
+            installer.index("pacman -Syu --needed --noconfirm igor-desktop"),
             installer.index("https://igor.gibranlp.dev/repo/stable/$arch"),
         )
         self.assertNotIn("TrustAll", installer)

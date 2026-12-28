@@ -1,7 +1,7 @@
-pkgbase = spectrum-sddm
+pkgbase = igor-sddm
 	pkgdesc = Adaptive SDDM login theme for SpectrumOS
 	pkgver = 1.0.3
-	pkgrel = 2
+	pkgrel = 3
 	url = https://spectrum.gibranlp.dev
 	install = spectrum-sddm.install
 	arch = any
@@ -9,13 +9,16 @@ pkgbase = spectrum-sddm
 	depends = sddm
 	depends = qt5-quickcontrols2
 	depends = qt5-graphicaleffects
-	depends = spectrum-base
+	depends = igor-base
 	depends = python
 	depends = pam
+	provides = spectrum-sddm=1.0.3-3
+	conflicts = spectrum-sddm
+	replaces = spectrum-sddm
 	options = !strip
 	options = !debug
 	backup = etc/sddm.conf
-	source = spectrumos-source-1.0.0-650d59560902e7bb.tar.zst
-	sha256sums = 30c22574e4284eda66f30a91b678f15557e0216615254d86cac099df8f67c842
+	source = spectrumos-source-1.0.0-63f3e88802fc86a2.tar.zst
+	sha256sums = f76ccde220307db4d2b81c8af79c2cef7dc064a176efe16fd2d69803bfd36798
 
-pkgname = spectrum-sddm
+pkgname = igor-sddm

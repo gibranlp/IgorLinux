@@ -38,7 +38,7 @@ Scope {
     SignalSpy { id: wallpaperRequest; target: control; signalName: "wallpapersRequested" }
     SignalSpy { id: igorVisitsRequest; target: control; signalName: "igorVisitsToggleRequested" }
     SignalSpy { id: wardrobeRequest; target: control; signalName: "igorWardrobeRequested" }
-    SignalSpy { id: gamingOptionRequest; target: control; signalName: "gamingOptionSelected" }
+    SignalSpy { id: gameModeRequest; target: control; signalName: "gameModeRequested" }
     Shell.NotificationCenter { id: notifications; theme: theme; notificationModel: ({values:[]}); doNotDisturb: false; screen: Quickshell.screens[0] }
     Shell.AppStorePanel { id: store; theme: theme; manager: manager; screen: Quickshell.screens[0] }
     Shell.FavoritesPanel { id: favorites; theme: theme; manager: manager; screen: Quickshell.screens[0] }
@@ -82,49 +82,15 @@ Scope {
                 control.expanded = false;
             }
         }
-        function test_control_center_game_mode_options() {
+        function test_control_center_opens_game_mode_widget() {
             control.expanded = true;
             try {
-                tryVerify(() => !!findChild(control, "gaming-option-list")?.itemAt(2));
-                const options = findChild(control, "gaming-option-list");
-                const blur = options.itemAt(2);
-                const summary = findChild(control, "gaming-active-changes");
-                verify(blur && summary);
-                compare(options.count, 8);
-                for (let index = 0; index < options.count; index++) {
-                    const button = options.itemAt(index);
-                    verify(button.optionEnabled);
-                    compare(button.backgroundColor, control.sectionAccents.gameMode);
-                }
-                verify(!summary.visible);
-                gamingOptionRequest.clear();
-                blur.activate();
-                compare(gamingOptionRequest.count, 1);
-                compare(gamingOptionRequest.signalArguments[0][0], "blur");
-                compare(gamingOptionRequest.signalArguments[0][1], false);
-                theme.gamingOptions = {blur:false, sounds:false};
-                theme.gamingActive = true;
-                theme.gamingStatus = {active:true, error:"", powerApplied:true, desktopOverrides:{animations:true, transparency:true}};
-                verify(!blur.optionEnabled);
-                verify(blur.enabled);
-                compare(blur.backgroundColor, theme.colors.surface_alt);
-                compare(blur.foregroundColor, theme.colors.muted);
-                blur.activate();
-                compare(gamingOptionRequest.count, 2);
-                compare(gamingOptionRequest.signalArguments[1][1], true);
-                verify(summary.visible);
-                verify(summary.text.includes("Use Performance power profile"));
-                verify(!summary.text.includes("Turn off window blur"));
-                verify(!summary.text.includes("Mute shell notification sounds"));
-            } catch (error) {
-                console.warn("Game Mode options", error.message, error.stack);
-                throw error;
-            } finally {
-                theme.gamingOptions = {};
-                theme.gamingStatus = {active:false, error:""};
-                theme.gamingActive = false;
-                control.expanded = false;
-            }
+                const settings = findChild(control, "game-mode-settings");
+                verify(settings && findChild(control, "gamemodeToggle"));
+                gameModeRequest.clear();
+                settings.activate();
+                compare(gameModeRequest.count, 1);
+            } finally { control.expanded = false; }
         }
         function test_control_center_wallpaper_and_igor_controls() {
             control.expanded = true;

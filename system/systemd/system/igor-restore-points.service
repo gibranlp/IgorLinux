@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh the Igor Linux restore points in the boot menu
+RequiresMountsFor=/boot
+ConditionPathExists=/usr/bin/spectrum-snapshot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/spectrumos/restore-points sync
+
+[Install]
+WantedBy=multi-user.target

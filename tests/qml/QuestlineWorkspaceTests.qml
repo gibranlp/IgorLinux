@@ -168,7 +168,7 @@ Scope {
             const previous = panel.theme;
             try {
                 companion.expanded = false;
-                for (const page of ["spectrumdrop", "breaks", "shortcuts"])
+                for (const page of ["spectrumdrop", "breaks", "night-color", "game-mode", "system-health", "shortcuts"])
                     for (const edge of ["top", "bottom", "left", "right"])
                         for (const style of ["full", "islands"])
                             for (const profile of ["standard", "detailed", "multimedia", "minimal", "gaming"]) {
@@ -188,6 +188,14 @@ Scope {
                                     compare(rect.x + rect.width, panel.width - (shown && edge === "right" ? 52 : 0));
                                 verify(rect.y >= top && rect.y + rect.height <= bottom);
                             }
+                // Con un juego activo la barra desaparece y el widget sale pegado al borde.
+                panel.page = "game-mode";
+                for (const edge of ["top", "bottom", "left", "right"]) {
+                    panel.theme = Object.assign({}, previous, {barPosition:edge,barStyle:"islands",barProfile:"standard",barProfiles:{},gamingActive:true});
+                    const rect = panel.panelGeometry;
+                    compare(edge === "top" ? rect.y : rect.y + rect.height, edge === "top" ? 0 : panel.height);
+                    compare(edge === "left" ? rect.x : rect.x + rect.width, edge === "left" ? 0 : panel.width);
+                }
             } finally { panel.theme = previous; panel.page = "questline"; }
         }
         function test_audio_open_tabs_and_successful_completion_only() {
@@ -790,6 +798,13 @@ Scope {
             compare(field("title").text,"Research notes.txt");
             compare(field("body").text,"File: /tmp/Research notes.txt");
             compare(panel.questlineFileAttachment,"");
+        }
+        function test_new_task_from_calendar_prefills_the_due_date() {
+            panel.openQuestlineNewTask("", "2026-12-29");wait(100);
+            compare(panel.questlineTab,"Tasks");
+            verify(panel.questlineEditing);
+            compare(field("date").text,"2026-12-29");
+            compare(panel.questlineNewTaskDate,"");
         }
         function test_new_task_campaign_buttons_scroll_to_selected_campaign() {
             panel.openQuestlineNewTask();wait(100);

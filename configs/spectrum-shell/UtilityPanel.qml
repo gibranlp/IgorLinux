@@ -32,6 +32,7 @@ PanelWindow {
     property bool expanded: false
     property bool keyboardEnabled: true
     signal keyboardRequested()
+    signal widgetRequested(string action)
     property bool calculatorCompanion: false
     property real companionWidth: 0
     property real companionHeight: 0
@@ -45,7 +46,8 @@ PanelWindow {
     readonly property rect panelGeometry: Qt.rect(frame.x, frame.y, frame.width, frame.height)
     property int leftInset: 0
     property int topInset: 8
-    readonly property bool cornerPanel: page === "spectrumdrop" || page === "breaks" || page === "night-color"
+    readonly property bool cornerPanel: page === "spectrumdrop" || page === "breaks" || page === "night-color" || page === "game-mode" || page === "system-health"
+    property bool gamingIgorAvailable: false
     readonly property bool sidePanel: page === "shortcuts"
     readonly property bool topPanel: page === "profile-picture" || page === "magnet" || page === "questline" || page === "focus" || page === "timer" || page === "services" || page === "default-apps"
     property var questline: ({ available: false, installed: false })
@@ -60,6 +62,7 @@ PanelWindow {
     property bool questlineDueReady: false
     property bool questlinePendingNewTask: false
     property string questlineFileAttachment: ""
+    property string questlineNewTaskDate: ""
     property bool questlinePendingNewScroll: false
     property bool questlineQuickScrollPicker: false
     property string questlineTab: "Overview"
@@ -268,9 +271,11 @@ PanelWindow {
         { combo: "Super + Left", action: qsTranslate("Spectrum", "Focus window left"), command: ["hyprctl", "eval", "require(\"window-actions\").focus(\"left\")"], category: "windows" },
         { combo: "Super + Right", action: qsTranslate("Spectrum", "Focus window right"), command: ["hyprctl", "eval", "require(\"window-actions\").focus(\"right\")"], category: "windows" },
         { combo: "Super + Up", action: qsTranslate("Spectrum", "Focus window up"), command: ["hyprctl", "eval", "require(\"window-actions\").focus(\"up\")"], category: "windows" },
+        { combo: "Super + Ctrl + G", action: qsTranslate("Spectrum", "Game Mode"), command: [backendDir + "/spectrum-shell-open", "game-mode"], category: "system" },
         { combo: "Super + H", action: qsTranslate("Spectrum", "HotKey"), command: [backendDir + "/spectrum-shell-open", "hotkey"], category: "productivity" },
         { combo: "Super + Shift + D", action: qsTranslate("Spectrum", "Igor Drop"), command: [backendDir + "/spectrum-shell-open", "spectrumdrop"], category: "productivity" },
         { combo: "Super + U", action: qsTranslate("Spectrum", "Igor Linux updates"), command: [backendDir + "/spectrum-shell-open", "updates"], category: "system" },
+        { combo: "Super + Ctrl + L", action: qsTranslate("Spectrum", "Igor's Guide"), command: [backendDir + "/spectrum-shell-open", "welcome"], category: "apps" },
         { combo: "Super", action: qsTranslate("Spectrum", "Keyboard shortcuts"), command: [backendDir + "/spectrum-shell-open", "shortcuts"], category: "productivity" },
         { combo: "Super + Shift + C", action: qsTranslate("Spectrum", "Local services"), command: [backendDir + "/spectrum-shell-open", "services"], category: "system" },
         { combo: "Super + L", action: qsTranslate("Spectrum", "Lock computer"), command: [backendDir + "/session-menu", "lock"], category: "session" },
@@ -319,6 +324,7 @@ PanelWindow {
         { combo: "Super + 4", action: qsTranslate("Spectrum", "Switch to workspace 4"), command: ["hyprctl", "dispatch", "hl.dsp.focus({ workspace = 4 })"], category: "workspaces" },
         { combo: "Super + 5", action: qsTranslate("Spectrum", "Switch to workspace 5"), command: ["hyprctl", "dispatch", "hl.dsp.focus({ workspace = 5 })"], category: "workspaces" },
         { combo: "Super + 6", action: qsTranslate("Spectrum", "Switch to workspace 6"), command: ["hyprctl", "dispatch", "hl.dsp.focus({ workspace = 6 })"], category: "workspaces" },
+        { combo: "Super + Ctrl + H", action: qsTranslate("Spectrum", "System Health"), command: [backendDir + "/spectrum-shell-open", "system-health"], category: "system" },
         { combo: "Super + Return", action: qsTranslate("Spectrum", "Terminal"), command: ["uwsm", "app", "--", "xdg-terminal-exec"], category: "apps" },
         { combo: "Super + Shift + T", action: qsTranslate("Spectrum", "Time and region"), command: [backendDir + "/spectrum-shell-open", "time"], category: "system" },
         { combo: "Super + Ctrl + T", action: qsTranslate("Spectrum", "Timer"), command: [backendDir + "/spectrum-shell-open", "timer"], category: "productivity" },
@@ -343,7 +349,18 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "spectrum-widget-utilitypanel"
     anchors { top: true; bottom: true; left: true; right: true }
-    mask: Region { item: panel.calculatorCompanion ? frame : backdrop }
+    // La máscara necesita un elemento quieto; no se entera cuando la animación mueve el marco.
+    Item { id: inputArea; x: frame.x; y: frame.y; width: frame.width; height: frame.height }
+    // Deja pasar los clics hacia la guía de Igor cuando está abierta al lado.
+    property rect guideArea: Qt.rect(0, 0, 0, 0)
+    mask: Region {
+        item: panel.calculatorCompanion ? inputArea : backdrop
+        Region {
+            x: panel.guideArea.x; y: panel.guideArea.y
+            width: panel.guideArea.width; height: panel.guideArea.height
+            intersection: Intersection.Subtract
+        }
+    }
 
     function open(name): void {
         if (name === "questline" && (!expanded || page !== "questline")) questlineSounds.play("open");
@@ -463,25 +480,30 @@ PanelWindow {
         }
     }
 
-    function openQuestlineNewTask(attachment = ""): void {
+    function openQuestlineNewTask(attachment = "", dueDate = ""): void {
         questlineFileAttachment=attachment;
+        questlineNewTaskDate=dueDate;
         open("questline");
         switchQuestlineTab("Tasks");
         questlinePendingNewTask = true;
         if (questlineLoaded && questlineWorkspace.ready) {
             questlinePendingNewTask = false;
             beginQuestlineEdit(null);
-            applyTaskAttachment();
+            applyNewTaskDefaults();
         }
     }
     function openTaskFromFile(path): void {
         openQuestlineNewTask(path);
     }
-    function applyTaskAttachment(): void {
-        if (!questlineFileAttachment || !questlineEditing || !questlineLoaded || questlineTab !== "Tasks") return;
-        questlineView.questlineTitle.text=questlineFileAttachment.split("/").pop();
-        questlineView.questlineBody.text="File: " + questlineFileAttachment;
+    function applyNewTaskDefaults(): void {
+        if ((!questlineFileAttachment && !questlineNewTaskDate) || !questlineEditing || !questlineLoaded || questlineTab !== "Tasks") return;
+        if (questlineFileAttachment) {
+            questlineView.questlineTitle.text=questlineFileAttachment.split("/").pop();
+            questlineView.questlineBody.text="File: " + questlineFileAttachment;
+        }
+        if (questlineNewTaskDate) questlineView.questlineDate.text=questlineNewTaskDate;
         questlineFileAttachment="";
+        questlineNewTaskDate="";
         queueQuestlineState();
     }
 
@@ -1177,7 +1199,7 @@ PanelWindow {
                 else if (panel.questlinePendingNewTask) {
                     panel.questlinePendingNewTask = false;
                     panel.beginQuestlineEdit(null);
-                    panel.applyTaskAttachment();
+                    panel.applyNewTaskDefaults();
                     Qt.callLater(() => questlineView.questlineTitle.forceActiveFocus());
                 } else if (panel.questlineRestorePending && panel.questlineWorkspace.ready) {
                     panel.restoreQuestline(panel.questlineWorkspace.activeTab);
@@ -1498,8 +1520,8 @@ PanelWindow {
             ? Math.max(0, y - 8) : 0
         leftAttachmentWidth: attachLeft && panel.theme.barStyle === "islands" && panel.theme.barPosition === "left"
             ? Math.max(0, x - leftFrameThickness) : 0
-        undockedWidth: panel.calculatorCompanion ? panel.companionQuestlineWidth : panel.page === "profile-picture" ? Math.min(440, panel.screen.width - 40) : panel.page === "night-color" ? 440 : panel.page === "timer" ? 500 : ["focus", "default-apps"].includes(panel.page) ? 560 : ["password", "color"].includes(panel.page) ? 520 : panel.page === "clipboard" ? Math.min(680, panel.screen.width - 40) : panel.page === "breaks" ? 390 : panel.page === "spectrumdrop" ? 680 - topIslandWidthBonus : panel.sidePanel ? 660 : panel.page === "questline" ? Math.min(1500, panel.screen.width * 0.88) : Math.min(680, panel.screen.width - 40)
-        undockedHeight: panel.calculatorCompanion ? panel.companionQuestlineHeight : panel.page === "profile-picture" ? Math.min(490, panel.workspaceHeight) : panel.page === "night-color" ? Math.min(440, panel.screen.height - 70) : panel.page === "default-apps" ? Math.min(520, panel.screen.height - 70) : panel.page === "breaks" ? 460 : panel.page === "spectrumdrop" ? dropPreferredHeight : panel.sidePanel ? availableHeight : (panel.page === "magnet" || panel.page === "hotkey" || panel.page === "breaks" || panel.page === "services" || panel.page === "default-apps" || panel.page === "webapps") ? Math.min(650, panel.screen.height - 70) : panel.page === "questline" ? Math.min(1120, panel.screen.height * 0.82) : panel.page === "clipboard" || panel.page === "emoji" ? Math.min(570, panel.screen.height - 90) : panel.page === "calculator" ? Math.min(calculatorContent.implicitHeight + 100, panel.screen.height - 50) : panel.page === "timer" ? Math.min(timerContent.implicitHeight + 100, panel.screen.height - 50) : panel.page === "focus" ? Math.min(focusContent.implicitHeight + 100, panel.screen.height - 50) : panel.page === "color" ? Math.min(400, panel.screen.height - 50) : panel.page === "updates" ? Math.min(430, panel.screen.height - 50) : Math.min(350, panel.screen.height - 50)
+        undockedWidth: panel.calculatorCompanion ? panel.companionQuestlineWidth : panel.page === "profile-picture" ? Math.min(440, panel.screen.width - 40) : panel.page === "night-color" ? 440 : ["game-mode", "system-health"].includes(panel.page) ? Math.min(560, panel.screen.width - 40) : panel.page === "timer" ? 500 : ["focus", "default-apps"].includes(panel.page) ? 560 : ["password", "color"].includes(panel.page) ? 520 : panel.page === "clipboard" ? Math.min(680, panel.screen.width - 40) : panel.page === "breaks" ? 390 : panel.page === "spectrumdrop" ? 680 - topIslandWidthBonus : panel.sidePanel ? 660 : panel.page === "questline" ? Math.min(1500, panel.screen.width * 0.88) : Math.min(680, panel.screen.width - 40)
+        undockedHeight: panel.calculatorCompanion ? panel.companionQuestlineHeight : panel.page === "profile-picture" ? Math.min(490, panel.workspaceHeight) : panel.page === "night-color" ? Math.min(440, panel.screen.height - 70) : ["game-mode", "system-health"].includes(panel.page) ? Math.min(860, panel.screen.height - 70) : panel.page === "default-apps" ? Math.min(520, panel.screen.height - 70) : panel.page === "breaks" ? 460 : panel.page === "spectrumdrop" ? dropPreferredHeight : panel.sidePanel ? availableHeight : (panel.page === "magnet" || panel.page === "hotkey" || panel.page === "breaks" || panel.page === "services" || panel.page === "default-apps" || panel.page === "webapps") ? Math.min(650, panel.screen.height - 70) : panel.page === "questline" ? Math.min(1120, panel.screen.height * 0.82) : panel.page === "clipboard" || panel.page === "emoji" ? Math.min(570, panel.screen.height - 90) : panel.page === "calculator" ? Math.min(calculatorContent.implicitHeight + 100, panel.screen.height - 50) : panel.page === "timer" ? Math.min(timerContent.implicitHeight + 100, panel.screen.height - 50) : panel.page === "focus" ? Math.min(focusContent.implicitHeight + 100, panel.screen.height - 50) : panel.page === "color" ? Math.min(400, panel.screen.height - 50) : panel.page === "updates" ? Math.min(430, panel.screen.height - 50) : Math.min(350, panel.screen.height - 50)
         undockedX: panel.calculatorCompanion ? panel.companionBeside
             ? panel.panelLeftInset + (panel.screen.width - panel.rightBarInset - panel.panelLeftInset - width - panel.companionWidth - 8) / 2
             : panel.panelLeftInset + 8
@@ -1536,7 +1558,7 @@ PanelWindow {
                 }
                 Text {
                     visible: panel.page !== "questline" || !panel.questline.hero
-                    text: panel.page === "profile-picture" ? qsTranslate("Spectrum", "Profile picture") : panel.page === "clipboard" ? qsTranslate("Spectrum", "Clipboard history") : panel.page === "night-color" ? qsTranslate("Spectrum", "Night Color") : panel.page === "webapps" ? qsTranslate("Spectrum", "Web Apps") : panel.page === "magnet" ? "Magnet" : panel.page === "default-apps" ? qsTranslate("Spectrum", "Default applications") : panel.page === "breaks" ? qsTranslate("Spectrum", "Break reminders") : panel.page === "services" ? qsTranslate("Spectrum", "Local services") : panel.page === "spectrumdrop" ? "Igor Drop" : panel.page === "hotkey" ? "HotKey" : panel.page === "calculator" ? qsTranslate("Spectrum", "Calculator") : panel.page === "password" ? qsTranslate("Spectrum", "Password generator") : panel.page === "shortcuts" ? qsTranslate("Spectrum", "Keyboard shortcuts") : panel.page === "emoji" ? qsTranslate("Spectrum", "Emoji") : panel.page === "timer" ? qsTranslate("Spectrum", "Timer") : panel.page === "focus" ? qsTranslate("Spectrum", "Focus timer") : panel.page === "questline" ? "Questline" : panel.page === "color" ? qsTranslate("Spectrum", "Color picker") : qsTranslate("Spectrum", "Updates")
+                    text: panel.page === "profile-picture" ? qsTranslate("Spectrum", "Profile picture") : panel.page === "clipboard" ? qsTranslate("Spectrum", "Clipboard history") : panel.page === "night-color" ? qsTranslate("Spectrum", "Night Color") : panel.page === "game-mode" ? qsTranslate("Spectrum", "Game Mode") : panel.page === "system-health" ? qsTranslate("Spectrum", "System Health") : panel.page === "webapps" ? qsTranslate("Spectrum", "Web Apps") : panel.page === "magnet" ? "Magnet" : panel.page === "default-apps" ? qsTranslate("Spectrum", "Default applications") : panel.page === "breaks" ? qsTranslate("Spectrum", "Break reminders") : panel.page === "services" ? qsTranslate("Spectrum", "Local services") : panel.page === "spectrumdrop" ? "Igor Drop" : panel.page === "hotkey" ? "HotKey" : panel.page === "calculator" ? qsTranslate("Spectrum", "Calculator") : panel.page === "password" ? qsTranslate("Spectrum", "Password generator") : panel.page === "shortcuts" ? qsTranslate("Spectrum", "Keyboard shortcuts") : panel.page === "emoji" ? qsTranslate("Spectrum", "Emoji") : panel.page === "timer" ? qsTranslate("Spectrum", "Timer") : panel.page === "focus" ? qsTranslate("Spectrum", "Focus timer") : panel.page === "questline" ? "Questline" : panel.page === "color" ? qsTranslate("Spectrum", "Color picker") : qsTranslate("Spectrum", "Updates")
                     color: panel.theme.colors.foreground
                     font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize + (panel.page === "questline" ? 10 : 5); bold: true }
                 }
@@ -2309,11 +2331,11 @@ PanelWindow {
                                 color: panel.theme.colors.foreground
                                 font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
                             }
-                            Controls.SpinBox {
+                            NumberField {
                                 Layout.preferredWidth: 140
-                                from: 0; to: 100; editable: true
+                                from: 0; to: 100
                                 value: panel.questlineSidequestReward
-                                onValueModified: panel.questlineSidequestReward = value
+                                onNumberEntered: number => panel.questlineSidequestReward = number
                                 background: Rectangle { radius: 8; color: panel.theme.colors.surface_alt }
                                 font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
                                 palette { base: panel.theme.colors.surface_alt; text: panel.theme.colors.foreground; button: panel.theme.colors.surface_alt; buttonText: panel.theme.colors.foreground }
@@ -3581,6 +3603,32 @@ PanelWindow {
                 }
             }
             CachedContent {
+                requested: panel.expanded && panel.page === "game-mode"
+                visible: panel.page === "game-mode"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                sourceComponent: GameMode {
+                    theme: panel.theme
+                    backendDir: panel.backendDir
+                    igorAvailable: panel.gamingIgorAvailable
+                    active: panel.expanded && panel.page === "game-mode"
+                    onCloseRequested: panel.expanded = false
+                }
+            }
+            CachedContent {
+                requested: panel.expanded && panel.page === "system-health"
+                visible: panel.page === "system-health"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                sourceComponent: SystemHealth {
+                    theme: panel.theme
+                    backendDir: panel.backendDir
+                    active: panel.expanded && panel.page === "system-health"
+                    onCloseRequested: panel.expanded = false
+                    onWidgetRequested: action => panel.widgetRequested(action)
+                }
+            }
+            CachedContent {
                 id: webAppsContent
                 requested: panel.expanded && panel.page === "webapps"
                 visible: panel.page === "webapps"
@@ -3828,7 +3876,7 @@ PanelWindow {
                 }
             }
             Item {
-                visible: !["profile-picture", "clipboard", "night-color", "magnet", "questline", "emoji", "shortcuts", "hotkey", "spectrumdrop", "color", "calculator", "default-apps", "webapps"].includes(panel.page)
+                visible: !["profile-picture", "clipboard", "night-color", "game-mode", "system-health", "magnet", "questline", "emoji", "shortcuts", "hotkey", "spectrumdrop", "color", "calculator", "default-apps", "webapps"].includes(panel.page)
                 Layout.fillHeight: visible
             }
         }

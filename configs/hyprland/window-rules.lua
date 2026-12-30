@@ -54,6 +54,9 @@ hl.window_rule({
     no_blur = true,
 })
 
+-- Solo tiene efecto cuando el modo de juego activa general.allow_tearing.
+hl.window_rule({ name = "igor-gaming-tearing", match = { fullscreen = true }, immediate = true })
+
 hl.layer_rule({
     name = "spectrum-control-center-motion",
     match = { namespace = "^spectrum-panel$" },

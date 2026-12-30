@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -277,24 +278,43 @@ def event_values(request, change_time=True):
     return title.strip(), location.strip(), notes.strip(), start, end
 
 
-def create_event(request):
+def create_event(request, uid=None, session=None):
     title, location, notes, start, end = event_values(request)
+    frequency = request.get("repeat", "")
+    interval = request.get("interval", 1)
+    if frequency not in ("", "DAILY", "WEEKLY", "MONTHLY", "YEARLY") or type(interval) is not int or not 1 <= interval <= 999:
+        raise ValueError("invalid_event_repeat")
     source_uid = request["source_uid"]
-    client, _, _, ICal = calendar_client(source_uid)
+    if session is None:
+        client, _, zone, ICal = calendar_client(source_uid)
+    else:
+        client, zone, ICal = session
     if client.is_readonly():
         raise ValueError("calendar_read_only")
     ECal, _, _, _, _ = libraries()
     event = ICal.Component.new_vevent()
-    event.set_uid(str(uuid4()))
+    event.set_uid(uid or str(uuid4()))
+    if uid:
+        event.add_property(ICal.Property.new_from_string(f"X-IGOR-QUESTLINE-ID:{uid}"))
     event.set_summary(title)
     event.set_location(location)
     event.set_description(notes)
+    zone_name = getattr(zone, "key", None)
+    if frequency and not request["all_day"] and zone_name and ICal.Timezone.get_builtin_timezone(zone_name):
+        day = request["date"].replace("-", "")
+        start = day + "T" + request["start"].replace(":", "") + "00"
+        end = day + "T" + request["end"].replace(":", "") + "00"
     event.set_dtstart(ICal.Time.new_from_string(start))
     event.set_dtend(ICal.Time.new_from_string(end))
+    if frequency:
+        if not request["all_day"] and not start.endswith("Z"):
+            for kind in (ICal.PropertyKind.DTSTART_PROPERTY, ICal.PropertyKind.DTEND_PROPERTY):
+                event.get_first_property(kind).add_parameter(ICal.Parameter.new_tzid(zone_name))
+        event.add_property(ICal.Property.new_from_string(f"RRULE:FREQ={frequency};INTERVAL={interval}"))
     success, uid = client.create_object_sync(event, ECal.OperationFlags.NONE, None)
     if not success or not uid:
         raise ValueError("event_create_failed")
-    return dict(created=True)
+    return dict(created=True, uid=uid)
 
 
 def editable_event(request, client, event, zone, ICal):
@@ -377,7 +397,7 @@ def edit_event(request, save=False):
 
 def worker(action, payload):
     process = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--worker", action, json.dumps(payload)],
-                             capture_output=True, text=True, timeout=20 if action in ("create", "update") else 4)
+                             capture_output=True, text=True, timeout=20 if action in ("create", "update", "set-link") else 4)
     if len(process.stdout) > 4 * 1024 * 1024:
         raise ValueError("calendar_unavailable")
     try:
@@ -397,10 +417,14 @@ def snapshot(request, sources=None):
     month = request.get("month")
     month_range(month)
     choices = read_settings()
+    profile = request.get("profile", "")
+    bridge = runpy.run_path(str(Path(__file__).with_name("calendar-questline-sync")))["link_state"](profile) if profile else {}
+    if profile:
+        bridge["profile"] = profile
     try:
         sources = sources if sources is not None else worker("sources", {})["calendars"]
     except (OSError, ValueError, subprocess.SubprocessError):
-        return dict(ok=True, month=month, available=False, calendars=[], events=[], errors=[], limited=False)
+        return dict(ok=True, month=month, available=False, calendars=[], events=[], errors=[], limited=False, **bridge)
     calendars = [dict(item, selected=choices.get(item["uid"], item["selected"])) for item in sources]
     selected = [item for item in calendars if item["selected"]]
     results, errors = [], []
@@ -418,7 +442,7 @@ def snapshot(request, sources=None):
                 errors.append(item["uid"])
     results.sort(key=lambda item: (item["date"], not item["all_day"], item["start"], item["title"]))
     return dict(ok=True, month=month, available=True, calendars=calendars, events=results[:MAX_EVENTS],
-                errors=errors, limited=limited or len(results) > MAX_EVENTS)
+                errors=errors, limited=limited or len(results) > MAX_EVENTS, **bridge)
 
 
 def main():
@@ -435,6 +459,10 @@ def main():
             result = create_event(payload)
         elif action in ("edit", "update"):
             result = edit_event(payload, save=action == "update")
+        elif action == "set-link":
+            bridge = runpy.run_path(str(Path(__file__).with_name("calendar-questline-sync")))
+            bridge["set_link"](payload, calendar_client)
+            result = dict(link_changed=True)
         else:
             raise ValueError("invalid_action")
         return dict(ok=True, **result)
@@ -448,7 +476,7 @@ def main():
         sources = worker("sources", {})["calendars"]
         select_source(payload.get("uid"), payload.get("selected"), sources)
         return snapshot(payload, sources)
-    if action in ("open", "create", "edit", "update"):
+    if action in ("open", "create", "edit", "update", "set-link"):
         return worker(action, payload)
     raise ValueError("invalid_action")
 

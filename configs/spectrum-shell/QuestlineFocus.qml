@@ -100,12 +100,12 @@ ColumnLayout {
                     color: focus.theme.colors.muted
                     font { family: focus.theme.fontFamily; pixelSize: focus.theme.fontSize }
                 }
-                Controls.SpinBox {
+                NumberField {
                     Layout.preferredWidth: 130
-                    from: 5; to: 180; stepSize: 5; editable: true
+                    from: 5; to: 180; stepSize: 5
                     enabled: !focus.active
                     value: focus.duration
-                    onValueModified: focus.duration = value
+                    onNumberEntered: number => focus.duration = number
                     background: Rectangle { radius: 8; color: focus.theme.colors.surface_alt }
                     font { family: focus.theme.fontFamily; pixelSize: focus.theme.fontSize }
                     palette { base: focus.theme.colors.surface_alt; text: focus.theme.colors.foreground; button: focus.theme.colors.surface_alt; buttonText: focus.theme.colors.foreground }

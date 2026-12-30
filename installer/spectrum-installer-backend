@@ -18,12 +18,14 @@ gpu_profile=
 form_factor=desktop
 keyboard_profile=us
 browsers=
-lean=false
+light=false
+gaming=false
 install_mode=erase
 extent_start=
 size_gib=
 confirm_plan=
 keep_boot_default=false
+assignments=
 storage_helper=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/spectrum-installer-storage
 storage_plan=
 recovery_records=
@@ -61,11 +63,13 @@ Options:
   --apply                      Perform the installation
   --disk DEVICE                Destination whole disk
   --inspect-disk DEVICE        Read GPT partitions and unallocated extents as JSON
-  --storage-plan              Preview an alongside plan as JSON (no installation)
-  --install-mode erase|alongside
+  --storage-plan              Preview an alongside or manual plan as JSON (no installation)
+  --install-mode erase|alongside|manual
   --extent-start SECTOR        Aligned free extent from --inspect-disk
   --size-gib GIB               Total alongside allocation (minimum 34 GiB)
-  --confirm-plan SHA256        Exact alongside plan confirmation
+  --assign LIST                Manual partitions by number, for example
+                               root=4:format,boot=5:format,home=6:keep,swap=7:format
+  --confirm-plan SHA256        Exact alongside or manual plan confirmation
   --keep-boot-default          Keep existing firmware entries before Spectrum
   --username NAME              Initial administrator account
   --hostname NAME              Installed system hostname
@@ -77,7 +81,8 @@ Options:
   --gpu amd|intel|nvidia|nvidia-intel|nvidia-amd|vm
                                Graphics profile
   --form-factor desktop|laptop Hardware form factor
-  --lean                       Skip optional background services and integrations
+  --light                      Same apps, without blur, shadows or file indexing
+  --gaming                     Install Steam, Lutris, MangoHud and other gaming tools
   --keyboard us|us-intl|latam|es|br|us,latam|us-intl,latam|us-intl,es
                                Keyboard layout
   --browsers LIST              Comma-separated optional browsers to install:
@@ -116,9 +121,28 @@ sys.exit(0 if isinstance(rows, list) and any(isinstance(row, dict) and row.get("
     grep -Eq "^${regional_locale//./\\.}[[:space:]]+UTF-8$" /usr/share/i18n/SUPPORTED || die "Regional locale is unavailable"
 }
 
+# Argumentos del plan revisado; son los mismos al previsualizar, validar y aplicar.
+storage_arguments() {
+    storage_args=(--disk "$disk")
+    if [[ $install_mode == manual ]]; then
+        [[ -n $assignments ]] || die "Manual installation requires --assign"
+        storage_args+=(--assign "$assignments")
+    else
+        storage_args+=(--extent-start "$extent_start" --size-gib "$size_gib")
+    fi
+    [[ $keep_boot_default == false ]] || storage_args+=(--keep-boot-default)
+}
+
+# plan_value LISTA ROL CAMPO; no imprime nada si el rol no se usa.
+plan_value() {
+    python -c 'import json,sys
+part = next((p for p in json.load(sys.stdin)[sys.argv[1]] if p["role"] == sys.argv[2]), {})
+print(str(part.get(sys.argv[3], "")).lower() if sys.argv[3] == "format" else part.get(sys.argv[3], ""))' "$@" <<< "$storage_plan"
+}
+
 validate() {
     [[ ! -L $target ]] || die "The installation mountpoint must not be a symbolic link"
-    [[ $install_mode == erase || $install_mode == alongside ]] || die "Unknown installation mode"
+    [[ $install_mode == erase || $install_mode == alongside || $install_mode == manual ]] || die "Unknown installation mode"
     [[ $disk == /dev/* ]] || die "A whole-disk device under /dev is required"
     [[ ! $disk =~ ^/dev/(fd|zram)[0-9]+$ ]] || die "Refusing a floppy or RAM-backed installation device: $disk"
     [[ -b $disk ]] || die "Disk does not exist: $disk"
@@ -152,13 +176,13 @@ validate() {
         if [[ $install_mode == erase ]]; then
             [[ $confirm_erase == "$disk" ]] || die "Erase confirmation does not exactly match the selected disk"
         else
-            [[ $confirm_plan =~ ^[0-9a-f]{64}$ && -z $confirm_erase ]] || die "An exact alongside plan confirmation is required"
+            [[ $confirm_plan =~ ^[0-9a-f]{64}$ && -z $confirm_erase ]] || die "An exact storage plan confirmation is required"
         fi
     fi
-    if [[ $install_mode == alongside ]]; then
-        local -a storage_args=(plan --disk "$disk" --extent-start "$extent_start" --size-gib "$size_gib")
-        [[ $keep_boot_default == false ]] || storage_args+=(--keep-boot-default)
-        storage_plan=$(python "$storage_helper" "${storage_args[@]}") || die "Alongside storage validation failed"
+    if [[ $install_mode != erase ]]; then
+        local -a storage_args
+        storage_arguments
+        storage_plan=$(python "$storage_helper" plan "${storage_args[@]}") || die "Storage validation failed"
         disk=$(python -c 'import json,sys; print(json.load(sys.stdin)["disk"])' <<< "$storage_plan")
         if [[ $mode == apply ]]; then
             [[ $(python -c 'import json,sys; print(json.load(sys.stdin)["confirmation"])' <<< "$storage_plan") == "$confirm_plan" ]] || die "The reviewed plan changed; review the disk again"
@@ -206,7 +230,10 @@ collect_packages() {
     # all without one -- confirmed live, mkinitcpio -P died with "No presets
     # found in /etc/mkinitcpio.d" further down. `linux-zen` is added directly to
     # the pacstrap invocation below instead of here for that reason.
+    local -a optional_lists=()
+    [[ ${gaming:-false} == false ]] || optional_lists+=("$project_root/bootstrap/packages/gaming.txt")
     sed -e 's/[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d' \
+        "${optional_lists[@]}" \
         "$project_root/bootstrap/packages/base.txt" \
         "$project_root/bootstrap/packages/desktop.txt" \
         "$project_root/bootstrap/packages/cpu/$cpu_profile.txt" \
@@ -215,10 +242,6 @@ collect_packages() {
         # Estos paquetes se instalan después de registrar el repositorio firmado.
         grep -vx -e paru -e ukvm -e igor-xdg-desktop-portal-hyprland -e igor-companion -e igor-magnet | { if [[ $form_factor == laptop ]]; then
             grep -vx tuned
-        else
-            cat
-        fi; } | { if [[ $lean == true ]]; then
-            grep -vxFf "$project_root/bootstrap/packages/desktop-lean-exclude.txt"
         else
             cat
         fi; } | sort -u
@@ -314,11 +337,15 @@ configure_keyboard() {
 
 install_aur_desktop_apps() {
     local -A browser_packages=([chrome]=google-chrome [brave]=brave-bin [zen]=zen-browser-bin)
-    local -a aur_packages=()
-    if [[ $lean == false ]]; then
-        aur_packages=(gowall-bin vesktop-bin)
-    fi
+    local -a aur_packages=(gowall-bin vesktop-bin)
     local browser sudoers_file
+
+    if [[ ${gaming:-false} == true ]]; then
+        local gaming_package
+        while read -r gaming_package; do
+            aur_packages+=("$gaming_package")
+        done < <(sed -e 's/[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d' "$project_root/bootstrap/packages/gaming.aur.txt")
+    fi
 
     if [[ -n $browsers ]]; then
         local -a requested_browsers
@@ -358,11 +385,37 @@ install_aur_desktop_apps() {
     rm -f "$sudoers_file"
 }
 
+mount_separate_home() {
+    local device=$1 formatted=$2 filesystem=btrfs
+    if [[ $formatted == true ]]; then
+        run mount "$device" "$target/home"
+        run btrfs subvolume create "$target/home/@home"
+        run umount "$target/home"
+    elif [[ $mode == apply ]]; then
+        filesystem=$(blkid -s TYPE -o value "$device")
+    fi
+    if [[ $filesystem != btrfs ]]; then
+        run mount -o noatime "$device" "$target/home"
+        return
+    fi
+    if [[ $formatted != true && $mode == apply ]]; then
+        mount -o ro "$device" "$target/home"
+        local has_subvolume=false
+        [[ ! -d $target/home/@home ]] || has_subvolume=true
+        umount "$target/home"
+        if [[ $has_subvolume == false ]]; then
+            run mount -o compress=zstd,noatime "$device" "$target/home"
+            return
+        fi
+    fi
+    run mount -o subvol=@home,compress=zstd,noatime "$device" "$target/home"
+}
+
 install_system() {
     local firmware root_partition boot_partition root_uuid boot_source
     local -a packages
     local -a profile_args=(--cpu "$cpu_profile" --gpu "$gpu_profile" --form-factor "$form_factor")
-    [[ $lean == false ]] || profile_args+=(--lean)
+    [[ $light == false ]] || profile_args+=(--light)
     local package_list
     package_list=$(collect_packages) || die "Package selection failed"
     [[ -n $package_list ]] || die "Package selection is empty"
@@ -376,19 +429,23 @@ install_system() {
             die "The signed installation repository or signing key is unavailable"
     fi
 
-    if [[ $lean == true && $mode == apply ]]; then
-        bash "$project_root/scripts/check-lean-package" \
-            /var/lib/spectrumos/repository/edge/x86_64/spectrumos.db.tar.zst \
-            "$project_root/bootstrap/packages/desktop-lean-exclude.txt"
-    fi
-
     if [[ -d /sys/firmware/efi ]]; then
         firmware=uefi
     else
         firmware=bios
     fi
-    local boot_number=1 boot_partuuid=
-    if [[ $install_mode == alongside ]]; then
+    local boot_number=1 boot_partuuid='' home_partition='' home_format='' swap_partition='' swap_format=''
+    if [[ $install_mode == manual ]]; then
+        boot_number=$(plan_value assign boot number)
+        boot_partuuid=$(plan_value assign boot partuuid)
+        boot_partition=$(plan_value assign boot path)
+        root_partition=$(plan_value assign root path)
+        home_partition=$(plan_value assign home path)
+        home_format=$(plan_value assign home format)
+        swap_partition=$(plan_value assign swap path)
+        swap_format=$(plan_value assign swap format)
+        [[ $boot_partition == /dev/* && $root_partition == /dev/* ]] || die "The manual plan is incomplete"
+    elif [[ $install_mode == alongside ]]; then
         local root_number
         boot_number=$(python -c 'import json,sys; print(json.load(sys.stdin)["create"][0]["number"])' <<< "$storage_plan")
         root_number=$(python -c 'import json,sys; print(json.load(sys.stdin)["create"][1]["number"])' <<< "$storage_plan")
@@ -398,6 +455,10 @@ install_system() {
     else
         boot_partition=$(partition_path 1)
         root_partition=$(partition_path 2)
+        if [[ $firmware == bios ]]; then
+            boot_partition=$(partition_path 2)
+            root_partition=$(partition_path 3)
+        fi
     fi
 
     progress 2
@@ -423,12 +484,11 @@ install_system() {
     if mountpoint -q "$target"; then
         die "The installation mountpoint is already in use; recover or unmount it before installing"
     fi
-    if [[ $install_mode == alongside ]]; then
-        local -a allocation_args=(partition --disk "$disk" --extent-start "$extent_start" --size-gib "$size_gib" --confirm-plan "$confirm_plan")
-        [[ $keep_boot_default == false ]] || allocation_args+=(--keep-boot-default)
+    if [[ $install_mode != erase ]]; then
+        local -a storage_args
         if [[ $mode == apply ]]; then
             install -d -m 0700 /var/log/spectrum-installer
-            recovery_records=$(mktemp -d /var/log/spectrum-installer/alongside-XXXXXXXX)
+            recovery_records=$(mktemp -d "/var/log/spectrum-installer/$install_mode-XXXXXXXX")
             exec > >(tee --output-error=warn -a "$recovery_records/install.log") 2>&1
             cat > "$recovery_records/README.txt" <<'EOF'
 These records describe the partition table and firmware before installation.
@@ -439,9 +499,10 @@ table automatically: the new Igor Linux partitions would become inaccessible.
 If installation stops, review the log and plan.json before taking further action.
 EOF
             printf 'Recovery records: %s (export these before leaving the live session).\n' "$recovery_records"
-            python "$storage_helper" "${allocation_args[@]}" --backup "$recovery_records" > "$recovery_records/applied-plan.json"
+            storage_arguments
+            python "$storage_helper" partition "${storage_args[@]}" --confirm-plan "$confirm_plan" --backup "$recovery_records" > "$recovery_records/applied-plan.json"
         else
-            printf '+ create only the two partitions in the reviewed alongside plan\n%s\n' "$storage_plan"
+            printf '+ apply only the partitions in the reviewed %s plan\n%s\n' "$install_mode" "$storage_plan"
         fi
     else
         run wipefs --all --force "$disk"
@@ -450,8 +511,11 @@ EOF
             run sgdisk --new=1:0:+1GiB --typecode=1:ef00 --change-name=1:SPECTRUM_EFI "$disk"
         else
             run sgdisk --new=1:0:+2MiB --typecode=1:ef02 --change-name=1:SPECTRUM_BIOS "$disk"
+            # Limine solo lee FAT: sin esta partición no encuentra el kernel que vive en Btrfs.
+            run sgdisk --new=2:0:+1GiB --typecode=2:8300 --change-name=2:SPECTRUM_BOOT "$disk"
         fi
-        run sgdisk --new=2:0:0 --typecode=2:8300 --change-name=2:SPECTRUM_ROOT "$disk"
+        local root_number=${root_partition##*[!0-9]}
+        run sgdisk "--new=$root_number:0:0" "--typecode=$root_number:8300" "--change-name=$root_number:SPECTRUM_ROOT" "$disk"
         run partprobe "$disk"
         run udevadm wait --initialized=yes --timeout=60 "$boot_partition" "$root_partition"
     fi
@@ -461,7 +525,26 @@ EOF
         root_partition=/dev/disk/by-partuuid/$(python -c 'import json,sys; print(json.load(sys.stdin)["create"][1]["partuuid"])' <<< "$storage_plan")
         [[ -b $boot_partition && -b $root_partition ]] || die "The newly allocated partition identities are unavailable; refusing to format"
     fi
-    [[ $firmware == bios ]] || run mkfs.fat -F 32 -n SPECTRM_EFI "$boot_partition"
+    if [[ $install_mode == manual ]]; then
+        if [[ $mode == apply ]]; then
+            local role partuuid
+            for role in boot root home swap; do
+                partuuid=$(plan_value assign "$role" partuuid)
+                [[ -z $partuuid || -b /dev/disk/by-partuuid/$partuuid ]] || die "A chosen partition is unavailable; refusing to format"
+            done
+        fi
+        # Sin esto quedarían firmas del sistema de archivos anterior y blkid vería dos.
+        run wipefs --all "$boot_partition" "$root_partition"
+        if [[ -n $home_partition && $home_format == true ]]; then
+            run wipefs --all "$home_partition"
+            run mkfs.btrfs --force --label IGOR_HOME "$home_partition"
+        fi
+        if [[ -n $swap_partition && $swap_format == true ]]; then
+            run wipefs --all "$swap_partition"
+            run mkswap --label IGOR_SWAP "$swap_partition"
+        fi
+    fi
+    run mkfs.fat -F 32 -n SPECTRM_EFI "$boot_partition"
     run mkfs.btrfs --force --label SPECTRUM_ROOT "$root_partition"
     run mkdir -p "$target"
     run mount "$root_partition" "$target"
@@ -472,9 +555,13 @@ EOF
     run umount "$target"
     run mount -o subvol=@,compress=zstd,noatime "$root_partition" "$target"
     run mkdir -p "$target/home" "$target/.snapshots" "$target/boot"
-    run mount -o subvol=@home,compress=zstd,noatime "$root_partition" "$target/home"
+    if [[ -n $home_partition ]]; then
+        mount_separate_home "$home_partition" "$home_format"
+    else
+        run mount -o subvol=@home,compress=zstd,noatime "$root_partition" "$target/home"
+    fi
     run mount -o subvol=@snapshots,compress=zstd,noatime "$root_partition" "$target/.snapshots"
-    [[ $firmware == bios ]] || run mount "$boot_partition" "$target/boot"
+    run mount "$boot_partition" "$target/boot"
     # igor-base registra su preset de rescate durante la primera transacción
     # de Pacman; mkinitcpio exige que el directorio padre del UKI ya exista.
     run mkdir -p "$target/boot/EFI/Linux"
@@ -491,7 +578,7 @@ EOF
     # package.
     if [[ $mode == apply ]]; then
         root_uuid=$(blkid -s UUID -o value "$root_partition")
-        if [[ $install_mode == alongside ]]; then
+        if [[ $install_mode != erase ]]; then
             local boot_uuid
             boot_uuid=$(blkid -s UUID -o value "$boot_partition")
             install -d -m 0755 "$target/etc/spectrumos"
@@ -499,8 +586,7 @@ EOF
                 "$root_uuid" "$boot_uuid" "$boot_partuuid" > "$target/etc/spectrumos/boot-ownership"
             printf '%s\n' "$root_uuid" > "$target/boot/.spectrumos-boot-owner"
         fi
-        boot_source='boot():/boot'
-        [[ $firmware == uefi ]] && boot_source='boot():'
+        boot_source='boot():'
         cat > "$target/boot/limine.conf" <<EOF
 timeout: 5
 interface_branding: Igor Linux
@@ -511,15 +597,15 @@ interface_branding: Igor Linux
     module_path: $boot_source/initramfs-linux-zen.img
     cmdline: root=UUID=$root_uuid rootfstype=btrfs rootflags=subvol=@ rw quiet splash
 
-/Igor Linux fallback
+/Igor Linux (linux-lts)
     protocol: linux
-    path: $boot_source/vmlinuz-linux-zen
-    module_path: $boot_source/initramfs-linux-zen-fallback.img
+    path: $boot_source/vmlinuz-linux-lts
+    module_path: $boot_source/initramfs-linux-lts.img
     cmdline: root=UUID=$root_uuid rootfstype=btrfs rootflags=subvol=@ rw
 EOF
         if [[ $firmware == uefi ]]; then
             local -a discovery_args=(--config "$target/boot/limine.conf" --exclude-disk "$disk")
-            if [[ $install_mode == alongside ]]; then
+            if [[ $install_mode != erase ]]; then
                 discovery_args=(--config "$target/boot/limine.conf" --exclude-partuuid "$boot_partuuid" --include-linux)
             fi
             python "$project_root/scripts/limine-windows-entry" "${discovery_args[@]}"
@@ -533,12 +619,18 @@ EOF
     # "upgrading" lines to expect, so it can grow the progress bar smoothly
     # across this stage instead of sitting still until pacstrap finishes --
     # by far the slowest single step in the whole install.
-    printf '##PACKAGES %s %s\n' "$((${#packages[@]} + 1))" 65
+    # linux-lts es el respaldo: si una actualización de Zen falla, el menú aún tiene con qué arrancar.
+    local -a kernels=('linux-zen>=7.3' linux-lts)
+    [[ $gpu_profile != nvidia* ]] || kernels+=(linux-lts-headers)
+    printf '##PACKAGES %s %s\n' "$((${#packages[@]} + ${#kernels[@]}))" 65
     progress 20
-    run pacstrap -K "$target" 'linux-zen>=7.3' "${packages[@]}"
+    run pacstrap -K "$target" "${kernels[@]}" "${packages[@]}"
     progress 65
     if [[ $mode == apply ]]; then
         genfstab -U "$target" >> "$target/etc/fstab"
+        if [[ -n $swap_partition ]]; then
+            printf 'UUID=%s none swap defaults 0 0\n' "$(blkid -s UUID -o value "$swap_partition")" >> "$target/etc/fstab"
+        fi
         sed -i '/^#\[multilib\]/,+1 s/^#//' "$target/etc/pacman.conf"
         install -d -m 0755 "$target/opt/SpectrumOS2"
         tar -C "$project_root" --exclude=.git --exclude=artifacts --exclude='packages/*/pkg' -cf - . | \
@@ -560,7 +652,14 @@ EOF
             "$hostname" "$hostname" > "$target/etc/hosts"
     fi
     run arch-chroot "$target" locale-gen
-    run arch-chroot "$target" useradd --create-home --groups wheel --shell /usr/bin/zsh "$username"
+    local -a account_args=(--create-home --groups wheel --shell /usr/bin/zsh)
+    if [[ $home_format == false && -d $target/home/$username ]]; then
+        # La carpeta conservada debe seguir siendo de la misma persona.
+        local home_uid
+        home_uid=$(stat --format=%u "$target/home/$username")
+        (( home_uid < 1000 || home_uid > 60000 )) || account_args+=(--uid "$home_uid")
+    fi
+    run arch-chroot "$target" useradd "${account_args[@]}" "$username"
     if [[ $mode == apply ]]; then
         printf '%s:%s\n' "$username" "$(head -n 1 "$password_file")" | arch-chroot "$target" chpasswd
         printf '%%wheel ALL=(ALL:ALL) ALL\n' > "$target/etc/sudoers.d/10-spectrum-wheel"
@@ -581,14 +680,14 @@ EOF
     fi
     progress 90
     install_aur_desktop_apps
-    if [[ $install_mode == alongside ]]; then
+    if [[ $install_mode != erase ]]; then
         run arch-chroot "$target" mkinitcpio -P
     fi
     progress 93
 
     if [[ $mode == apply ]]; then
         if [[ $firmware == uefi ]]; then
-            if [[ $install_mode == alongside ]]; then
+            if [[ $install_mode != erase ]]; then
                 install -d -m 0755 "$target/boot/EFI/SpectrumOS"
                 install -m 0644 "$target/usr/share/limine/BOOTX64.EFI" "$target/boot/EFI/SpectrumOS/limine.efi"
                 local -a firmware_args=(register-boot --disk "$disk" --boot-number "$boot_number" --boot-partuuid "$boot_partuuid")
@@ -599,7 +698,8 @@ EOF
                 cp "$target/usr/share/limine/BOOTX64.EFI" "$target/boot/EFI/BOOT/BOOTX64.EFI"
             fi
         else
-            arch-chroot "$target" limine bios-install "$disk"
+            install -m 0644 "$target/usr/share/limine/limine-bios.sys" "$target/boot/limine-bios.sys"
+            arch-chroot "$target" limine bios-install "$disk" 1
         fi
         arch-chroot "$target" /usr/lib/spectrumos/limine-appearance-sync
     else
@@ -649,6 +749,7 @@ while (($#)); do
         --install-mode) shift; install_mode=${1:-} ;;
         --extent-start) shift; extent_start=${1:-} ;;
         --size-gib) shift; size_gib=${1:-} ;;
+        --assign) shift; assignments=${1:-} ;;
         --confirm-plan) shift; confirm_plan=${1:-} ;;
         --keep-boot-default) keep_boot_default=true ;;
         --storage-plan) storage_preview=true ;;
@@ -663,7 +764,8 @@ while (($#)); do
         --form-factor) shift; form_factor=${1:-} ;;
         --keyboard) shift; keyboard_profile=${1:-} ;;
         --browsers) shift; browsers=${1:-} ;;
-        --lean) lean=true ;;
+        --light) light=true ;;
+        --gaming) gaming=true ;;
         --confirm-erase) shift; confirm_erase=${1:-} ;;
         -h|--help) usage; exit 0 ;;
         *) die "Unknown option: $1" ;;
@@ -673,9 +775,8 @@ done
 
 if [[ $storage_preview == true ]]; then
     [[ $mode == plan ]] || die "Storage preview cannot install"
-    storage_options=(plan --disk "$disk" --extent-start "$extent_start" --size-gib "$size_gib")
-    [[ $keep_boot_default == false ]] || storage_options+=(--keep-boot-default)
-    exec python "$storage_helper" "${storage_options[@]}"
+    storage_arguments
+    exec python "$storage_helper" plan "${storage_args[@]}"
 fi
 validate
 install_system

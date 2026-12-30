@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtTest
 import "../../configs/spectrum-shell" as Shell
 
@@ -20,7 +21,7 @@ TestCase {
     SignalSpy { id: opened; target: barStatus; signalName: "openRequested" }
     SignalSpy { id: finished; target: clock; signalName: "finished" }
     function init() {
-        clock.resetStopwatch(); clock.setDuration(2); controls.stopwatch = false; finished.clear(); opened.clear();
+        clock.resetStopwatch(); clock.resetCountdown(); clock.setDuration(2); controls.stopwatch = false; finished.clear(); opened.clear();
         for (const status of [barStatus, cornerStatus]) {
             status.profile = "standard"; status.barPosition = "top"; status.gaming = false; status.widgetOpen = false;
         }
@@ -122,6 +123,40 @@ TestCase {
         controls.stopwatch = true;
         verify(clock.countdownRunning && clock.stopwatchRunning);
         controls.visible = true;
+    }
+    function typeInto(name, keys) {
+        const field = findChild(controls, name);
+        controls.Window.window.requestActivate();
+        tryCompare(controls.Window, "active", true);
+        mouseClick(field.contentItem);
+        tryVerify(() => field.activeFocus);
+        tryCompare(field.contentItem, "selectedText", field.contentItem.text);
+        for (const key of keys) keyClick(key);
+        return field;
+    }
+    function test_typed_numbers_apply_without_enter() {
+        clock.setDuration(300);
+        typeInto("timer-duration-60", ["1", "2"]);
+        compare(clock.durationSeconds, 720);
+        compare(clock.countdownMs, 720000);
+        const seconds = typeInto("timer-duration-1", ["4", "5"]);
+        compare(clock.durationSeconds, 765);
+        keyClick(Qt.Key_Backspace);
+        compare(clock.durationSeconds, 724);
+        keyClick(Qt.Key_Backspace);
+        compare(clock.durationSeconds, 724);
+        keyClick("7");
+        compare(clock.durationSeconds, 727);
+        keyClick("8");
+        compare(clock.durationSeconds, 779);
+        compare(seconds.contentItem.text, "59");
+        typeInto("timer-duration-3600", ["2"]);
+        compare(clock.durationSeconds, 7979);
+        keyClick(Qt.Key_Up);
+        compare(clock.durationSeconds, 11579);
+        clock.startCountdown();
+        verify(clock.countdownRunning);
+        clock.resetCountdown();
     }
     function test_duration_zero_and_format() {
         clock.setDuration(0); clock.startCountdown();

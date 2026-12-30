@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Spot known trouble in the pending updates before anything is installed."""
+from __future__ import annotations
+
+import datetime as dt
+import fcntl
+from email.utils import parsedate_to_datetime
+from importlib.machinery import SourceFileLoader
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import urllib.request
+import xml.etree.ElementTree as ElementTree
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from spectrum_i18n import translate
+
+NEWS = "https://archlinux.org/feeds/news/"
+PACMAN_LOG = Path("/var/log/pacman.log")
+KERNEL = re.compile(r"^linux(-zen|-lts|-hardened)?$")
+# Estos módulos solo sirven para el kernel exacto con el que se compilaron.
+NVIDIA_KERNELS = {"nvidia": "linux", "nvidia-open": "linux", "nvidia-lts": "linux-lts", "nvidia-open-lts": "linux-lts"}
+BOOT_MINIMUM = 200 * 1024 * 1024
+
+
+def run(*command: str, env=None, timeout: int = 20) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return subprocess.CompletedProcess(command, 127, "", str(error))
+
+
+def checker():
+    loader = SourceFileLoader("spectrum_update_check", str(HERE / "spectrum-update-check"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+def pending(refresh: bool) -> dict[str, tuple[str, str]]:
+    module = checker()
+    database = module.DATABASE
+    if refresh or not (database / "sync").is_dir():
+        database.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        module.STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # El aviso periódico usa la misma base de datos; hay que turnarse.
+        with (module.STATE / "check.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            result = run("checkupdates", "--nocolor", env=dict(os.environ, CHECKUPDATES_DB=str(database)), timeout=180)
+        if result.returncode not in (0, 2):
+            raise RuntimeError(translate("Could not refresh the package list. Check your connection and try again."))
+    updates = {}
+    for line in run("pacman", "-Qu", "--dbpath", str(database), "--color", "never").stdout.splitlines():
+        fields = line.split()
+        if len(fields) >= 4 and fields[2] == "->" and "[ignored]" not in fields:
+            updates[fields[0]] = (fields[1], fields[3])
+    return updates
+
+
+def upstream(version: str) -> str:
+    return version.rpartition(":")[2].rpartition("-")[0]
+
+
+def quickshell_qt() -> str:
+    """Qt version compiled into Quickshell, or nothing when it is not certain."""
+    binary = shutil.which("quickshell")
+    if not binary:
+        return ""
+    found = set(re.findall(rb"\0(6\.\d{1,2}\.\d{1,2})\0", Path(binary).read_bytes()))
+    return found.pop().decode() if len(found) == 1 else ""
+
+
+def last_upgrade() -> dt.datetime | None:
+    try:
+        lines = PACMAN_LOG.read_text(errors="replace").splitlines()
+    except OSError:
+        return None
+    for line in reversed(lines):
+        match = re.match(r"^\[(\S+)\] \[PACMAN\] starting full system upgrade", line)
+        if match:
+            try:
+                return dt.datetime.fromisoformat(match.group(1))
+            except ValueError:
+                return None
+    return None
+
+
+def news_since(moment: dt.datetime | None) -> list[dict] | None:
+    if moment is None:
+        return []
+    try:
+        request = urllib.request.Request(NEWS, headers={"User-Agent": "news-reader"})
+        with urllib.request.urlopen(request, timeout=8) as response:
+            document = ElementTree.fromstring(response.read(2_000_000))
+        items = []
+        for item in document.iter("item"):
+            if parsedate_to_datetime(item.findtext("pubDate", "")) > moment:
+                items.append({"title": item.findtext("title", ""), "link": item.findtext("link", "")})
+        return items
+    except (OSError, ValueError, TypeError, ElementTree.ParseError):
+        return None
+
+
+def assess(updates: dict[str, tuple[str, str]], facts: dict) -> list[dict]:
+    risks = []
+
+    def add(identifier: str, level: str, title: str, detail: str, link: str = "") -> None:
+        risks.append({"id": identifier, "level": level, "title": title, "detail": detail, "link": link})
+
+    if not updates:
+        return risks
+    kernels = [name for name in updates if KERNEL.match(name)]
+    if facts.get("restore_points") is False:
+        add("no-restore-point", "caution", translate("This update cannot be undone"),
+            translate("This system does not support restore points. Back up anything important first."))
+    if kernels and facts.get("boot_free") is not None and facts["boot_free"] < BOOT_MINIMUM:
+        add("boot-space", "caution", translate("The boot partition is almost full"),
+            translate("Only %1 MB are free. The new kernel may not fit, and the computer could fail to start.")
+            .replace("%1", str(facts["boot_free"] // 1024 ** 2)))
+    if "qt6-base" in updates and facts.get("quickshell_qt") and not any(name.startswith("quickshell") for name in updates):
+        new = upstream(updates["qt6-base"][1])
+        if new != facts["quickshell_qt"]:
+            add("quickshell-qt", "caution", translate("The desktop shell could become unstable"),
+                translate("Quickshell was built for Qt %1 and this update installs Qt %2. "
+                          "Waiting for an updated Quickshell package is safer.")
+                .replace("%1", facts["quickshell_qt"]).replace("%2", new))
+    for package, kernel in NVIDIA_KERNELS.items():
+        if kernel in updates and package in facts.get("installed", ()) and package not in updates:
+            add("nvidia-kernel", "caution", translate("The NVIDIA driver does not match the new kernel"),
+                translate("%1 changes but %2 has no matching update yet. The desktop may not start.")
+                .replace("%1", kernel).replace("%2", package))
+    if "hyprland" in updates and "igor-hyprland" not in updates:
+        old, new = (upstream(version).split(".")[:2] for version in updates["hyprland"])
+        if old != new:
+            add("hyprland", "caution", translate("Hyprland moves to a new major version"),
+                translate("It goes from %1 to %2. Personal window rules or shortcuts may need changes.")
+                .replace("%1", ".".join(old)).replace("%2", ".".join(new)))
+    for item in facts.get("news") or []:
+        add("news", "caution", translate("Arch Linux news: %1").replace("%1", item["title"]),
+            translate("Read it before updating; it may ask for a manual step."), item["link"])
+    if kernels:
+        add("kernel", "info", translate("Restart after this update"),
+            translate("It installs a new kernel: %1.").replace("%1", ", ".join(sorted(kernels))))
+    return risks
+
+
+def gather() -> dict:
+    installed = {line.split()[0] for line in run("pacman", "-Q").stdout.splitlines() if line}
+    try:
+        boot = os.statvfs("/boot")
+        boot_free = boot.f_bavail * boot.f_frsize if os.path.ismount("/boot") else None
+    except OSError:
+        boot_free = None
+    filesystem = run("findmnt", "--noheadings", "--output", "FSTYPE", "/").stdout.strip()
+    return {"installed": installed, "boot_free": boot_free, "quickshell_qt": quickshell_qt(),
+            "restore_points": filesystem == "btrfs" if filesystem else None}
+
+
+def main() -> int:
+    arguments = set(sys.argv[1:])
+    if arguments - {"--json", "--refresh"}:
+        print("Usage: update-risk [--json] [--refresh]", file=sys.stderr)
+        return 2
+    error = ""
+    updates: dict[str, tuple[str, str]] = {}
+    risks: list[dict] = []
+    try:
+        updates = pending("--refresh" in arguments)
+        if updates:
+            facts = gather()
+            facts["news"] = news_since(last_upgrade())
+            risks = assess(updates, facts)
+            if facts["news"] is None:
+                error = translate("Arch Linux news could not be checked.")
+    except (OSError, RuntimeError) as problem:
+        error = str(problem)
+    if "--json" in arguments:
+        print(json.dumps({"ok": True, "pending": len(updates), "risks": risks, "error": error}))
+        return 0
+    for risk in risks:
+        print(f"{'!' if risk['level'] == 'caution' else 'i'} {risk['title']}\n    {risk['detail']}")
+        if risk["link"]:
+            print(f"    {risk['link']}")
+    if error:
+        print(f"! {error}")
+    elif not updates:
+        print(translate("There are no updates waiting."))
+    elif not any(risk["level"] == "caution" for risk in risks):
+        print(translate("No known problems in this update."))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

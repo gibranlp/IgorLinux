@@ -12,7 +12,7 @@ if [[ -z ${STASH_BINARY:-} ]] && playerctl --player=stash status >/dev/null 2>&1
         hyprctl dispatch 'hl.dsp.focus({window="class:^(com.spectrumos.stash)$"})' >/dev/null 2>&1 || true
         exit 0
     fi
-    exec ghostty --class=com.spectrumos.stash -e "$stash_binary" --client "$@"
+    exec "$(dirname -- "$(readlink -f -- "$0")")/spectrum-terminal" --class=com.spectrumos.stash -e "$stash_binary" --client "$@"
 fi
 
-exec ghostty --class=com.spectrumos.stash -e "$stash_binary" "$@"
+exec "$(dirname -- "$(readlink -f -- "$0")")/spectrum-terminal" --class=com.spectrumos.stash -e "$stash_binary" "$@"

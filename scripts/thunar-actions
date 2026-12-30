@@ -272,7 +272,7 @@ def main(args):
                 raise ValueError('Select a folder')
             shell = os.environ.get('SHELL') or pwd.getpwuid(os.getuid()).pw_shell or '/bin/sh'
             # La configuración de Ghostty puede imponer HOME, así que el shell entra a la carpeta al arrancar.
-            subprocess.Popen(['ghostty', '--gtk-single-instance=false', '-e', 'env', '-C', str(directory), shell],
+            subprocess.Popen([str(BACKEND / 'spectrum-terminal'), '--gtk-single-instance=false', '-e', 'env', '-C', str(directory), shell],
                              start_new_session=True)
         elif len(args) == 2 and args[0] == 'wallpaper':
             set_wallpaper(Path(args[1]))

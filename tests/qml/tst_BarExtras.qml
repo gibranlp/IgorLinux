@@ -86,6 +86,15 @@ TestCase {
         verify(button && button.visible && button.enabled);
         mouseClick(button, button.width / 2, button.height / 2);
         compare(chosen.signalArguments[0][0], "timer");
+        compare(extras.actions.find(item => item.action === "game-mode").shortcut, "Super+Ctrl+G");
+        compare(extras.actions.find(item => item.action === "system-health").shortcut, "Super+Ctrl+H");
+        compare(extras.actions.find(item => item.action === "welcome").shortcut, "Super+Ctrl+L");
+        chosen.clear();
+        const gameMode = actionButton("game-mode");
+        waitForRendering(extras);
+        mouseClick(gameMode, gameMode.width / 2, gameMode.height / 2);
+        compare(chosen.signalArguments[0][0], "game-mode");
+        chosen.clear();
         const screenshot = actionButton("screenshot");
         verify(screenshot && screenshot.visible && screenshot.enabled);
         compare(extras.filteredActions.map(item => item.label).join("|"), extras.filteredActions.map(item => item.label).sort((a,b) => a.localeCompare(b)).join("|"));

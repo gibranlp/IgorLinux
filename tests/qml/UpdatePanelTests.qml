@@ -25,6 +25,7 @@ Scope {
         expanded: true
     }
     Shell.StableUpdateMonitor {id:monitor;backendDir:Quickshell.env("SPECTRUM_UPDATE_TEST_BACKEND")}
+    SignalSpy {id:back;target:panel;signalName:"goBackRequested"}
     TestCase {
         name: "UpdatePanel"
         when: true
@@ -57,6 +58,21 @@ Scope {
             compare(Shell.ApplicationLaunch.commands.length, 1);
             compare(Shell.ApplicationLaunch.commands[0], ["uwsm", "app", "-t", "scope", "--", "ghostty", "--wait-after-command=true", "-e", "/unused-test-backend/spectrum-update-run", data.mode]);
             verify(!panel.expanded);
+        }
+        function test_known_problems_and_going_back() {
+            try {
+            panel.risks=[{id:"quickshell-qt",level:"caution",title:"Shell",detail:"Wait",link:""},{id:"news",level:"caution",title:"News",detail:"Read",link:"https://archlinux.org/news/x/"}];
+            wait(30);
+            verify(item("update-risk-quickshell-qt") && item("update-risk-news"));
+            verify(item("update-risk-news").height>30);
+            panel.riskError="Offline";
+            compare(item("update-risk-status").text,"Offline");
+            back.clear();
+            item("update-go-back").activate();
+            compare(back.count,1);
+            verify(!panel.expanded);
+            panel.risks=[];panel.riskError="";
+            } catch(error) {console.warn("test_known_problems_and_going_back",error.message,String(error.stack));throw error;}
         }
         function test_all_installed_versions_show_with_no_updates() {
             try {

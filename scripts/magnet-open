@@ -7,4 +7,4 @@ fi
 if (($#)); then
     exec "$(dirname -- "$(readlink -f -- "$0")")/magnet-adapter" open "$@"
 fi
-exec ghostty --class=com.spectrumos.magnet -e magnet "$@"
+exec "$(dirname -- "$(readlink -f -- "$0")")/spectrum-terminal" --class=com.spectrumos.magnet -e magnet "$@"

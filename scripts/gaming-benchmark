@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Measure a running game with MangoHud: average FPS and 1% / 0.1% lows."""
+from __future__ import annotations
+
+import csv
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+
+STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "spectrumos/benchmarks"
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "spectrumos"
+LOCK = RUNTIME / "gaming-benchmark.lock"
+PROGRESS = RUNTIME / "gaming-benchmark.json"
+GAMING_STATUS = RUNTIME / "gaming-status.json"
+UNIX_SOCKETS = Path("/proc/net/unix")
+SOCKET_PREFIX = "igor-bench-"
+SECONDS = 60
+DELAY = 5
+HELP = "In Steam, set the launch options to: igor-benchmark %command%. In Lutris, use igor-benchmark as the command prefix."
+
+
+def notify(title: str, body: str) -> None:
+    print(f"{title}\n{body}")
+    try:
+        subprocess.run(["notify-send", "--app-name=Igor Linux", title, body], check=False, timeout=5,
+                       stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def write_config() -> Path:
+    """Combine the user's MangoHud settings with the ones a measurement needs.
+
+    Con MANGOHUD_CONFIG=read_cfg, MangoHud 0.8.4 abre el socket dos veces y se
+    queda sin él; por eso todo va en un solo archivo.
+    """
+    configured = os.environ.get("MANGOHUD_CONFIGFILE")
+    base = Path(configured) if configured else (
+        Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "MangoHud/MangoHud.conf")
+    inline = [item for item in os.environ.get("MANGOHUD_CONFIG", "").split(",") if item]
+    lines = []
+    if not inline or "read_cfg" in inline:
+        try:
+            lines = base.read_text(errors="replace").splitlines()
+        except OSError:
+            pass
+    ours = {"control": f"{SOCKET_PREFIX}%p", "output_folder": str(STATE), "log_interval": "0"}
+    lines = [line for line in [*lines, *(item for item in inline if item != "read_cfg")]
+             if line.partition("=")[0].strip() not in {*ours, "log_duration", "autostart_log"}]
+    STATE.mkdir(parents=True, exist_ok=True)
+    target = STATE / "mangohud.conf"
+    # Lanzar un juego desde otro ya preparado no debe leer y escribir el mismo archivo.
+    if base != target:
+        temporary = STATE / f".mangohud-{os.getpid()}.conf"
+        temporary.write_text("\n".join([*lines, *(f"{key}={value}" for key, value in ours.items())]) + "\n")
+        os.replace(temporary, target)
+    return target
+
+
+def launch(command: list[str]) -> int:
+    if not command:
+        print("Usage: igor-benchmark COMMAND [ARGUMENTS]", file=sys.stderr)
+        return 2
+    if shutil.which("mangohud"):
+        os.environ["MANGOHUD_CONFIGFILE"] = str(write_config())
+        os.environ.pop("MANGOHUD_CONFIG", None)
+        command = ["mangohud", *command]
+    # Sin MangoHud el juego debe abrir igual.
+    os.execvp(command[0], command)
+
+
+def games() -> list[tuple[int, str]]:
+    try:
+        text = UNIX_SOCKETS.read_text()
+    except OSError:
+        return []
+    return [(int(pid), SOCKET_PREFIX + pid)
+            for pid in sorted(set(re.findall(rf"@{SOCKET_PREFIX}(\d+)$", text, re.M)), key=int)]
+
+
+def connect(name: str) -> socket.socket | None:
+    """Connect to a game; only one that is drawing frames sends the greeting."""
+    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    client.settimeout(2)
+    try:
+        client.connect("\0" + name)
+        if b"MangoHud" in client.recv(4096):
+            return client
+    except OSError:
+        pass
+    client.close()
+    return None
+
+
+def record(client: socket.socket, seconds: int) -> None:
+    # La conexión sigue abierta hasta el aviso final: MangoHud lo escribe en ese descriptor.
+    client.sendall(b":logging=1;")
+    time.sleep(seconds)
+    client.sendall(b":logging=0;")
+    client.settimeout(5)
+    try:
+        while (data := client.recv(4096)) and b"LoggingFinished" not in data:
+            pass
+    except OSError:
+        pass
+
+
+def process_name(pid: int) -> str:
+    try:
+        return Path(f"/proc/{pid}/comm").read_text().strip() or str(pid)
+    except OSError:
+        return str(pid)
+
+
+def frame_times(path: Path) -> list[float]:
+    times: list[float] = []
+    column = None
+    with path.open(newline="", errors="replace") as source:
+        for row in csv.reader(source):
+            if column is None:
+                column = row.index("frametime") if "frametime" in row else None
+                continue
+            try:
+                value = float(row[column])
+            except (IndexError, ValueError):
+                continue
+            if value > 0:
+                times.append(value)
+    return times
+
+
+def summarize(times: list[float]) -> dict[str, float]:
+    slowest = sorted(times, reverse=True)
+
+    def low(share: float) -> float:
+        worst = slowest[:max(1, round(len(slowest) * share))]
+        return round(1000 * len(worst) / sum(worst), 1)
+
+    return {"average": round(1000 * len(times) / sum(times), 1), "low_1": low(0.01), "low_01": low(0.001),
+            "frames": len(times)}
+
+
+def history() -> list[dict]:
+    try:
+        data = json.loads((STATE / "results.json").read_text())
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def save(entry: dict) -> None:
+    STATE.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=STATE, prefix=".results-", delete=False) as target:
+        json.dump([*history(), entry][-200:], target, indent=2)
+    os.replace(target.name, STATE / "results.json")
+
+
+def describe(entry: dict, previous: dict | None) -> str:
+    text = f"Average {entry['average']} FPS · 1% low {entry['low_1']} · 0.1% low {entry['low_01']}"
+    if previous:
+        change = lambda key: f"{entry[key] - previous[key]:+.1f}"
+        text += f"\nCompared with last time: average {change('average')}, 1% low {change('low_1')}"
+    return text
+
+
+def display_choices() -> dict[str, bool]:
+    """Remember the display options in use, so results can be compared later."""
+    try:
+        overrides = json.loads(GAMING_STATUS.read_text()).get("desktopOverrides", {})
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return {key: overrides.get(key) is True for key in ("display", "tearing")}
+
+
+def set_progress(phase: str, seconds: int) -> None:
+    temporary = PROGRESS.with_suffix(".tmp")
+    temporary.write_text(json.dumps({"phase": phase, "ends": time.time() + seconds}))
+    os.replace(temporary, PROGRESS)
+
+
+def start(seconds: int, delay: int) -> int:
+    RUNTIME.mkdir(parents=True, exist_ok=True)
+    with LOCK.open("w") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            notify("Benchmark", "A measurement is already running.")
+            return 1
+        try:
+            return measure(seconds, delay)
+        finally:
+            PROGRESS.unlink(missing_ok=True)
+
+
+def measure(seconds: int, delay: int) -> int:
+    if not shutil.which("mangohud"):
+        notify("MangoHud is not installed", "Install the gaming tools from the Game Mode widget first.")
+        return 1
+    if not games():
+        notify("No game is ready to measure", HELP)
+        return 1
+    notify("Benchmark", f"Starting in {delay} seconds, then measuring for {seconds}. Go back to the game.")
+    set_progress("starting", delay)
+    time.sleep(delay)
+    # Un lanzador abierto también tiene socket, pero si no dibuja no contesta.
+    for pid, name in reversed(games()):
+        client = connect(name)
+        if client is None:
+            continue
+        game = process_name(pid)
+        before = set(STATE.glob("*.csv"))
+        set_progress("measuring", seconds)
+        try:
+            with client:
+                record(client, seconds)
+        except OSError:
+            notify("Benchmark failed", f"{game} closed before the measurement finished.")
+            return 1
+        logs = sorted((path for path in set(STATE.glob("*.csv")) - before if not path.stem.endswith("_summary")),
+                      key=lambda path: path.stat().st_mtime)
+        times = frame_times(logs[-1]) if logs else []
+        if len(times) < 30:
+            notify("Benchmark failed", f"{game} did not draw enough frames to measure.")
+            return 1
+        entry = {"game": game, "time": int(time.time()), "kernel": os.uname().release, "seconds": seconds,
+                 **display_choices(), **summarize(times)}
+        previous = next((item for item in reversed(history()) if item.get("game") == game), None)
+        save(entry)
+        notify(f"Benchmark: {game}", describe(entry, previous))
+        return 0
+    notify("No game is drawing right now", "Go back to the game and try again.")
+    return 1
+
+
+def main() -> int:
+    arguments = sys.argv[1:]
+    if Path(sys.argv[0]).name == "igor-benchmark":
+        return launch(arguments)
+    if arguments[:1] == ["start"] and len(arguments) <= 2 and all(value.isdigit() for value in arguments[1:]):
+        return start(int(arguments[1]) if len(arguments) == 2 else SECONDS, DELAY)
+    if arguments == ["results"]:
+        for item in history():
+            print(time.strftime("%Y-%m-%d %H:%M", time.localtime(item["time"])), item["game"], item["kernel"],
+                  describe(item, None), sep="  ")
+        return 0
+    print("Usage: gaming-benchmark start [SECONDS] | results\n       igor-benchmark COMMAND [ARGUMENTS]", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

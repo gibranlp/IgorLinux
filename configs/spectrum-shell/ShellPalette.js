@@ -6,12 +6,12 @@ const featureRoles = {
     calculator: "accent_alt", clipboard: "accent_alt", color: "accent_alt", "default-apps": "accent_alt",
     accent_3: "accent_3", network: "accent_3", wifi: "accent_3", battery: "accent_3",
     "battery-level": "accent_3", services: "accent_3", spectrumdrop: "accent_3",
-    updates: "accent_3", vpn: "accent_3", hydration: "accent_3",
+    updates: "accent_3", "system-health": "accent_3", vpn: "accent_3", hydration: "accent_3",
     accent_4: "accent_4", weather: "accent_4", brightness: "accent_4", night: "accent_4",
     "night-color": "accent_4", nightcolor: "accent_4", favorites: "accent_4", time: "accent_4",
-    focus: "accent_4", breaks: "accent_4", "keep-awake": "accent_4", timer: "accent_4",
+    "game-mode": "accent_4", focus: "accent_4", breaks: "accent_4", "keep-awake": "accent_4", timer: "accent_4",
     accent_5: "accent_5", notifications: "accent_5", wallpapers: "accent_5", screenshot: "accent_5",
-    recorder: "accent_5", webapps: "accent_5", appstore: "accent_5", igor: "accent_5",
+    recorder: "accent_5", webapps: "accent_5", appstore: "accent_5", igor: "accent_5", welcome: "accent_5",
     bluetooth: "accent", displays: "accent", shortcuts: "accent", hotkey: "accent", password: "accent",
     session: "accent", appimages: "accent", questline: "accent", dashboard: "accent"
 };

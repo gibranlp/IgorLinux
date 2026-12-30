@@ -58,6 +58,14 @@ function actions(notification) {
     return available;
 }
 
+function historyActionEnabled(notification, identifier, active) {
+    if (notification.actionBusy) return false;
+    if (identifier === "spectrum-open-updates" && isStableUpdate(notification)) return true;
+    if (identifier === "questline-drink" && kind(notification) === "hydration")
+        return !notification.actionClosed && (active || !!token(notification));
+    return active;
+}
+
 function snapshot(notification, iconSource) {
     return {notificationId: Number(notification.id === undefined ? notification.notificationId : notification.id),
         appName: String(notification.appName || ""), summary: String(notification.summary || ""),

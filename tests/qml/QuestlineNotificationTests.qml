@@ -156,11 +156,6 @@ Scope {
         topInset:8
         onDismissHistory:item=>shell.notificationHistory=shell.notificationHistory.filter(row=>row.notificationId!==item.notificationId)
         onActionRequested:(id,action)=>shell.invokeNotificationAction(id,action)
-        onQuestlineDrinkRequested:item=>shell.invokeNotificationAction(item.notificationId,"questline-drink")
-        onUpdatesRequested:item=> {
-                    shell.openOnFocused("openUpdates");
-                    center.dismissItem(item.notificationId);
-                }
     }
     TestCase {
         name:"QuestlineNotifications"
@@ -344,6 +339,31 @@ Scope {
             const entry=list.itemAtIndex(0);verify(entry!==null);compare(entry.color, NotificationStyle.palette({appName:"Questline",questlineKind:"hydration"}, shell.colors).background);
             mouseClick(findChild(entry,"notification-center-drink"));settle();compare(toastModel.count,0);compare(notificationServer.trackedNotifications.values.length,0);
             }catch(e){console.warn("notification_center",e.message,String(e.stack));throw e;}
+        }
+        function test_history_can_record_a_drink_from_an_expired_reminder() {
+            const notice=makeNotification(56,{hints:{"x-questline-kind":"hydration","x-questline-reminder-token":"history-drink"}});
+            notice.expire();
+            center.expanded=true;wait(100);
+            const list=findChild(center,"notification-center-items");list.forceLayout();wait(40);
+            const button=findChild(list.itemAtIndex(0),"notification-center-drink");
+            verify(button && button.visible && button.enabled);
+            mouseClick(button);settle();
+            tryVerify(()=>shell.notificationHistory[0].actionClosed===true);
+            verify(!findChild(list.itemAtIndex(0),"notification-center-drink").enabled);
+        }
+        function test_history_keeps_app_buttons_and_invokes_live_actions() {
+            let invoked=0;
+            const notice=makeNotification(57,{appName:"Other",hints:{},expireTimeout:0,
+                actions:[{identifier:"open-file",text:"Open file",invoke:()=>invoked++}]});
+            center.expanded=true;wait(100);
+            const list=findChild(center,"notification-center-items");list.forceLayout();wait(40);
+            let button=findChild(list.itemAtIndex(0),"notification-center-action-open-file");
+            verify(button && button.enabled);
+            mouseClick(button);
+            compare(invoked,1);
+            notice.expire();wait(40);
+            button=findChild(list.itemAtIndex(0),"notification-center-action-open-file");
+            verify(button && button.visible && !button.enabled);
         }
         function test_legacy_icons_and_ordinary_notifications_are_classified_correctly(){
             compare(NotificationStyle.kind({appName:"Questline",appIcon:"/icons/notification_swarm.png"}),"swarm");

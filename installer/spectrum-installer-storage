@@ -19,8 +19,13 @@ GIB = 1024 ** 3
 MIB = 1024 ** 2
 ESP_BYTES = 2 * GIB
 MIN_ROOT_BYTES = 32 * GIB
+MIN_BOOT_BYTES = GIB
 ESP_TYPE = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 ROOT_TYPE = "0fc63daf-8483-4772-8e79-3d69d8477de4"
+
+
+MANUAL_ROLES = {"boot": MIN_BOOT_BYTES, "root": MIN_ROOT_BYTES, "home": GIB, "swap": 256 * MIB}
+KEEPABLE_HOME = ("ext4", "xfs", "btrfs")
 
 
 class StorageError(RuntimeError):
@@ -92,6 +97,9 @@ def firmware_state() -> dict:
         raw = values[0].read_bytes()
         if len(raw) == 5 and raw[4] in (0, 1):
             secure = bool(raw[4])
+    elif not values and any(directory.iterdir()):
+        # Los equipos UEFI anteriores a Secure Boot no publican esta variable.
+        secure = False
     writable = os.access(directory, os.W_OK) and not bool(os.statvfs(directory).f_flag & os.ST_RDONLY)
     return {"mode": "uefi", "secure_boot": secure, "variables_writable": writable}
 
@@ -137,7 +145,7 @@ def inspect(disk: str) -> dict:
         raise StorageError("Disk is mounted, used as swap, or has active/unsupported storage: " + ", ".join(sorted(set(busy))))
     table = command_json(["sfdisk", "--json", disk])["partitiontable"]
     if table.get("label") != "gpt" or table.get("unit") != "sectors":
-        raise StorageError("Install alongside requires an existing GPT partition table")
+        raise StorageError("This disk has no GPT partition table. Erase the disk, or create a GPT table in the partition editor")
     uuid.UUID(table["id"])
     verification = command(["sgdisk", "--verify", disk])
     if "No problems found." not in verification:
@@ -164,11 +172,12 @@ def inspect(disk: str) -> dict:
     firmware = firmware_state()
     blockers = []
     if firmware["mode"] != "uefi":
-        blockers.append("Boot the installer in UEFI mode to install alongside")
+        blockers.append("Start the installer in UEFI mode to keep other systems or choose partitions")
     if firmware["secure_boot"] is not False:
-        blockers.append("Secure Boot must be disabled for the current Spectrum loader; verify Windows recovery-key preparation before changing firmware")
+        blockers.append("Turn off Secure Boot in the firmware settings first. If you use Windows with BitLocker, have its recovery key at hand")
     if not firmware["variables_writable"]:
-        blockers.append("UEFI firmware variables must be writable to register Spectrum's boot entry")
+        blockers.append("The firmware does not allow adding Igor Linux to its boot menu")
+    manual_blockers = list(blockers)
     available = [number for number in range(1, slots + 1) if number not in numbers]
     if len(available) < 2:
         blockers.append("Two unused GPT partition slots are required")
@@ -179,6 +188,7 @@ def inspect(disk: str) -> dict:
         "partition_slots": slots,
         "last_lba": int(table["lastlba"]), "partitions": partitions,
         "free_extents": aligned_extents(table), "firmware": firmware, "blockers": blockers,
+        "manual_blockers": manual_blockers,
     }
     result["fingerprint"] = digest(result)
     return result
@@ -213,7 +223,81 @@ def make_plan(layout: dict, start: int, size_gib: int, default_boot: bool = True
     return plan
 
 
+def parse_assignments(value: str) -> dict[str, tuple[int, bool]]:
+    result = {}
+    for item in value.split(","):
+        match = re.fullmatch(r"(boot|root|home|swap)=([1-9][0-9]{0,2}):(format|keep)", item)
+        if not match or match[1] in result:
+            raise StorageError("Partition assignments must look like root=4:format,boot=5:format")
+        result[match[1]] = (int(match[2]), match[3] == "format")
+    return result
+
+
+def make_manual_plan(layout: dict, assignments: dict[str, tuple[int, bool]], default_boot: bool = True) -> dict:
+    if layout["manual_blockers"]:
+        raise StorageError("; ".join(layout["manual_blockers"]))
+    if not {"boot", "root"} <= set(assignments):
+        raise StorageError("Choose a partition for Igor Linux and another for its boot files")
+    numbers = [number for number, _format in assignments.values()]
+    if len(set(numbers)) != len(numbers):
+        raise StorageError("Each partition can only be used once")
+    by_number = {part["number"]: part for part in layout["partitions"]}
+    assigned = []
+    for role, minimum in MANUAL_ROLES.items():
+        if role not in assignments:
+            continue
+        number, wipe = assignments[role]
+        part = by_number.get(number)
+        if part is None:
+            raise StorageError("A chosen partition no longer exists; read the disk again")
+        if part["size"] * layout["sector_size"] < minimum:
+            raise StorageError(f"{part['path']} is too small for {role}: it needs at least {minimum / GIB:g} GiB")
+        if role in ("boot", "root") and not wipe:
+            raise StorageError("The Igor Linux and boot partitions must be formatted")
+        if role == "home" and not wipe and part["fstype"] not in KEEPABLE_HOME:
+            raise StorageError(f"The files on {part['path']} cannot be kept: /home needs ext4, XFS or Btrfs")
+        if role == "swap":
+            wipe = part["fstype"] != "swap"
+        assigned.append({**part, "role": role, "format": wipe})
+    plan = {"schema": 1, "mode": "manual", "disk": layout["disk"], "fingerprint": layout["fingerprint"],
+            "default_boot": default_boot, "assign": assigned,
+            "preserve": [part for part in layout["partitions"] if part["number"] not in numbers]}
+    plan["confirmation"] = digest(plan)
+    return plan
+
+
+def refuse_foreign_boot(plan: dict) -> None:
+    # Formatear la partición EFI de Windows lo dejaría sin arrancar; aquí sí hace falta mirar adentro.
+    part = next(item for item in plan["assign"] if item["role"] == "boot")
+    if part["fstype"] != "vfat":
+        return
+    names = command(["env", "MTOOLS_SKIP_CHECK=1", "mdir", "-b", "-i", part["path"], "::/"]).casefold().splitlines()
+    if any(name.strip().rstrip("/").endswith("/efi") for name in names):
+        names = command(["env", "MTOOLS_SKIP_CHECK=1", "mdir", "-b", "-i", part["path"], "::/EFI"]).casefold().splitlines()
+        if any(name.strip().rstrip("/").endswith(("/microsoft", "/apple")) for name in names):
+            raise StorageError("That partition starts Windows or macOS and will not be erased."
+                               " Create another one of at least 1 GiB for the Igor Linux boot files")
+
+
+def assert_assigned(plan: dict, after: dict) -> None:
+    if after["disk"] != plan["disk"]:
+        raise StorageError("The disk identity changed")
+    before = {part["number"]: part for part in [*plan["preserve"], *plan["assign"]]}
+    if {part["number"] for part in after["partitions"]} != set(before):
+        raise StorageError("The partitions changed; refusing to format")
+    for part in after["partitions"]:
+        expected = before[part["number"]]
+        kind = ESP_TYPE if expected.get("role") == "boot" else expected["type"]
+        if part["type"] != kind or any(part[key] != expected[key] for key in part if key != "type"):
+            raise StorageError("The partitions changed; refusing to format")
+
+
 def partition_commands(plan: dict) -> list[list[str]]:
+    if plan["mode"] == "manual":
+        boot = next(part for part in plan["assign"] if part["role"] == "boot")
+        if boot["type"] == ESP_TYPE:
+            return []
+        return [["sgdisk", f"--typecode={boot['number']}:{ESP_TYPE}", plan["disk"]], ["partprobe", plan["disk"]]]
     options = []
     for part in plan["create"]:
         number = part["number"]
@@ -225,7 +309,8 @@ def partition_commands(plan: dict) -> list[list[str]]:
 
 
 def wait_for_partitions(plan: dict) -> None:
-    devices = [f"/dev/disk/by-partuuid/{part['partuuid']}" for part in plan["create"]]
+    parts = plan["assign"] if plan["mode"] == "manual" else plan["create"]
+    devices = [f"/dev/disk/by-partuuid/{part['partuuid']}" for part in parts]
     # Espera solo los dispositivos nuevos; otros eventos de udev no deben bloquear la instalación.
     try:
         command(["udevadm", "wait", "--initialized=yes", "--timeout=60", *devices], timeout=65)
@@ -235,7 +320,7 @@ def wait_for_partitions(plan: dict) -> None:
             "They may already exist; review the recovery records and current disk layout "
             "before retrying. No filesystems were formatted. " + str(error)
         ) from error
-    for part, device in zip(plan["create"], devices):
+    for part, device in zip(parts, devices):
         if not Path(device).is_block_device() or os.path.realpath(device) != os.path.realpath(part["path"]):
             raise StorageError("New partition device identity does not match the plan; refusing to format")
 
@@ -264,7 +349,12 @@ def apply_partitions(plan: dict, backup: Path) -> None:
     with open(plan["disk"], "r+b") as device:
         fcntl.flock(device, fcntl.LOCK_EX | fcntl.LOCK_NB)
         current = inspect(plan["disk"])
-        fresh = make_plan(current, plan["extent_start"], plan["size_gib"], plan["default_boot"])
+        if plan["mode"] == "manual":
+            fresh = make_manual_plan(current, {part["role"]: (part["number"], part["format"]) for part in plan["assign"]},
+                                     plan["default_boot"])
+            refuse_foreign_boot(fresh)
+        else:
+            fresh = make_plan(current, plan["extent_start"], plan["size_gib"], plan["default_boot"])
         if fresh != plan:
             raise StorageError("The reviewed disk layout changed; review a new plan")
         if backup.is_symlink() or not backup.is_dir() or backup.stat().st_uid != 0 or backup.stat().st_mode & 0o077:
@@ -284,7 +374,7 @@ def apply_partitions(plan: dict, backup: Path) -> None:
     after = inspect(plan["disk"])
     if after["disk_guid"] != current["disk_guid"] or after["bytes"] != current["bytes"]:
         raise StorageError("Disk identity changed; refusing to format")
-    assert_created(plan, after)
+    (assert_assigned if plan["mode"] == "manual" else assert_created)(plan, after)
 
 
 def boot_entries(content: str) -> tuple[list[str], set[str]]:
@@ -325,11 +415,12 @@ def register_boot(disk: str, number: int, partuuid: str, default_boot: bool) -> 
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Plan Igor Linux alongside installation without resizing existing filesystems")
+    parser = argparse.ArgumentParser(description="Plan Igor Linux alongside and manual installations without resizing existing filesystems")
     parser.add_argument("action", choices=("inspect", "plan", "partition", "register-boot"))
     parser.add_argument("--disk", required=True)
     parser.add_argument("--extent-start", type=int)
     parser.add_argument("--size-gib", type=int)
+    parser.add_argument("--assign")
     parser.add_argument("--keep-boot-default", action="store_true")
     parser.add_argument("--confirm-plan")
     parser.add_argument("--backup", type=Path)
@@ -344,7 +435,10 @@ def main() -> int:
             return 0
         layout = inspect(options.disk)
         result = layout
-        if options.action != "inspect":
+        if options.action != "inspect" and options.assign:
+            result = make_manual_plan(layout, parse_assignments(options.assign), not options.keep_boot_default)
+            refuse_foreign_boot(result)
+        elif options.action != "inspect":
             if options.extent_start is None or options.size_gib is None:
                 raise StorageError("Select the start and size of unallocated space")
             result = make_plan(layout, options.extent_start, options.size_gib, not options.keep_boot_default)

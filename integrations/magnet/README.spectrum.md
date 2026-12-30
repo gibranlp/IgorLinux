@@ -9,7 +9,7 @@ for the Spectrum widget; it is not claimed to be an unmodified upstream commit.
 `spectrum-magnet` builds this source with Cargo.lock, owns `/usr/bin/magnet`, and
 ships its license, upstream README, and provenance. `spectrum-desktop` owns the
 launcher, widget, socket adapter, and desktop entry, and requires this engine.
-Both full and lean desktop profiles include Magnet. Its package is selected before
+Both the Normal and Light versions include Magnet. Its package is selected before
 Desktop by `scripts/spectrum-repo`, so clean builds, imports, signatures, channel
 promotion, and publication use the standard Spectrum release path.
 

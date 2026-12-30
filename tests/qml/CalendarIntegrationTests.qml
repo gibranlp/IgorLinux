@@ -65,6 +65,8 @@ Scope {
             const source = findChild(editor,"calendar-event-source");
             compare(source.currentIndex,-1);
             source.currentIndex=1;
+            findChild(editor,"calendar-repeat-unit").currentIndex=1;
+            findChild(editor,"calendar-repeat-interval").text="3";
             const save = findChild(editor,"calendar-save-event");
             mouseClick(save);
             tryCompare(editor,"visible",false,5000);
@@ -84,7 +86,22 @@ Scope {
             tryCompare(editor,"visible",false,5000);
             tryVerify(()=>calendar.selectedEntries.some(event => event.title==="Updated appointment"),5000);
         }
-        function test_06_closed_dashboard_drops_event_data() {
+        function test_06_link_calendar_and_deduplicate_agenda() {
+            calendar.questline={available:true,campaigns:[{id:"project",name:"Project"}],
+                                tasks:[{id:"linked-task",title:"Task copy",due_date:"2026-11-25",campaign:"Project"}]};
+            state.profile="fixture:";
+            tryCompare(state,"busy",false,5000);
+            mouseClick(findChild(calendar,"calendar-links-toggle"));
+            findChild(calendar,"calendar-link-calendar").currentIndex=1;
+            findChild(calendar,"calendar-link-project").currentIndex=0;
+            mouseClick(findChild(calendar,"calendar-link-save"));
+            tryVerify(()=>state.calendarLinks.length===1 && state.taskPairs.length===1,5000);
+            compare(calendar.selectedEntries.length,1);
+            compare(calendar.selectedEntries[0].source_uid,"personal");
+            calendar.appointments=[];
+            compare(calendar.selectedEntries[0].taskId,"linked-task");
+        }
+        function test_07_closed_dashboard_drops_event_data() {
             state.active=false;
             compare(state.events.length,0);
             compare(state.poll.running,false);

@@ -266,9 +266,7 @@ def package_integrity_check() -> dict[str, Any]:
         integrity = command_result(["pacman", "-Qkk", target])
         if integrity is None:
             unavailable.append(package)
-        elif integrity.returncode != 0 or any(
-            int(count) > 0 for count in re.findall(r"(\d+) altered files", integrity.stdout)
-        ):
+        elif contents_changed(integrity):
             altered.append(package)
     if missing or altered:
         details = [*(f"missing: {name}" for name in missing), *(f"integrity mismatch: {name}" for name in altered)]
@@ -276,6 +274,15 @@ def package_integrity_check() -> dict[str, Any]:
     if unavailable:
         return check("packages", "warn", "Package integrity could not be checked", unavailable)
     return check("packages", "pass", f"All {len(PACKAGE_IDENTITIES)} Igor Linux packages pass integrity checks")
+
+
+def contents_changed(integrity: Any) -> bool:
+    counted = any(int(count) > 0 for count in re.findall(r"(\d+) altered files", integrity.stdout))
+    if integrity.returncode == 0 and not counted:
+        return False
+    # El instalador reescribe archivos idénticos: una fecha distinta no significa que cambiaron.
+    reasons = re.findall(r"^warning: .*\(([^()]*)\)$", integrity.stderr or "", re.MULTILINE)
+    return not reasons or any(reason != "Modification time mismatch" for reason in reasons)
 
 
 def failed_services_check() -> dict[str, Any]:
@@ -694,6 +701,7 @@ def pacman_transaction_state(system_root: Path) -> dict[str, Any]:
             restored_time = dt.datetime.fromisoformat(str(restored["restored_utc"]).replace("Z", "+00:00"))
             if (
                 restored.get("schema") == 1
+                and restored.get("status", "restored") == "restored"
                 and last_event_time is not None
                 and last_event_time.tzinfo is not None
                 and restored_time.tzinfo is not None

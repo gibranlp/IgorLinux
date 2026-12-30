@@ -1,5 +1,5 @@
 pkgname=igor-base
-pkgver=1.0.5
+pkgver=1.0.6
 pkgrel=5
 pkgdesc="Core identity and shared appearance handoff for Igor Linux"
 provides=("spectrum-base=$pkgver-$pkgrel")
@@ -10,22 +10,25 @@ url="https://igor.gibranlp.dev"
 license=(MIT)
 depends=(python ffmpeg limine btrfs-progs exfatprogs libarchive pacman neovim thefuck zram-generator zsh zsh-autosuggestions zsh-completions zsh-syntax-highlighting)
 depends+=(kmod python-pillow curl gnupg)
+optdepends=('linux-lts: backup kernel, added to the boot menu automatically')
 install=spectrum-base.install
 options=(!strip !debug)
-_source_revision=e035758f9de2fa00
+_source_revision=50c0e5f1dfd5e426
 _source_version=1.0.0
 _source_root="spectrumos-source-$_source_version"
 source=("spectrumos-source-$_source_version-$_source_revision.tar.zst")
-sha256sums=('0b60e6904213f19a64987f3e377b851d436f0f206b2d6ef0b0a4ec75b186dec2')
+sha256sums=('8cbff2c8eede3f697e6327580a949beffc2917c43325868dd263f1a79a9b2c53')
 
 check() {
     local _project="$srcdir/$_source_root"
     python -m unittest discover -s "$_project/tests" -p 'test_boot_appearance.py' -v
     python -m unittest discover -s "$_project/tests" -p 'test_snapshot.py' -v
     python -m unittest discover -s "$_project/tests" -p 'test_pre_upgrade_snapshot.py' -v
+    python -m unittest discover -s "$_project/tests" -p 'test_restore_points.py' -v
     python -m unittest discover -s "$_project/tests" -p 'test_hyprland_update_guard.py' -v
     python -m unittest discover -s "$_project/tests" -p 'test_spectrumos_restore_hook.py' -v
     python -m unittest discover -s "$_project/tests" -p 'test_limine_recovery_entry.py' -v
+    python -m unittest discover -s "$_project/tests" -p 'test_limine_updates.py' -v
     python -m unittest discover -s "$_project/tests" -p 'test_mkinitcpio_register_hook.py' -v
     python -m unittest discover -s "$_project/tests" -p 'test_spectrumos_build_rescue_image.py' -v
     python -m unittest discover -s "$_project/tests" -p 'test_spectrum_info.py' -v
@@ -60,6 +63,9 @@ package() {
         "$pkgdir/usr/lib/spectrumos/appearance-stage"
     install -m 0755 "$_project/scripts/limine-appearance-sync" \
         "$pkgdir/usr/lib/spectrumos/limine-appearance-sync"
+    install -m 0755 "$_project"/scripts/{limine-kernel-sync,limine-deploy} "$pkgdir/usr/lib/spectrumos/"
+    install -m 0644 "$_project"/system/pacman-hooks/{96-igor-limine-kernels,97-igor-limine-deploy}.hook \
+        "$pkgdir/usr/share/libalpm/hooks/"
     install -m 0755 "$_project/scripts/uki-branding-sync" \
         "$pkgdir/usr/lib/spectrumos/uki-branding-sync"
     install -m 0755 "$_project/scripts/snapshot" \
@@ -70,6 +76,9 @@ package() {
         "$pkgdir/usr/share/libalpm/hooks/"
     install -m 0755 "$_project/scripts/pre-upgrade-snapshot" \
         "$pkgdir/usr/lib/spectrumos/pre-upgrade-snapshot"
+    install -m 0755 "$_project/scripts/restore-points" "$pkgdir/usr/lib/spectrumos/restore-points"
+    install -m 0644 "$_project/system/systemd/system/igor-restore-points.service" \
+        "$pkgdir/usr/lib/systemd/system/igor-restore-points.service"
     install -m 0755 "$_project/scripts/limine-recovery-entry" \
         "$pkgdir/usr/lib/spectrumos/limine-recovery-entry"
     install -m 0755 "$_project/scripts/mkinitcpio-register-hook" \
@@ -119,7 +128,7 @@ package() {
         "$pkgdir/usr/lib/systemd/zram-generator.conf.d/60-spectrumos.conf"
     install -m 0644 "$_project"/system/systemd/system/spectrumos-limine-appearance.* \
         "$pkgdir/usr/lib/systemd/system/"
-    printf 'enable spectrumos-limine-appearance.path\nenable spectrumos-legion-audio.service\n' > \
+    printf 'enable spectrumos-limine-appearance.path\nenable spectrumos-legion-audio.service\nenable igor-restore-points.service\n' > \
         "$pkgdir/usr/lib/systemd/system-preset/60-spectrumos.preset"
     install -m 0644 "$_project/packages/spectrum-base/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

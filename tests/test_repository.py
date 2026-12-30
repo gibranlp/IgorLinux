@@ -30,7 +30,7 @@ class RepositoryTests(unittest.TestCase):
         )
 
         self.assertIn("SigLevel = Required DatabaseRequired TrustedOnly", result.stdout)
-        self.assertIn("https://spectrum.gibranlp.dev/repo/stable/$arch", result.stdout)
+        self.assertIn("https://igor.gibranlp.dev/repo/stable/$arch", result.stdout)
         self.assertNotIn("TrustAll", result.stdout)
 
     def test_private_repository_state_is_ignored(self):

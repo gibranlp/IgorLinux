@@ -63,20 +63,23 @@ INSTALL_STAGES = (
     (100, "Installation complete"),
 )
 INSTALL_TIPS = (
-    ("Your shortcut spellbook", "Super + K opens the shortcut guide. The Planning Council has approved looking things up."),
+    ("Your shortcut spellbook", "Tap Super to see every shortcut. The Planning Council has approved looking things up."),
     ("Give your backlog a quest", "Super + T creates a Questline task. 'Remember to remember' has been rejected as a planning strategy."),
-    ("Find the missing artifact", "Super + S searches files, including folders on other drives. Your missing artifact need not live in Home."),
+    ("Find the missing artifact", "Super + D searches apps and files, including folders on other drives. Your missing artifact need not live in Home."),
     ("One quest at a time", "Super + Shift + F opens the focus timer. The Council can schedule its next meeting after your session."),
     ("Open a portal", "Super + Shift + V opens Favorites. Reach your favorite links without excavating forty browser tabs."),
     ("Rest is a valid side quest", "Super + Shift + B opens break reminders. Even a well-organized hero is allowed to leave the chair."),
     ("Theme the realm", "Super + W opens Wallpapers. Match your desktop colors to your wallpaper; the Committee on Beige will recover."),
     ("A place for your spells", "Super + Enter opens a terminal. Commands welcome. Wizard license optional."),
-    ("Send the loot", "Super + Shift + D opens SpectrumDrop for sharing files. Carrier pigeons may apply for reassignment."),
+    ("Send the loot", "Super + Shift + D opens Igor Drop for sharing files. Carrier pigeons may apply for reassignment."),
     ("Consult the dashboard", "Super + Shift + H opens your dashboard and calendar. A meeting to locate the calendar is no longer necessary."),
     ("Choose your tools", "Super + Shift + G opens Default Applications. Your videos deserve a player, not an unexpected editing session."),
     ("Let the calculator remember", "Super + C opens Calculator. Continue working with your previous result; mental arithmetic has requested a day off."),
 )
 LOG_BUFFER_CHARS = 200_000
+GIB = 1024 ** 3
+WINDOW_SELECTOR = "class:^(dev.spectrumos.Installer)$"
+LOG_TITLE = "Igor Linux installation log"
 
 
 class SpectrumInstaller(Gtk.Application):
@@ -90,6 +93,10 @@ class SpectrumInstaller(Gtk.Application):
         self.install_log_path = None
         self.install_log_stream = None
         self.log_window = None
+        self.log_process = None
+        self.companions = 0
+        self.extents = []
+        self.probe_error = ""
         self.tip_timer = 0
         self.network_timer = 0
         self.tip_index = 0
@@ -199,6 +206,8 @@ class SpectrumInstaller(Gtk.Application):
             return
         self.error.set_visible(False)
         self.stack.set_visible_child_name(name)
+        if name == "disk" and self.storage_layout is None and not self.probe_error:
+            self.probe_storage()
 
     def previous_step(self, _button):
         name = self.stack.get_visible_child_name()
@@ -211,12 +220,26 @@ class SpectrumInstaller(Gtk.Application):
             error = "No eligible installation disk was found."
         elif not self.connected():
             error = "Connect to Wi-Fi or Ethernet. Igor Linux downloads packages during installation."
-        elif self.install_mode.get_selected() == 0 and (
-            not self.storage_layout or self.storage_layout["blockers"] or not getattr(self, "extents", [])
-            or self.extent_dropdown.get_selected() >= len(self.extents)
-        ):
-            error = "Read the partitions and select supported unallocated space before continuing."
+        elif self.method() is None:
+            error = "Choose how to install Igor Linux."
+        elif self.method() == "alongside" and not self.alongside_available():
+            error = "There is no free space to install alongside. Choose another option."
+        elif self.method() == "manual":
+            error = self.manual_validation_error()
         return error
+
+    def manual_validation_error(self):
+        if not self.storage_layout:
+            return msg("Create the partitions in the partition editor first.")
+        if self.storage_layout["manual_blockers"]:
+            return self.storage_layout["manual_blockers"][0]
+        chosen = {role: self.chosen_partition(role) for role in self.role_dropdowns}
+        if chosen["root"] is None or chosen["boot"] is None:
+            return msg("Choose a partition for Igor Linux and another for its boot files")
+        numbers = [part["number"] for part in chosen.values() if part]
+        if len(set(numbers)) != len(numbers):
+            return msg("Each partition can only be used once")
+        return ""
 
     def account_validation_error(self):
         error = ""
@@ -239,8 +262,7 @@ class SpectrumInstaller(Gtk.Application):
             return
         error = self.disk_validation_error() if name == 'disk' else self.account_validation_error() if name == 'account' else ''
         if error:
-            tr_set(self.error, 'set_text', msg(error))
-            self.error.set_visible(True)
+            self.show_error(error)
             return
         if name in self.wizard_steps and self.wizard_steps.index(name) < len(self.wizard_steps) - 1:
             self.show_step(self.wizard_steps[self.wizard_steps.index(name) + 1])
@@ -253,7 +275,9 @@ class SpectrumInstaller(Gtk.Application):
 
     def hero(self):
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        logo = Gtk.Picture.new_for_filename(str(DATA_DIR / "logo.svg"))
+        # GTK no dibuja la imagen incrustada en el SVG del logotipo.
+        logo = Gtk.Image.new_from_file(str(DATA_DIR / "logo.png"))
+        logo.set_pixel_size(28)
         logo.set_halign(Gtk.Align.CENTER)
         box.append(logo)
         title = tr_widget(Gtk.Label, label=msg('Igor Linux'))
@@ -279,7 +303,7 @@ class SpectrumInstaller(Gtk.Application):
             popup.connect('bind', lambda _factory, item: item.get_child().set_text(item.get_item().get_string()))
             widget.set_factory(selected)
             widget.set_list_factory(popup)
-        label = tr_widget(Gtk.Label, label=msg(title), xalign=0)
+        label = tr_widget(Gtk.Label, label=title if not isinstance(title, str) else msg(title), xalign=0)
         label.set_wrap(True)
         label.add_css_class("muted")
         box.append(label)
@@ -326,6 +350,7 @@ class SpectrumInstaller(Gtk.Application):
                 index = dropdown.get_selected()
                 dropdown.set_model(Gtk.StringList.new([translate(value) for value in sources]))
                 dropdown.set_selected(index)
+            self.refresh_storage_choices()
             self.update_navigation()
             if self.stack.get_visible_child_name() == 'confirm':
                 self.show_review()
@@ -338,7 +363,7 @@ class SpectrumInstaller(Gtk.Application):
         return dropdown
 
     def wizard_page(self, title, description):
-        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         heading = tr_widget(Gtk.Label, label=msg(title), xalign=0, wrap=True)
         heading.add_css_class("step-title")
         page.append(heading)
@@ -384,12 +409,10 @@ class SpectrumInstaller(Gtk.Application):
         return page
 
     def build_disk_page(self):
-        page = self.wizard_page("Choose where to install", "Select a disk and how Igor Linux should use it. No disk changes happen until you confirm installation.")
-        network_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        page = self.wizard_page("Choose where to install", "Igor Linux changes nothing on the disk until you confirm at the end.")
         self.network_status = tr_widget(Gtk.Label, xalign=0, hexpand=True)
-        self.network_status.add_css_class("muted")
-        network_row.append(self.network_status)
-        page.append(network_row)
+        self.network_status.add_css_class("warning")
+        page.append(self.network_status)
         self.refresh_network_status()
         self.network_timer = GLib.timeout_add_seconds(3, self.refresh_network_status)
 
@@ -399,40 +422,256 @@ class SpectrumInstaller(Gtk.Application):
         self.disk_dropdown.set_sensitive(bool(self.disks))
         self.field(page, "Installation disk", self.disk_dropdown)
 
-        self.install_mode = self.translated_dropdown([
-            "Install alongside — use unallocated space", "Erase the entire disk",
-        ])
-        self.field(page, "Installation method", self.install_mode)
-        self.alongside_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        self.storage_status = tr_widget(Gtk.Label, 
-            label=msg('Read the partition layout to find unallocated space. Existing partitions will be preserved.'),
-            xalign=0, wrap=True, selectable=True,
-        )
-        self.alongside_box.append(self.storage_status)
-        self.read_partitions = tr_widget(Gtk.Button, label=msg('Read partitions / rescan'))
-        self.read_partitions.connect("clicked", self.probe_storage)
-        self.alongside_box.append(self.read_partitions)
-        self.extent_dropdown = Gtk.DropDown.new_from_strings([translate("Read partitions first")])
-        self.extent_dropdown.set_sensitive(False)
+        self.storage_status = tr_widget(Gtk.Label, xalign=0, wrap=True)
+        self.storage_status.add_css_class("muted")
+        self.storage_status.set_visible(False)
+        page.append(self.storage_status)
+        self.maps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.map_labels = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+        self.map_now = self.build_map(msg("Now"))
+        self.map_after = self.build_map(msg("After"))
+        self.maps.set_visible(False)
+        page.append(self.maps)
+
+        question = tr_widget(Gtk.Label, label=msg('How do you want to install?'), xalign=0, wrap=True)
+        question.add_css_class("section-title")
+        page.append(question)
+        self.methods = {}
+        self.method_hints = {}
+        self.method_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        for name, title, build in (
+            ("alongside", msg("Keep my system and add Igor Linux"), self.build_alongside_options),
+            ("erase", msg("Erase the disk and use all of it"), None),
+            ("manual", msg("Choose the partitions myself"), self.build_manual_options),
+        ):
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            card.add_css_class("method-card")
+            choice = tr_widget(Gtk.CheckButton, label=title)
+            choice.add_css_class("method-title")
+            if self.methods:
+                choice.set_group(self.methods["alongside"])
+            self.methods[name] = choice
+            card.append(choice)
+            hint = tr_widget(Gtk.Label, xalign=0, wrap=True)
+            hint.add_css_class("muted")
+            hint.set_margin_start(28)
+            self.method_hints[name] = hint
+            card.append(hint)
+            if build is not None:
+                options = build()
+                options.set_margin_start(28)
+                options.set_visible(False)
+                card.append(options)
+            self.method_box.append(card)
+        page.append(self.method_box)
+        for choice in self.methods.values():
+            choice.connect("toggled", self.storage_mode_changed)
+        self.disk_dropdown.connect("notify::selected", self.storage_disk_changed)
+        self.refresh_storage_choices()
+        return page
+
+    def build_map(self, title):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        label = tr_widget(Gtk.Label, label=title, xalign=0)
+        label.add_css_class("muted")
+        self.map_labels.add_widget(label)
+        row.append(label)
+        # Las columnas iguales reparten el ancho según el tamaño, sin medir la ventana.
+        grid = Gtk.Grid(column_homogeneous=True, hexpand=True)
+        row.append(grid)
+        self.maps.append(row)
+        return grid
+
+    def fill_map(self, grid, segments):
+        while (child := grid.get_first_child()) is not None:
+            grid.remove(child)
+        total = sum(size for _name, _style, size in segments) or 1
+        column = 0
+        for name, style, size in segments:
+            span = max(4, round(size / total * 60))
+            text = f"{name} · {self.size_label(size)}"
+            label = Gtk.Label(label=text, xalign=0, ellipsize=Pango.EllipsizeMode.END, tooltip_text=text, width_chars=0)
+            label.set_max_width_chars(0)
+            label.set_hexpand(True)
+            label.add_css_class("map-part")
+            label.add_css_class("map-" + style)
+            grid.attach(label, column, 0, span, 1)
+            column += span
+
+    @staticmethod
+    def size_label(size):
+        return f"{size / GIB:.1f} GiB" if size >= GIB else f"{size / 1024**2:.0f} MiB"
+
+    @staticmethod
+    def partition_name(part):
+        return part.get("label") or part.get("name") or part.get("fstype") or translate("Unformatted")
+
+    def disk_segments(self, after=False):
+        layout = self.storage_layout
+        method = self.method() if after else None
+        if method == "erase":
+            return [("/boot", "boot", GIB), ("Igor Linux", "igor", max(GIB, layout["bytes"] - GIB))]
+        roles = {}
+        if method == "manual":
+            roles = {part["number"]: role for role in self.role_dropdowns if (part := self.chosen_partition(role))}
+        extent = self.chosen_extent() if method == "alongside" else None
+        items = []
+        for part in layout["partitions"]:
+            role = roles.get(part["number"])
+            name, style = {
+                "root": ("Igor Linux", "igor"), "boot": ("/boot", "boot"), "home": ("/home", "home"), "swap": ("Swap", "home"),
+            }.get(role, (self.partition_name(part), "keep"))
+            items.append((part["start"], name, style, part["size"] * layout["sector_size"]))
+        for free in layout["free_extents"]:
+            size = free["bytes"]
+            if size < 100 * 1024**2:
+                continue
+            start = free["start"]
+            if extent and free["start"] == extent["start"]:
+                used = min(size, self.allocation.get_value_as_int() * GIB)
+                items += [(start, "/boot", "boot", 2 * GIB), (start + 1, "Igor Linux", "igor", used - 2 * GIB)]
+                start, size = start + 2, size - used
+                if size < 100 * 1024**2:
+                    continue
+            items.append((start, translate("Free space"), "free", size))
+        return [item[1:] for item in sorted(items)]
+
+    def refresh_maps(self):
+        self.maps.set_visible(self.storage_layout is not None)
+        if self.storage_layout is None:
+            return
+        self.fill_map(self.map_now, self.disk_segments())
+        chosen = self.method() is not None
+        self.map_after.get_parent().set_visible(chosen)
+        if chosen:
+            self.fill_map(self.map_after, self.disk_segments(after=True))
+
+    def build_alongside_options(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.alongside_box = box
+        self.extent_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.extent_dropdown = Gtk.DropDown.new_from_strings([""])
         self.extent_dropdown.connect("notify::selected", self.extent_changed)
-        self.field(self.alongside_box, "Unallocated space", self.extent_dropdown)
+        self.field(self.extent_box, "Free space to use", self.extent_dropdown)
+        box.append(self.extent_box)
         self.allocation = Gtk.SpinButton.new_with_range(34, 34, 1)
-        self.allocation.set_sensitive(False)
-        self.field(self.alongside_box, "Space for Igor Linux (GiB, includes 2 GiB for boot files)", self.allocation)
+        self.allocation.connect("value-changed", self.allocation_changed)
+        self.field(box, "Space for Igor Linux (GiB)", self.allocation)
         self.default_boot = tr_widget(Gtk.CheckButton, label=msg('Show the Igor Linux boot menu first'))
         self.default_boot.set_active(True)
-        self.alongside_box.append(self.default_boot)
-        storage_hint = tr_widget(Gtk.Label, 
-            label=msg('Requires UEFI/GPT and at least 34 GiB of unallocated space. To make space on a full Windows disk, shrink its volume in Windows Disk Management, then rescan. Existing filesystems are not resized. Back up important files and keep your BitLocker recovery key available before changing boot settings.'),
-            xalign=0, wrap=True,
-        )
-        storage_hint.add_css_class("muted")
-        self.alongside_box.append(storage_hint)
-        page.append(self.alongside_box)
-        self.install_mode.connect("notify::selected", self.storage_mode_changed)
-        self.disk_dropdown.connect("notify::selected", self.storage_disk_changed)
+        box.append(self.default_boot)
+        return box
 
-        return page
+    def build_manual_options(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.manual_box = box
+        guide = tr_widget(Gtk.Label, label=msg('1. Open the partition editor and create what you need: at least 32 GiB for Igor Linux and 1 GiB for its boot files. The editor changes the disk as soon as you press Apply there.'), xalign=0, wrap=True)
+        box.append(guide)
+        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.editor_button = tr_widget(Gtk.Button, label=msg('Open partition editor'))
+        self.editor_button.connect("clicked", self.open_partition_editor)
+        buttons.append(self.editor_button)
+        self.read_partitions = tr_widget(Gtk.Button, label=msg('Read the disk again'))
+        self.read_partitions.connect("clicked", self.probe_storage)
+        buttons.append(self.read_partitions)
+        box.append(buttons)
+        box.append(tr_widget(Gtk.Label, label=msg('2. Tell Igor Linux what each partition is for. The rest of the disk is left alone.'), xalign=0, wrap=True))
+        self.role_dropdowns = {}
+        self.role_parts = {}
+        for role, title in (("root", msg("Igor Linux (/) · will be erased")), ("boot", msg("Boot files (/boot) · will be erased")),
+                            ("home", msg("Personal files (/home)")), ("swap", msg("Swap"))):
+            dropdown = Gtk.DropDown.new_from_strings([""])
+            self.role_dropdowns[role] = dropdown
+            self.role_parts[role] = []
+            self.field(box, title, dropdown)
+            dropdown.connect("notify::selected", self.role_changed)
+            if role == "home":
+                self.keep_home = tr_widget(Gtk.CheckButton, label=msg('Keep the files already on it'))
+                self.keep_home.set_visible(False)
+                box.append(self.keep_home)
+        self.manual_default_boot = tr_widget(Gtk.CheckButton, label=msg('Show the Igor Linux boot menu first'))
+        self.manual_default_boot.set_active(True)
+        box.append(self.manual_default_boot)
+        return box
+
+    def method(self):
+        return next((name for name, choice in self.methods.items() if choice.get_active()), None)
+
+    def alongside_available(self):
+        return bool(self.storage_layout and self.extents and not self.storage_layout["blockers"])
+
+    def chosen_extent(self):
+        index = self.extent_dropdown.get_selected()
+        return self.extents[index] if index < len(self.extents) else None
+
+    def chosen_partition(self, role):
+        index = self.role_dropdowns[role].get_selected()
+        parts = self.role_parts[role]
+        return parts[index - 1] if 0 < index <= len(parts) else None
+
+    def assignments(self):
+        result = []
+        for role in self.role_dropdowns:
+            part = self.chosen_partition(role)
+            if part is not None:
+                keep = role == "home" and self.keep_home.get_visible() and self.keep_home.get_active()
+                result.append(f"{role}={part['number']}:{'keep' if keep else 'format'}")
+        return ",".join(result)
+
+    def role_changed(self, dropdown, *_arguments):
+        if self.changing_language:
+            return
+        if dropdown is self.role_dropdowns["home"]:
+            home = self.chosen_partition("home")
+            keepable = home is not None and home.get("fstype") in ("ext4", "xfs", "btrfs")
+            self.keep_home.set_visible(keepable)
+            self.keep_home.set_active(keepable)
+        self.storage_plan = None
+        self.refresh_maps()
+
+    def allocation_changed(self, *_arguments):
+        self.storage_plan = None
+        self.refresh_maps()
+
+    def refresh_storage_choices(self):
+        layout = self.storage_layout
+        changing, self.changing_language = self.changing_language, True
+        try:
+            selected = self.extent_dropdown.get_selected()
+            self.extent_dropdown.set_model(Gtk.StringList.new(
+                [translate("{size} free", size=self.size_label(item["bytes"])) for item in self.extents] or [""]))
+            self.extent_dropdown.set_selected(selected if selected < len(self.extents) else 0)
+            self.extent_box.set_visible(len(self.extents) > 1)
+            for role, minimum, empty in (("root", 32 * GIB, msg("Choose a partition")), ("boot", GIB, msg("Choose a partition")),
+                                         ("home", GIB, msg("Inside the Igor Linux partition")), ("swap", 256 * 1024**2, msg("No swap partition"))):
+                previous = self.chosen_partition(role)
+                parts = [part for part in (layout or {}).get("partitions", []) if part["size"] * layout["sector_size"] >= minimum]
+                self.role_parts[role] = parts
+                labels = [f"{Path(part['path']).name} · {self.size_label(part['size'] * layout['sector_size'])} · {self.partition_name(part)}" for part in parts]
+                self.role_dropdowns[role].set_model(Gtk.StringList.new([empty.render(), *labels]))
+                numbers = [part["partuuid"] for part in parts]
+                self.role_dropdowns[role].set_selected(
+                    numbers.index(previous["partuuid"]) + 1 if previous and previous["partuuid"] in numbers else 0)
+        finally:
+            self.changing_language = changing
+        if self.chosen_partition("home") is None:
+            self.keep_home.set_visible(False)
+
+        if self.storage_busy or (layout is None and not self.probe_error):
+            alongside = msg("Checking the free space on this disk…")
+        elif layout is None:
+            alongside = msg("Not available: {reason}", reason=translate(self.probe_error))
+        elif layout["blockers"]:
+            alongside = msg("Not available: {reason}", reason=" ".join(translate(item) for item in layout["blockers"]))
+        elif not self.extents:
+            alongside = msg("Not available: this disk needs at least 34 GiB of free space. On Windows, shrink its volume in Disk Management and come back.")
+        else:
+            alongside = msg("Uses only free space. Your current systems and files stay as they are.")
+        tr_set(self.method_hints["alongside"], 'set_text', alongside)
+        tr_set(self.method_hints["erase"], 'set_text', msg("Removes every system and file on this disk. The simplest choice."))
+        tr_set(self.method_hints["manual"], 'set_text', msg("For advanced users: create, resize or reuse partitions."))
+        self.methods["alongside"].set_sensitive(self.alongside_available())
+        self.refresh_maps()
 
     def build_account_page(self):
         page = self.wizard_page("Create your account", "Choose your login details and computer name.")
@@ -451,6 +690,27 @@ class SpectrumInstaller(Gtk.Application):
 
     def build_preferences_page(self):
         page = self.wizard_page("Make it yours", "Check your hardware, timezone and optional software.")
+        version_label = tr_widget(Gtk.Label, label=msg('Version'), xalign=0)
+        version_label.add_css_class("muted")
+        page.append(version_label)
+        self.older_pc = self.detect_older_pc()
+        if self.older_pc:
+            suggestion = tr_widget(Gtk.Label, label=msg('Light is suggested because this PC is older or has little memory.'), xalign=0)
+            suggestion.set_wrap(True)
+            page.append(suggestion)
+        self.normal = tr_widget(Gtk.CheckButton, label=msg('Normal version'))
+        self.light = tr_widget(Gtk.CheckButton, label=msg('Light version'), group=self.normal)
+        for button, description in (
+            (self.normal, msg('Everything on, with blur and shadows.')),
+            (self.light, msg('The same apps and widgets, without blur, shadows or file indexing. Best for older PCs. You can turn blur back on later in Control Center.')),
+        ):
+            page.append(button)
+            label = tr_widget(Gtk.Label, label=description, xalign=0)
+            label.set_wrap(True)
+            label.add_css_class("muted")
+            page.append(label)
+        (self.light if self.older_pc else self.normal).set_active(True)
+
         self.timezones = ["America/Cancun", "America/Mexico_City", "America/Sao_Paulo", "America/Manaus", "America/New_York", "America/Los_Angeles", "Europe/London", "Europe/Madrid", "UTC"]
         self.timezone = Gtk.DropDown.new_from_strings(self.timezones)
         self.field(page, "Timezone", self.timezone)
@@ -471,15 +731,15 @@ class SpectrumInstaller(Gtk.Application):
         laptop_description.add_css_class("muted")
         page.append(laptop_description)
 
-        self.lean = tr_widget(Gtk.CheckButton, label=msg('Install lean Igor Linux'))
-        page.append(self.lean)
-        lean_description = tr_widget(Gtk.Label, 
-            label=msg('Keeps apps, widgets and recovery tools. Uses lighter visuals and starts optional integrations only when needed, with fewer background services.'),
+        self.gaming = tr_widget(Gtk.CheckButton, label=msg('Install gaming tools'))
+        page.append(self.gaming)
+        gaming_description = tr_widget(Gtk.Label,
+            label=msg('Adds Steam, Lutris, Proton-GE, MangoHud and Gamescope. You can also add them later from the Game Mode widget.'),
             xalign=0,
         )
-        lean_description.set_wrap(True)
-        lean_description.add_css_class("muted")
-        page.append(lean_description)
+        gaming_description.set_wrap(True)
+        gaming_description.add_css_class("muted")
+        page.append(gaming_description)
 
         browsers_label = tr_widget(Gtk.Label, label=msg('Optional browsers'), xalign=0)
         browsers_label.add_css_class("muted")
@@ -633,26 +893,98 @@ class SpectrumInstaller(Gtk.Application):
         self.log_window.present()
         self.log.scroll_to_iter(self.log.get_buffer().get_end_iter(), 0.0, False, 0.0, 0.0)
 
+    @staticmethod
+    def hyprland(code):
+        try:
+            subprocess.run(["hyprctl", "eval", code], check=False, capture_output=True, timeout=3)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    def set_tiled(self, tiled):
+        window = json.dumps(WINDOW_SELECTOR)
+        if tiled:
+            self.hyprland(f'hl.dispatch(hl.dsp.window.float({{ action = "disable", window = {window} }}))')
+        else:
+            self.hyprland(f'local w = {window}; hl.dispatch(hl.dsp.window.float({{ action = "enable", window = w }})); '
+                          'hl.dispatch(hl.dsp.window.resize({ x = 900, y = 680, window = w })); '
+                          'hl.dispatch(hl.dsp.window.center({ window = w }))')
+
+    def open_beside(self, arguments, closed):
+        """Abre otra ventana junto al instalador, que vuelve a flotar cuando se cierra la última."""
+        if self.companions == 0:
+            self.set_tiled(True)
+        try:
+            process = subprocess.Popen(arguments)
+        except OSError:
+            if self.companions == 0:
+                self.set_tiled(False)
+            return None
+        self.companions += 1
+
+        def finished(early_failure):
+            self.companions -= 1
+            if self.companions == 0:
+                self.set_tiled(False)
+            closed(early_failure)
+            return False
+
+        def watch():
+            try:
+                failed = process.wait(timeout=3) != 0
+            except subprocess.TimeoutExpired:
+                process.wait()
+                failed = False
+            GLib.idle_add(finished, failed)
+
+        threading.Thread(target=watch, daemon=True).start()
+        return process
+
     def open_install_log(self, _button):
         if self.install_log_path is None:
             return
-        try:
-            process = subprocess.Popen([
-                "foot", "--title=Igor Linux installation log", "-e",
-                "tail", "--lines=200", "--follow=name", "--retry", "--", str(self.install_log_path),
-            ])
-        except OSError:
-            self.show_log_window()
+        if self.log_process is not None:
+            self.hyprland(f'hl.dispatch(hl.dsp.focus({{ window = "title:^({LOG_TITLE})$" }}))')
             return
 
-        def watch_launch():
-            try:
-                if process.wait(timeout=3) != 0:
-                    GLib.idle_add(self.show_log_window)
-            except subprocess.TimeoutExpired:
-                pass
+        def closed(failed):
+            self.log_process = None
+            if failed:
+                self.show_log_window()
 
-        threading.Thread(target=watch_launch, daemon=True).start()
+        self.log_process = self.open_beside([
+            "foot", f"--title={LOG_TITLE}", "-e",
+            "tail", "--lines=200", "--follow=name", "--retry", "--", str(self.install_log_path),
+        ], closed)
+        if self.log_process is None:
+            self.show_log_window()
+
+    def open_partition_editor(self, _button):
+        if self.storage_busy or not self.disks:
+            return
+        disk = self.disks[self.disk_dropdown.get_selected()]["path"]
+
+        def closed(failed):
+            self.set_storage_busy(False)
+            self.probe_storage()
+            if failed:
+                self.show_error(msg("The partition editor could not be opened."))
+
+        self.error.set_visible(False)
+        self.set_storage_busy(True)
+        self.show_storage_status(msg("Close the partition editor when you finish. Igor Linux will read the disk again."))
+        if self.open_beside(["gparted", disk], closed) is None:
+            self.set_storage_busy(False)
+            self.show_storage_status(None)
+            self.show_error(msg("The partition editor could not be opened."))
+
+    def show_error(self, error):
+        tr_set(self.error, 'set_text', error)
+        self.error.set_visible(True)
+
+    def show_storage_status(self, text):
+        self.storage_status.set_visible(text is not None)
+        if text is not None:
+            tr_set(self.storage_status, 'set_text', text)
 
     def build_done_page(self):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
@@ -687,27 +1019,42 @@ class SpectrumInstaller(Gtk.Application):
             self.disks = []
 
     def storage_mode_changed(self, *_arguments):
-        if self.changing_language:
-            return
-        self.alongside_box.set_visible(self.install_mode.get_selected() == 0)
+        self.alongside_box.set_visible(self.method() == "alongside")
+        self.manual_box.set_visible(self.method() == "manual")
         self.storage_plan = None
+        self.error.set_visible(False)
+        self.refresh_maps()
+        name = self.method()
+        if name is not None:
+            GLib.idle_add(self.reveal_method, self.methods[name].get_parent())
 
-    def storage_disk_changed(self, *_arguments):
+    def reveal_method(self, card):
+        viewport = card.get_ancestor(Gtk.Viewport)
+        if viewport is not None and self.stack.get_visible_child_name() == "disk":
+            viewport.scroll_to(card, None)
+        return False
+
+    def clear_storage(self):
         self.storage_layout = None
         self.storage_plan = None
+        self.probe_error = ""
         self.extents = []
-        self.extent_dropdown.set_model(Gtk.StringList.new([translate("Read partitions first")]))
-        self.extent_dropdown.set_sensitive(False)
-        self.allocation.set_sensitive(False)
-        tr_set(self.storage_status, 'set_text', msg('Read the partition layout for the selected disk.'))
+        self.refresh_storage_choices()
+
+    def storage_disk_changed(self, *_arguments):
+        # Lo elegido para otro disco no debe borrar este.
+        for choice in self.methods.values():
+            choice.set_active(False)
+        self.clear_storage()
+        self.probe_storage()
 
     def probe_storage(self, *_arguments):
         if self.storage_busy or not self.disks:
             return
         disk = self.disks[self.disk_dropdown.get_selected()]["path"]
-        self.storage_disk_changed()
+        self.storage_plan = None
         self.set_storage_busy(True)
-        tr_set(self.storage_status, 'set_text', msg('Reading partitions…'))
+        self.show_storage_status(msg('Reading partitions…'))
 
         def worker():
             try:
@@ -724,40 +1071,34 @@ class SpectrumInstaller(Gtk.Application):
 
     def set_storage_busy(self, busy):
         self.storage_busy = busy
-        self.read_partitions.set_sensitive(not busy)
+        self.method_box.set_sensitive(not busy)
         self.disk_dropdown.set_sensitive(not busy and bool(self.disks))
-        self.install_mode.set_sensitive(not busy)
         self.update_navigation()
 
     def finish_storage_probe(self, layout, error):
         self.set_storage_busy(False)
-        if error:
-            tr_set(self.storage_status, 'set_text', msg(error))
-            return False
+        self.show_storage_status(None)
+        self.probe_error = error.removeprefix("Error: ")
         self.storage_layout = layout
-        self.extents = [item for item in layout["free_extents"] if item["bytes"] >= 34 * 1024**3]
-        labels = [f"{item['bytes'] / 1024**3:.1f} GiB · start sector {item['start']}" for item in self.extents]
-        self.extent_dropdown.set_model(Gtk.StringList.new(labels or [translate("No sufficiently large unallocated area")]))
-        self.extent_dropdown.set_selected(0)
-        usable = bool(self.extents) and not layout["blockers"]
-        self.extent_dropdown.set_sensitive(usable)
-        self.allocation.set_sensitive(usable)
-        partitions = self.partition_description(layout["partitions"], layout["sector_size"])
-        messages = "\n".join(layout["blockers"])
-        tr_set(self.storage_status, 'set_text', msg('Current partitions (preserved):\n{partitions}\n\n{messages}', partitions=partitions or translate('None'), messages=messages))
+        self.extents = [item for item in layout["free_extents"] if item["bytes"] >= 34 * GIB] if layout else []
+        self.refresh_storage_choices()
         self.extent_changed()
+        if self.method() is None and self.alongside_available():
+            self.methods["alongside"].set_active(True)
+        elif self.method() == "alongside" and not self.alongside_available():
+            self.methods["alongside"].set_active(False)
         return False
 
     def extent_changed(self, *_arguments):
         if self.changing_language:
             return
-        extents = getattr(self, "extents", [])
-        index = self.extent_dropdown.get_selected()
-        if index < len(extents):
-            maximum = extents[index]["bytes"] // 1024**3
+        extent = self.chosen_extent()
+        if extent is not None:
+            maximum = extent["bytes"] // GIB
             self.allocation.set_range(34, maximum)
             self.allocation.set_value(maximum)
         self.storage_plan = None
+        self.refresh_maps()
 
     @staticmethod
     def partition_description(partitions, sector_size):
@@ -784,6 +1125,7 @@ class SpectrumInstaller(Gtk.Application):
             "Network connected · internet is required" if online
             else "Connect to Wi-Fi or Ethernet before installing"
         ))
+        self.network_status.set_visible(not online)
         return True
 
     def keyboard_changed(self, _dropdown, _parameter):
@@ -799,12 +1141,7 @@ class SpectrumInstaller(Gtk.Application):
         else:
             layouts, variants = profile, ""
             options = "grp:alt_shift_toggle" if "," in profile else ""
-        for key, value in (
-            ("input:kb_layout", layouts),
-            ("input:kb_variant", variants),
-            ("input:kb_options", options),
-        ):
-            subprocess.run(["hyprctl", "keyword", key, value], check=False)
+        self.hyprland(f'hl.config({{ input = {{ kb_layout = "{layouts}", kb_variant = "{variants}", kb_options = "{options}" }} }})')
 
     @staticmethod
     def disk_label(item):
@@ -843,6 +1180,16 @@ class SpectrumInstaller(Gtk.Application):
         value = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").lower()
         return "amd" if "authenticamd" in value else "intel"
 
+    @staticmethod
+    def detect_older_pc(cpuinfo="/proc/cpuinfo", meminfo="/proc/meminfo"):
+        # Sin AVX2 el procesador es anterior a 2013 o muy básico; con 4 GB o menos el desenfoque ya pesa.
+        try:
+            flags = Path(cpuinfo).read_text(encoding="utf-8", errors="ignore")
+            memory = int(re.search(r"^MemTotal:\s+(\d+)", Path(meminfo).read_text(), re.M)[1])
+        except (OSError, TypeError):
+            return False
+        return " avx2" not in flags or memory < 4.5 * 1024 ** 2
+
     def selected_browsers(self):
         return [
             name for name, button in (
@@ -859,17 +1206,20 @@ class SpectrumInstaller(Gtk.Application):
         error = disk_error or self.account_validation_error()
         if error:
             self.show_step('disk' if disk_error else 'account')
-            tr_set(self.error, 'set_text', msg(error))
-            self.error.set_visible(True)
+            self.show_error(error)
             return
         self.error.set_visible(False)
-        if self.install_mode.get_selected() == 0:
+        if self.method() != "erase":
             self.set_storage_busy(True)
-            extent = self.extents[self.extent_dropdown.get_selected()]
-            arguments = ["pkexec", BACKEND, "--storage-plan", "--disk",
-                         self.disks[self.disk_dropdown.get_selected()]["path"],
-                         "--extent-start", str(extent["start"]), "--size-gib", str(self.allocation.get_value_as_int())]
-            if not self.default_boot.get_active():
+            manual = self.method() == "manual"
+            arguments = ["pkexec", BACKEND, "--storage-plan", "--install-mode", self.method(), "--disk",
+                         self.disks[self.disk_dropdown.get_selected()]["path"]]
+            if manual:
+                arguments += ["--assign", self.assignments()]
+            else:
+                arguments += ["--extent-start", str(self.chosen_extent()["start"]),
+                              "--size-gib", str(self.allocation.get_value_as_int())]
+            if not (self.manual_default_boot if manual else self.default_boot).get_active():
                 arguments.append("--keep-boot-default")
 
             def worker():
@@ -891,8 +1241,7 @@ class SpectrumInstaller(Gtk.Application):
         if error:
             self.storage_plan = None
             self.show_step('disk')
-            tr_set(self.error, 'set_text', msg(error))
-            self.error.set_visible(True)
+            self.show_error(error.removeprefix("Error: "))
         else:
             self.storage_plan = plan
             self.show_review()
@@ -900,7 +1249,21 @@ class SpectrumInstaller(Gtk.Application):
 
     def show_review(self):
         disk = self.disks[self.disk_dropdown.get_selected()]
-        if self.storage_plan:
+        if self.storage_plan and self.storage_plan["mode"] == "manual":
+            plan = self.storage_plan
+            tr_set(self.confirm_warning, 'set_text', msg('Everything on the partitions listed as erased will be lost. This cannot be undone. The other partitions are not touched.'))
+            tr_set(self.install_button, 'set_label', msg('Erase these partitions and install'))
+            uses = {"root": "Igor Linux (/)", "boot": "/boot", "home": "/home", "swap": translate("Swap")}
+            sector = self.storage_layout['sector_size']
+            def lines(parts):
+                return "\n".join(f"{uses[part['role']]}: {self.partition_description([part], sector)}" for part in parts) or translate("None")
+            storage_summary = translate(
+                "Partitions chosen by you\n\nWill be erased\n{erased}\n\nUsed without erasing\n{kept}\n\nNot touched\n{others}\n\nBoot\n{boot}",
+                erased=lines([part for part in plan["assign"] if part["format"]]),
+                kept=lines([part for part in plan["assign"] if not part["format"]]),
+                others=self.partition_description(plan["preserve"], sector) or translate("None"),
+                boot=translate('Igor Linux menu first') if plan['default_boot'] else translate('Keep existing firmware entries first'))
+        elif self.storage_plan:
             plan = self.storage_plan
             tr_set(self.confirm_warning, 'set_text', msg('Only the two new Igor Linux partitions will be formatted. Existing partitions are preserved. Keep a backup of important files before partitioning.'))
             tr_set(self.install_button, 'set_label', msg('Install alongside'))
@@ -915,9 +1278,11 @@ class SpectrumInstaller(Gtk.Application):
             tr_set(self.confirm_warning, 'set_text', msg('Everything on the selected disk will be permanently erased. This cannot be undone.'))
             tr_set(self.install_button, 'set_label', msg('Erase disk and install'))
             storage_summary = translate("Erase the entire selected disk")
+            if self.storage_layout and self.storage_layout["partitions"]:
+                storage_summary += "\n" + self.partition_description(self.storage_layout["partitions"], self.storage_layout["sector_size"])
         browser_labels = {"chrome": "Google Chrome", "brave": "Brave", "zen": "Zen Browser"}
         browsers = ", ".join(browser_labels[name] for name in self.selected_browsers()) or translate("None")
-        tr_set(self.summary, 'set_text', msg('Disk\n{value0}\n\n{value1}\n\nAccount\n{value2} on {value3}\n\nTimezone\n{value4}\n\nGraphics\n{value5}\n\nKeyboard\n{value6}\n\nInstallation\n{value7}\n\nOptional browsers\n{value8}\n\nLanguage\n{interface}\n\nRegional formats\n{region}\n\nFilesystem\nBtrfs with separate home and snapshots subvolumes', value0=self.disk_label(disk), value1=storage_summary, value2=self.username.get_text(), value3=self.hostname.get_text(), value4=self.timezones[self.timezone.get_selected()], value5=translate(self.gpus[self.gpu.get_selected()]), value6=translate(self.keyboard_names[self.keyboard.get_selected()]), value7=translate('Lean') if self.lean.get_active() else translate('Full'), value8=browsers, interface=self.language_rows[self.language_choice.get_selected()]['name'], region=self.language_rows[self.region_choice.get_selected()]['locale']))
+        tr_set(self.summary, 'set_text', msg('Disk\n{value0}\n\n{value1}\n\nAccount\n{value2} on {value3}\n\nTimezone\n{value4}\n\nGraphics\n{value5}\n\nKeyboard\n{value6}\n\nInstallation\n{value7}\n\nGaming tools\n{gaming}\n\nOptional browsers\n{value8}\n\nLanguage\n{interface}\n\nRegional formats\n{region}\n\nFilesystem\nBtrfs with separate home and snapshots subvolumes', value0=self.disk_label(disk), value1=storage_summary, value2=self.username.get_text(), value3=self.hostname.get_text(), value4=self.timezones[self.timezone.get_selected()], value5=translate(self.gpus[self.gpu.get_selected()]), value6=translate(self.keyboard_names[self.keyboard.get_selected()]), value7=translate('Light version') if self.light.get_active() else translate('Normal version'), value8=browsers, gaming=translate('Yes') if self.gaming.get_active() else translate('No'), interface=self.language_rows[self.language_choice.get_selected()]['name'], region=self.language_rows[self.region_choice.get_selected()]['locale']))
         self.stack.set_visible_child_name("confirm")
         self.confirm_back.grab_focus()
         self.summary.select_region(0, 0)
@@ -943,7 +1308,8 @@ class SpectrumInstaller(Gtk.Application):
             "timezone": self.timezones[self.timezone.get_selected()],
             "keyboard": self.keyboard_profiles[self.keyboard.get_selected()],
             "form_factor": "laptop" if self.laptop.get_active() else "desktop",
-            "browsers": ",".join(self.selected_browsers()), "lean": self.lean.get_active(),
+            "browsers": ",".join(self.selected_browsers()), "light": self.light.get_active(),
+            "gaming": self.gaming.get_active(),
             "storage_plan": self.storage_plan,
         }
         self.stack.set_visible_child_name("progress")
@@ -991,14 +1357,20 @@ class SpectrumInstaller(Gtk.Application):
             ]
             plan = options["storage_plan"]
             if plan:
-                command.extend(["--install-mode", "alongside", "--extent-start", str(plan["extent_start"]),
-                                "--size-gib", str(plan["size_gib"]), "--confirm-plan", plan["confirmation"]])
+                command.extend(["--install-mode", plan["mode"], "--confirm-plan", plan["confirmation"]])
+                if plan["mode"] == "manual":
+                    command.extend(["--assign", ",".join(
+                        f"{part['role']}={part['number']}:{'format' if part['format'] else 'keep'}" for part in plan["assign"])])
+                else:
+                    command.extend(["--extent-start", str(plan["extent_start"]), "--size-gib", str(plan["size_gib"])])
                 if not plan["default_boot"]:
                     command.append("--keep-boot-default")
             else:
                 command.extend(["--install-mode", "erase", "--confirm-erase", disk])
-            if options["lean"]:
-                command.append("--lean")
+            if options["light"]:
+                command.append("--light")
+            if options["gaming"]:
+                command.append("--gaming")
             # errors="replace": paru/makepkg builds an AUR helper from source when
             # optional browsers are requested, and cargo/rustc output isn't
             # guaranteed clean UTF-8 on every line -- confirmed live, a decode

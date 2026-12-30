@@ -29,6 +29,20 @@ Item {
     property string activeEffect: ""
     readonly property string effect: activeEffect || settings.effect || "matrix"
 
+    // El bloqueo casi siempre llega antes del final, así que el Atlas guarda por dónde iba el libro.
+    property int atlasBookmark: 0
+    function rememberChapter(stop): void {
+        if (stop === atlasBookmark) return;
+        atlasBookmark = stop;
+        bookmarkFile.setText(stop + "\n");
+    }
+    FileView {
+        id: bookmarkFile
+        path: saver.theme.stateHome + "/spectrumos/questline-atlas-chapter"
+        printErrors: false
+        onLoaded: saver.atlasBookmark = Math.max(0, parseInt(text()) || 0)
+    }
+
     ScreensaverActivity {
         id: activity
         players: Mpris.players.values
@@ -179,7 +193,7 @@ Item {
             }
         }
     }
-    Timer { id: previewDeadline; interval: saver.effect === "matrix" ? 20000 : 30000; onTriggered: saver.dismiss() }
+    Timer { id: previewDeadline; interval: ({matrix: 20000, questline: 180000})[saver.effect] || 30000; onTriggered: saver.dismiss() }
 
     Variants {
         model: Quickshell.screens.filter(screen => screen.name && screen.name !== "FALLBACK" && screen.width > 0 && screen.height > 0)
@@ -205,7 +219,13 @@ Item {
                     sourceComponent: saver.effect === "matrix" ? matrixScene : asciiScene
                     Component {
                         id: asciiScene
-                        ScreensaverAscii { colors: saver.theme.colors; effect: saver.effect; running: lifecycle.active }
+                        ScreensaverAscii {
+                            colors: saver.theme.colors
+                            effect: saver.effect
+                            bookmark: saver.atlasBookmark
+                            onChapterReached: stop => saver.rememberChapter(stop)
+                            running: lifecycle.active
+                        }
                     }
                     Component {
                         id: matrixScene

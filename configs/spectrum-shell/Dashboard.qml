@@ -27,6 +27,9 @@ PanelWindow {
         id: evolutionCalendar
         backendDir: dashboard.backendDir
         active: dashboard.expanded
+        profile: dashboard.questline.profile_key || ""
+        onLinksChanged: Quickshell.execDetached(["systemctl", "--user", "--no-block", "start", "igor-calendar-sync.timer", "igor-calendar-sync.service"])
+        onLinkedTasksChanged: dashboard.refreshDueDates()
         month: calendarContent.item ? Qt.formatDate(calendarContent.item.month,"yyyy-MM") : Qt.formatDate(new Date(),"yyyy-MM")
         onLaunchRequested: uri => {
             dashboard.expanded = false;
@@ -42,6 +45,7 @@ PanelWindow {
     }
     signal refreshDueDates()
     signal dueItemRequested(string taskId, string stepId)
+    signal taskCreationRequested(string day)
     onExpandedChanged: if (expanded) {
         currentTime = Qt.formatDateTime(new Date(), "HH:mm");
         currentDate = Qt.formatDateTime(new Date(), "ddd, d MMMM");
@@ -273,6 +277,7 @@ PanelWindow {
                         ApplicationLaunch.start(["uwsm","app","--","evolution","--component=calendar"]);
                     }
                     onItemRequested: (taskId, stepId) => dashboard.dueItemRequested(taskId, stepId)
+                    onTaskCreationRequested: day => dashboard.taskCreationRequested(day)
                 }
             }
 

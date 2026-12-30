@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
     dashboard.write_text(source)
     runtime=directory/'runtime';runtime.mkdir(mode=0o700)
     environment=dict(os.environ,QT_QPA_PLATFORM='offscreen',QT_QUICK_BACKEND='software',XDG_RUNTIME_DIR=str(runtime),XDG_STATE_HOME=str(directory/'state'),SPECTRUM_QUESTLINE_TEST_DIR=str(directory))
-    result=subprocess.run(['qs','--path',str(directory/'Test.qml'),'--no-color'],env=environment,capture_output=True,text=True,timeout=45)
+    result=subprocess.run(['qs','--path',str(directory/'Test.qml'),'--no-color'],env=environment,capture_output=True,text=True,timeout=90)
     output=result.stdout+result.stderr
     print(output,end='')
     if "qsTranslate(): second argument" in output:

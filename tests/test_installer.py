@@ -190,8 +190,8 @@ pacman() { printf '%s\\n' "$TEST_OWNER"; }
         self.assertEqual(vm.returncode, 0, vm.stderr)
         self.assertIn("systemctl enable qemu-guest-agent.service", vm.stdout)
 
-    def test_laptop_full_and_lean_use_only_power_profiles_daemon(self):
-        for options in ((), ("--lean",)):
+    def test_laptop_normal_and_light_use_only_power_profiles_daemon(self):
+        for options in ((), ("--light",)):
             with self.subTest(options=options):
                 result = self.run_installer("--phase", "packages,system", "--form-factor", "laptop", *options)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -557,8 +557,6 @@ pacman() { printf '%s\\n' "$TEST_OWNER"; }
 
     def test_future_installs_do_not_install_or_enable_docker(self):
         for manifest in (*sorted((ROOT / "bootstrap/packages").rglob("*.txt")), ROOT / "iso/spectrumos/packages.x86_64"):
-            if manifest.name == "desktop-lean-exclude.txt":
-                continue
             with self.subTest(manifest=manifest):
                 packages = set(manifest.read_text().splitlines())
                 self.assertFalse(packages & {"docker", "docker-compose", "containerd", "podman"})
@@ -570,55 +568,21 @@ pacman() { printf '%s\\n' "$TEST_OWNER"; }
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("docker", result.stdout)
 
-    def test_lean_install_omits_optional_packages_and_services(self):
-        result = self.run_installer("--phase", "packages,system", "--lean")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        for package in ("docker", "docker-compose", "transmission-cli", "cups-browsed", "tuned"):
-            self.assertNotIn(f" {package} ", result.stdout)
-        for service in ("docker.service", "cups.socket", "cups-browsed.service", "tuned.service"):
-            self.assertNotIn(service, result.stdout)
-        for package in ("hyprland", "quickshell", "pipewire", "networkmanager", "zram-generator", "evolution", "kdeconnect"):
-            self.assertIn(f" {package} ", result.stdout)
-        self.assertIn(" avahi ", result.stdout)
-        self.assertIn("systemctl mask --now avahi-daemon.service avahi-daemon.socket", result.stdout)
-        self.assertNotIn("systemctl enable --now avahi-daemon.service", result.stdout)
+    def test_light_install_only_changes_the_session_profile(self):
+        normal = self.run_installer("--phase", "packages,system")
+        light = self.run_installer("--phase", "packages,system", "--light")
+        self.assertEqual((normal.returncode, light.returncode), (0, 0), light.stderr)
+        self.assertIn("session profile to light", light.stdout)
+        self.assertIn("systemctl enable bluetooth.service", light.stdout)
+        self.assertIn(" kdeconnect ", light.stdout)
+        self.assertEqual(light.stdout.replace("profile to light", "profile to full"), normal.stdout)
 
-    def test_iso_lean_choice_reaches_backend_and_package_boundary(self):
+    def test_iso_version_choice_reaches_the_installed_system(self):
         frontend = (ROOT / "installer/spectrum-installer").read_text(encoding="utf-8")
         backend = (ROOT / "installer/spectrum-installer-backend").read_text(encoding="utf-8")
-        self.assertIn("tr_widget(Gtk.CheckButton, label=msg('Install lean Igor Linux'))", frontend)
-        self.assertIn('command.append("--lean")', frontend)
-        self.assertIn('profile_args+=(--lean)', backend)
-        self.assertIn('desktop-lean-exclude.txt', backend)
-        self.assertIn('bash "$project_root/scripts/check-lean-package"', backend)
-        self.assertIn('if [[ $lean == false ]]; then\n        aur_packages=(gowall-bin vesktop-bin)', backend)
-        dependency_query = subprocess.run(
-            ("bash", "-c", 'source packages/spectrum-desktop/PKGBUILD; printf "%s\\n" "${depends[@]}"'),
-            cwd=ROOT, capture_output=True, text=True, check=True,
-        )
-        dependencies = set(dependency_query.stdout.splitlines())
-        excluded = {
-            line for line in (ROOT / "bootstrap/packages/desktop-lean-exclude.txt").read_text().splitlines()
-            if line and not line.startswith("#")
-        }
-        self.assertFalse(dependencies & excluded)
-
-    def test_signed_desktop_dependency_check_rejects_lean_exclusions(self):
-        checker = ROOT / "scripts/check-lean-package"
-        exclusions = ROOT / "bootstrap/packages/desktop-lean-exclude.txt"
-        with tempfile.TemporaryDirectory() as directory:
-            staged_checker = Path(directory) / "check-lean-package"
-            staged_checker.write_bytes(checker.read_bytes())
-            staged_checker.chmod(0o644)
-            database = Path(directory) / "spectrumos.db.tar.zst"
-            for dependencies, expected_code in (("docker\nwaybar\n", 1), ("waybar\npipewire\n", 0)):
-                payload = f"%NAME%\nigor-desktop\n\n%DEPENDS%\n{dependencies}\n".encode()
-                with tarfile.open(database, "w") as archive:
-                    entry = tarfile.TarInfo("igor-desktop-0.1.0-124/desc")
-                    entry.size = len(payload)
-                    archive.addfile(entry, io.BytesIO(payload))
-                result = subprocess.run(("bash", str(staged_checker), str(database), str(exclusions)), capture_output=True, text=True)
-                self.assertEqual(result.returncode, expected_code, result.stderr)
+        self.assertIn('command.append("--light")', frontend)
+        self.assertIn('profile_args+=(--light)', backend)
+        self.assertNotIn("lean", (frontend + backend + INSTALLER.read_text(encoding="utf-8")).lower().replace("clean", ""))
 
     def test_large_hardware_support_is_optional_for_installed_system(self):
         # Same hardware gap as the live ISO's own package list: some real
@@ -726,11 +690,11 @@ pacman() { printf '%s\\n' "$TEST_OWNER"; }
         for package in ("vkbasalt", "proton-ge-custom-bin"):
             self.assertIn(f"\n{package}\n", f"\n{gaming_aur}\n")
 
-    def test_archive_tools_are_required_in_full_and_lean_installations(self):
+    def test_archive_tools_are_required_in_normal_and_light_installations(self):
         required = {"thunar-archive-plugin", "file-roller", "7zip", "unrar", "unzip", "zip",
                     "libarchive", "tar", "gzip", "bzip2", "xz", "zstd", "lzip", "lz4",
                     "cpio", "arj", "lhasa", "bzip3"}
-        for options in ((), ("--lean",)):
+        for options in ((), ("--light",)):
             with self.subTest(options=options):
                 result = self.run_installer("--phase", "packages", *options)
                 self.assertEqual(result.returncode, 0, result.stderr)

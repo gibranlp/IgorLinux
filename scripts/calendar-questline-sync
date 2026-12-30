@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+from calendar import monthrange
+from contextlib import closing, contextmanager
+from datetime import date, datetime, time, timedelta
+import fcntl
+import json
+import os
+from pathlib import Path
+import runpy
+import sqlite3
+import subprocess
+import sys
+from uuid import NAMESPACE_URL, uuid5
+
+
+ROOT = Path(__file__).resolve().parent
+FREQUENCIES = {"DAILY": "Daily", "WEEKLY": "Weekly", "MONTHLY": "Monthly", "YEARLY": "Yearly"}
+BATCH_SIZE = 100
+
+
+def database_path():
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "spectrumos/calendar-links.sqlite"
+
+
+@contextmanager
+def store(write=False):
+    path = database_path()
+    if not write and not path.is_file():
+        yield None
+        return
+    if write:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    mode = "rwc" if write else "ro"
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=" + mode, uri=True, timeout=2)) as db, db:
+        db.row_factory = sqlite3.Row
+        if write:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS links(
+                    profile TEXT, calendar TEXT, project TEXT, enabled INTEGER, status TEXT DEFAULT '',
+                    PRIMARY KEY(profile, calendar, project)
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS enabled_calendar ON links(profile, calendar) WHERE enabled = 1;
+                CREATE UNIQUE INDEX IF NOT EXISTS enabled_project ON links(profile, project) WHERE enabled = 1;
+                CREATE TABLE IF NOT EXISTS pairs(
+                    profile TEXT, calendar TEXT, project TEXT, event TEXT, task TEXT, pending_due TEXT, series_day TEXT,
+                    PRIMARY KEY(profile, calendar, project, task)
+                );
+            """)
+        yield db
+
+
+@contextmanager
+def lock():
+    path = database_path()
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with path.with_suffix(".lock").open("a") as stream:
+        try:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("calendar_sync_busy") from None
+        yield
+
+
+def link_state(profile):
+    if not profile:
+        return {"links": [], "pairs": []}
+    with store() as db:
+        if db is None:
+            return {"links": [], "pairs": []}
+        links = db.execute("SELECT calendar, project, status FROM links WHERE profile=? AND enabled=1", (profile,))
+        pairs = db.execute("""
+            SELECT pairs.calendar, pairs.event, pairs.task FROM pairs
+            JOIN links USING (profile, calendar, project)
+            WHERE profile=? AND enabled=1 ORDER BY pairs.calendar, pairs.event, pairs.task
+        """, (profile,))
+        return {"links": list(map(dict, links)), "pairs": list(map(dict, pairs))}
+
+
+@contextmanager
+def questline():
+    api = runpy.run_path(str(ROOT / "questline-adapter"))
+    path = api["storage_path"]().resolve()
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+        db.row_factory = sqlite3.Row
+        yield db, api["profile_key"](db)
+
+
+def local_project(db, project):
+    return db.execute("""
+        SELECT 1 FROM projects WHERE id=? AND archived=0 AND completed=0 AND COALESCE(is_shared,0)=0
+    """, (project,)).fetchone() is not None
+
+
+def set_link(payload, calendar_client):
+    profile, calendar, project = (payload.get(key) for key in ("profile", "calendar", "project"))
+    if not all(isinstance(value, str) and 0 < len(value) <= 2048 for value in (profile, calendar, project)):
+        raise ValueError("invalid_calendar_link")
+    enabled = payload.get("enabled")
+    if type(enabled) is not bool:
+        raise ValueError("invalid_calendar_link")
+    with lock():
+        with questline() as (tasks, current):
+            if profile != current or (enabled and not local_project(tasks, project)):
+                raise ValueError("invalid_calendar_link")
+        if enabled and calendar_client(calendar)[0].is_readonly():
+            raise ValueError("calendar_read_only")
+        try:
+            with store(write=True) as db:
+                db.execute("""
+                    INSERT INTO links(profile, calendar, project, enabled) VALUES (?,?,?,?)
+                    ON CONFLICT(profile, calendar, project) DO UPDATE SET enabled=excluded.enabled, status=''
+                """, (profile, calendar, project, enabled))
+        except sqlite3.IntegrityError:
+            raise ValueError("calendar_link_in_use") from None
+
+
+def identity(kind, link, external):
+    return str(uuid5(NAMESPACE_URL, json.dumps(
+        ["igor-calendar", kind, *link, external], separators=(",", ":"), ensure_ascii=False
+    )))
+
+
+def task_action(profile, **request):
+    path = ROOT / "questline-action"
+    result = subprocess.run([sys.executable, str(path), json.dumps(dict(request, profile_key=profile))],
+                            capture_output=True, text=True, check=True, timeout=25)
+    return json.loads(result.stdout)
+
+
+def day_for(time_value, zone, ICal):
+    if time_value.is_date() or not (time_value.get_timezone() or time_value.is_utc()):
+        return date(time_value.get_year(), time_value.get_month(), time_value.get_day())
+    value_zone = time_value.get_timezone() or ICal.Timezone.get_utc_timezone()
+    return datetime.fromtimestamp(time_value.as_timet_with_zone(value_zone), zone).date()
+
+
+def first_occurrence(client, uid, first, zone, ICal, event):
+    result = []
+    since = int(datetime.combine(first, time(), zone).timestamp())
+    prop = event.get_first_property(ICal.PropertyKind.RRULE_PROPERTY)
+    horizon = 366 * 3
+    if prop:
+        rule = prop.get_rrule()
+        frequency = rule.get_freq()
+        unit_days = next((days for key, days in (("DAILY", 1), ("WEEKLY", 7), ("MONTHLY", 31), ("YEARLY", 366))
+                          if getattr(ICal.RecurrenceFrequency, key + "_RECURRENCE") == frequency), 1)
+        horizon = max(horizon, unit_days * max(1, rule.get_interval()) * 8)
+    last = first + timedelta(days=min(horizon, (date.max - first).days))
+    until = int(datetime.combine(last, time(), zone).timestamp())
+
+    def collect(component, start, _end, *_):
+        if component.get_status() != ICal.PropertyStatus.CANCELLED:
+            result.append(day_for(start, zone, ICal))
+        return True
+
+    client.generate_instances_for_uid_sync(uid, since, until, None, collect, None)
+    return min((day for day in result if day >= first), default=None)
+
+
+def next_native_date(day, recurrence):
+    if recurrence in ("Daily", "Weekly"):
+        return day + timedelta(days=1 if recurrence == "Daily" else 7)
+    months = day.year * 12 + day.month - 1 + (1 if recurrence == "Monthly" else 12)
+    year, month = divmod(months, 12)
+    return date(year, month + 1, min(day.day, monthrange(year, month + 1)[1]))
+
+
+def exported_identity(event, kind):
+    prop = event.get_first_property(kind)
+    while prop:
+        if prop.get_x_name() == "X-IGOR-QUESTLINE-ID":
+            return prop.get_x()
+        prop = event.get_next_property(kind)
+    return None
+
+
+def rollover_for(task, mapped, tasks):
+    if task["recurrence"] not in FREQUENCIES.values() or not task["due_date"]:
+        return None
+    # Questline copia estos campos al completar una serie y crea el siguiente pendiente en esa misma acción.
+    created = datetime.fromisoformat(task["created_at"])
+    matches = []
+    for pair in mapped:
+        previous = tasks.get(pair["task"])
+        if not previous or not previous["completed"] or not previous["due_date"]:
+            continue
+        if any(previous[key] != task[key] for key in ("title", "description", "recurrence", "priority")):
+            continue
+        completed = datetime.fromisoformat(previous["updated_at"])
+        if abs((created - completed).total_seconds()) <= 5 and task["due_date"] == next_native_date(
+            date.fromisoformat(previous["due_date"]), task["recurrence"]
+        ).isoformat():
+            matches.append((pair, previous))
+    return matches[0] if len(matches) == 1 else None
+
+
+def sync_link(db, task_db, link, calendar):
+    profile, source, project = link
+    if not local_project(task_db, project):
+        raise ValueError("inactive_project")
+    client, _, zone, ICal = calendar["calendar_client"](source)
+    if client.is_readonly():
+        raise ValueError("calendar_read_only")
+    types = ICal.PropertyKind
+    today = datetime.now(zone).date()
+    ok, components = client.get_object_list_sync("#t", None)
+    if not ok:
+        raise ValueError("calendar_unavailable")
+    events = {item.get_uid(): item for item in components
+              if item.get_uid() and not item.get_first_property(types.RECURRENCEID_PROPERTY)}
+    tasks = {row["id"]: dict(row) for row in task_db.execute("""
+        SELECT id, title, COALESCE(description,'') AS description, priority, recurrence, due_date,
+               completed, created_at, updated_at
+        FROM tasks WHERE project_id=? AND parent_task_id IS NULL ORDER BY created_at, id
+    """, (project,))}
+    for task in tasks.values():
+        stamp = task["due_date"]
+        if stamp:
+            parsed = datetime.fromisoformat(stamp)
+            task["due_date"] = (parsed.astimezone(zone) if parsed.tzinfo else parsed).date().isoformat()
+    mapped = list(db.execute("SELECT event, task, pending_due, series_day FROM pairs WHERE profile=? AND calendar=? AND project=?", link))
+    known_tasks = {row["task"] for row in mapped}
+    known_events = {row["event"] for row in mapped}
+
+    def pair(event, task, series_day, pending_due=None):
+        db.execute("INSERT INTO pairs(profile, calendar, project, event, task, series_day, pending_due) VALUES (?,?,?,?,?,?,?)",
+                   (*link, event, task, series_day, pending_due))
+        db.commit()
+        known_tasks.add(task)
+        known_events.add(event)
+        mapped.append({"event": event, "task": task, "series_day": series_day, "pending_due": pending_due})
+
+    def apply_due(task_id, due):
+        task = tasks.get(task_id)
+        if task and not task["completed"] and task["due_date"] != due:
+            task_action(profile, action="update_task", id=task_id, title=task["title"],
+                        description=task["description"], priority=task["priority"], due_date=due)
+        db.execute("UPDATE pairs SET pending_due=NULL WHERE profile=? AND calendar=? AND project=? AND task=?",
+                   (*link, task_id))
+        db.commit()
+
+    remaining = BATCH_SIZE
+    deferred = False
+    imported_ids = {identity("task", link, uid) for uid in events}
+    exported_ids = {marker: uid for uid, event in events.items() if (marker := exported_identity(event, types.X_PROPERTY))}
+    for row in mapped:
+        if row["pending_due"]:
+            apply_due(row["task"], row["pending_due"])
+    for task_id, task in tasks.items():
+        if task_id in known_tasks or task_id in imported_ids or not task["due_date"]:
+            continue
+        if not remaining:
+            deferred = True
+            break
+        rollover = rollover_for(task, mapped, tasks)
+        if rollover:
+            previous_pair, previous = rollover
+            uid = previous_pair["event"]
+            if uid in events:
+                last_day = date.fromisoformat(previous_pair["series_day"] or previous["due_date"])
+                following = first_occurrence(client, uid, last_day + timedelta(days=1), zone, ICal, events[uid])
+                series_day = following.isoformat() if following else task["due_date"]
+                pending_due = series_day if not task["completed"] and task["due_date"] != series_day else None
+                pair(uid, task_id, series_day, pending_due)
+                if pending_due:
+                    apply_due(task_id, pending_due)
+                remaining -= 1
+                continue
+        if task["completed"]:
+            continue
+        expected = identity("event", link, task_id)
+        uid = exported_ids.get(expected, expected)
+        if uid not in events:
+            frequency = next((key for key, value in FREQUENCIES.items() if value == task["recurrence"]), "")
+            created = calendar["create_event"](dict(source_uid=source, date=task["due_date"], title=task["title"][:512],
+                                                   notes=task["description"][:4096], all_day=True, repeat=frequency),
+                                               uid=expected, session=(client, zone, ICal))
+            uid = created["uid"]
+        pair(uid, task_id, task["due_date"])
+        remaining -= 1
+
+    for uid, event in events.items():
+        if uid in known_events or uid in exported_ids.values() or event.get_status() == ICal.PropertyStatus.CANCELLED:
+            continue
+        task_id = identity("task", link, uid)
+        if task_id in tasks:
+            pair(uid, task_id, tasks[task_id]["due_date"])
+            continue
+        start = event.get_dtstart()
+        if start.is_null_time():
+            continue
+        day = day_for(start, zone, ICal)
+        rule = event.get_first_property(types.RRULE_PROPERTY)
+        extra_dates = event.get_first_property(types.RDATE_PROPERTY)
+        recurrence = ""
+        if rule:
+            frequency = rule.get_rrule().get_freq()
+            recurrence = next((label for key, label in FREQUENCIES.items()
+                               if getattr(ICal.RecurrenceFrequency, key + "_RECURRENCE") == frequency), "")
+        if (rule or extra_dates) and not recurrence:
+            continue
+        if recurrence:
+            day = first_occurrence(client, uid, max(day, today), zone, ICal, event)
+            if day is None:
+                continue
+        elif day < today:
+            continue
+        if not remaining:
+            deferred = True
+            break
+        task_action(profile, action="create_task", project_id=project, autosave=True, autosave_id=task_id,
+                    title=(event.get_summary() or "Untitled appointment")[:200], due_date=day.isoformat(),
+                    description=(event.get_description() or "")[:4096], recurrence=recurrence or "None")
+        pair(uid, task_id, day.isoformat())
+        remaining -= 1
+    return "pending" if deferred else ""
+
+
+def synchronize():
+    if not database_path().is_file():
+        return
+    calendar = runpy.run_path(str(ROOT / "calendar-adapter"))
+    with lock(), questline() as (tasks, profile), store(write=True) as db:
+        links = db.execute("SELECT profile, calendar, project FROM links WHERE profile=? AND enabled=1", (profile,)).fetchall()
+        for row in links:
+            link = tuple(row)
+            try:
+                status = sync_link(db, tasks, link, calendar)
+            except Exception as error:
+                status = str(error) if isinstance(error, ValueError) and str(error) in (
+                    "calendar_unavailable", "calendar_read_only", "inactive_project"
+                ) else "sync_failed"
+            db.execute("UPDATE links SET status=? WHERE profile=? AND calendar=? AND project=?", (status, *link))
+            db.commit()
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        synchronize()
+    except (OSError, sqlite3.Error, ValueError) as error:
+        if not isinstance(error, ValueError) or str(error) != "calendar_sync_busy":
+            print("Could not synchronize linked calendars.", file=sys.stderr)
+            sys.exit(1)

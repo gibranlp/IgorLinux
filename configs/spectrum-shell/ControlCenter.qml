@@ -40,28 +40,11 @@ PanelWindow {
     signal closeRequested()
     signal actionRequested(var command)
     signal widgetBounceSelected(bool enabled)
-    signal gamingOptionSelected(string key, bool enabled)
-    readonly property var gamingChoices: [
-        {key:"power", label:qsTranslate("Spectrum", "Use Performance power profile")},
-        {key:"animations", label:qsTranslate("Spectrum", "Pause desktop animations")},
-        {key:"blur", label:qsTranslate("Spectrum", "Turn off window blur")},
-        {key:"transparency", label:qsTranslate("Spectrum", "Make windows opaque")},
-        {key:"desktop", label:qsTranslate("Spectrum", "Hide bars, frame and desktop logo")},
-        {key:"sounds", label:qsTranslate("Spectrum", "Mute shell notification sounds")},
-        {key:"hydration", label:qsTranslate("Spectrum", "Shrink hydration reminders to an icon")},
-        {key:"igor", label:qsTranslate("Spectrum", "Show Gaming Igor")},
-    ]
-    function gamingOption(key): bool { return theme.gamingOptions?.[key] !== false; }
+    signal gameModeRequested()
     function windowOverride(key): bool {
-        return theme.gamingActive && ["blur", "transparency"].includes(key) && gamingOption(key);
+        return theme.gamingActive && ["blur", "transparency"].includes(key)
+            && theme.gamingOptions?.[key] !== false;
     }
-    readonly property var activeGamingLabels: gamingChoices.filter(choice => {
-        if (choice.key === "power")
-            return theme.gamingStatus.powerApplied === true;
-        if (["animations", "blur", "transparency"].includes(choice.key))
-            return theme.gamingStatus.desktopOverrides?.[choice.key] === true;
-        return gamingOption(choice.key) && (choice.key !== "igor" || igorAvailable && theme.igorEnabled);
-    }).map(choice => choice.label)
     signal barPositionSelected(string position)
     signal barProfileSelected(string profile)
     signal profilePictureRequested()
@@ -572,50 +555,16 @@ PanelWindow {
                             color: center.theme.gamingStatus.error ? center.theme.colors.accent_alt : center.theme.colors.muted
                             font { family: center.theme.fontFamily; pixelSize: center.theme.fontSize - 1 }
                         }
-                        Text {
-                            text: qsTranslate("Spectrum", "GAME MODE OPTIONS")
-                            color: center.sectionAccents.gameMode
-                            font { family: center.theme.fontFamily; pixelSize: center.theme.fontSize; bold: true }
-                        }
-                        Repeater {
-                            objectName: "gaming-option-list"
-                            model: center.gamingChoices
-                            ShellButton {
-                                required property var modelData
-                                readonly property bool optionEnabled: center.gamingOption(modelData.key)
-                                objectName: "gaming-option-" + modelData.key
-                                Layout.fillWidth: true
-                                label: modelData.label
-                                fontFamily: center.theme.fontFamily
-                                fontSize: center.theme.fontSize - 1
-                                wrapLabel: true
-                                enabled: center.theme.gamingOptionsBusy !== true
-                                backgroundColor: optionEnabled ? center.sectionAccents.gameMode : center.theme.colors.surface_alt
-                                foregroundColor: optionEnabled ? center.theme.colors.background : center.theme.colors.muted
-                                Accessible.checkable: true
-                                Accessible.checked: optionEnabled
-                                onClicked: center.gamingOptionSelected(modelData.key, !optionEnabled)
-                            }
-                        }
-                        Text {
-                            visible: center.theme.gamingActive && center.theme.gamingStatus.active
-                            text: qsTranslate("Spectrum", "Active changes")
-                            color: center.sectionAccents.gameMode
-                            font { family: center.theme.fontFamily; pixelSize: center.theme.fontSize; bold: true }
-                        }
-                        Text {
-                            objectName: "gaming-active-changes"
+                        ShellButton {
+                            objectName: "game-mode-settings"
                             Layout.fillWidth: true
-                            visible: center.theme.gamingActive && center.theme.gamingStatus.active
-                            text: center.activeGamingLabels.concat([
-                                qsTranslate("Spectrum", "Screensaver and audio visualizer paused"),
-                                qsTranslate("Spectrum", "Optional break reminders paused"),
-                            ]).join("\n")
-                            wrapMode: Text.WordWrap
-                            color: center.theme.colors.muted
-                            font { family: center.theme.fontFamily; pixelSize: center.theme.fontSize - 1 }
+                            label: qsTranslate("Spectrum", "Game Mode settings")
+                            fontFamily: center.theme.fontFamily
+                            fontSize: center.theme.fontSize
+                            backgroundColor: center.theme.colors.surface_alt
+                            foregroundColor: center.sectionAccents.gameMode
+                            onClicked: center.gameModeRequested()
                         }
-
                     }
                 }
             }

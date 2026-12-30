@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Igor's Guide
+Name[es]=Guía de Igor
+Name[pt_BR]=Guia do Igor
+Exec=/usr/lib/spectrumos/spectrum-shell-open welcome
+Icon=help-browser
+Categories=Settings;

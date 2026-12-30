@@ -41,7 +41,9 @@ class LiveWelcome(Gtk.Application):
         title = tr_widget(Gtk.Label, label=msg("Welcome to Igor Linux"), xalign=0)
         title.add_css_class("title-1")
         heading = Gtk.Box(spacing=12)
-        heading.append(Gtk.Picture.new_for_filename(str(data / "logo.svg")))
+        logo = Gtk.Image.new_from_file(str(data / "logo.png"))
+        logo.set_pixel_size(28)
+        heading.append(logo)
         heading.append(title)
         content.append(heading)
         content.append(tr_widget(Gtk.Label,

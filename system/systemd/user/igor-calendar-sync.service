@@ -1,0 +1,10 @@
+[Unit]
+Description=Synchronize linked Evolution calendars and Questline projects
+PartOf=spectrum-shell.service
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/lib/spectrumos/calendar-questline-sync
+TimeoutStartSec=3min

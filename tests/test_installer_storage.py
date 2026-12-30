@@ -4,6 +4,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import stat
 import tempfile
@@ -30,7 +32,7 @@ def layout_fixture(sector=512, disk="/dev/nvme0n1"):
              "lastlba": 80 * 1024**3 // sector - 34,
              "id": "12345678-1234-5678-1234-567812345678", "partitions": parts}
     layout = {"schema": 1, "disk": disk, "disk_guid": table["id"], "bytes": 80 * 1024**3,
-              "sector_size": sector, "blockers": [], "partitions": [],
+              "sector_size": sector, "blockers": [], "manual_blockers": [], "partitions": [],
               "free_extents": STORAGE.aligned_extents(table)}
     for number, item in zip((1, 3), parts):
         layout["partitions"].append({"number": number, "path": item["node"], "start": item["start"],
@@ -142,7 +144,7 @@ install_mode=alongside
 cpu_profile=intel
 gpu_profile=vm
 form_factor=desktop
-lean=false
+light=false
 extent_start=44040192
 size_gib=40
 confirm_plan=
@@ -432,6 +434,139 @@ die() { echo "$*" >&2; exit 1; }
                     handle.seek(position)
                     self.assertEqual(handle.read(len(value)), value)
             self.assertIn("No problems found.", subprocess.check_output(["sgdisk", "--verify", str(image)], text=True))
+
+    def manual_layout(self):
+        layout = layout_fixture()[1]
+        layout["partitions"] = []
+        start = 2048
+        for number, gib, fstype, kind in ((1, 1, "vfat", STORAGE.ESP_TYPE), (2, 40, "ext4", STORAGE.ROOT_TYPE),
+                                          (5, 20, "ext4", STORAGE.ROOT_TYPE), (6, 4, "swap", STORAGE.ROOT_TYPE),
+                                          (7, 1, "ntfs", STORAGE.ROOT_TYPE)):
+            size = gib * STORAGE.GIB // 512
+            layout["partitions"].append({
+                "number": number, "path": f"/dev/nvme0n1p{number}", "start": start, "size": size, "type": kind,
+                "partuuid": f"aaaaaaaa-bbbb-cccc-dddd-00000000000{number}", "name": "", "attributes": "",
+                "fstype": fstype, "uuid": str(number), "label": None})
+            start += size
+        layout["fingerprint"] = STORAGE.digest(layout)
+        return layout
+
+    def manual_plan(self, text="root=2:format,boot=1:format,home=5:keep,swap=6:format"):
+        return STORAGE.make_manual_plan(self.manual_layout(), STORAGE.parse_assignments(text))
+
+    def test_manual_plan_formats_only_what_was_chosen(self):
+        plan = self.manual_plan()
+        self.assertEqual({part["role"]: part["format"] for part in plan["assign"]},
+                         {"boot": True, "root": True, "home": False, "swap": False})
+        self.assertEqual([part["number"] for part in plan["preserve"]], [7])
+        self.assertNotEqual(plan["confirmation"], self.manual_plan("root=2:format,boot=1:format,home=5:format,swap=6:format")["confirmation"])
+
+    def test_manual_plan_rejects_unsafe_choices(self):
+        for text in ("root=2:format", "root=2:format,boot=2:format", "root=5:format,boot=1:format",
+                     "root=2:format,boot=9:format", "root=2:keep,boot=1:format", "root=2:format,boot=1:keep",
+                     "root=2:format,boot=1:format,home=7:keep", "root=2:format,root=5:format", "root=/dev/sda:format", ""):
+            with self.subTest(text=text), self.assertRaises(STORAGE.StorageError):
+                self.manual_plan(text)
+        layout = self.manual_layout()
+        layout["manual_blockers"] = ["Start in UEFI"]
+        with self.assertRaisesRegex(STORAGE.StorageError, "UEFI"):
+            STORAGE.make_manual_plan(layout, {"root": (2, True), "boot": (1, True)})
+
+    def test_manual_commands_never_create_or_delete_partitions(self):
+        self.assertEqual(STORAGE.partition_commands(self.manual_plan()), [])
+        plan = self.manual_plan("root=2:format,boot=7:format")
+        self.assertEqual(STORAGE.partition_commands(plan), [
+            ["sgdisk", f"--typecode=7:{STORAGE.ESP_TYPE}", "/dev/nvme0n1"], ["partprobe", "/dev/nvme0n1"]])
+
+    def test_manual_verification_allows_only_the_boot_type_change(self):
+        plan = self.manual_plan("root=2:format,boot=7:format")
+        after = self.manual_layout()
+        with self.assertRaises(STORAGE.StorageError):
+            STORAGE.assert_assigned(plan, after)
+        after["partitions"][-1]["type"] = STORAGE.ESP_TYPE
+        STORAGE.assert_assigned(plan, after)
+        after["partitions"][2]["start"] += 1
+        with self.assertRaises(STORAGE.StorageError):
+            STORAGE.assert_assigned(plan, after)
+
+    def test_changed_disk_stops_a_manual_plan_before_any_write(self):
+        plan = self.manual_plan()
+        changed = self.manual_layout()
+        changed["fingerprint"] = "changed"
+        with mock.patch.object(STORAGE.os, "geteuid", return_value=0), mock.patch("builtins.open", mock.mock_open()), \
+             mock.patch.object(STORAGE.fcntl, "flock"), mock.patch.object(STORAGE, "inspect", return_value=changed), \
+             mock.patch.object(STORAGE, "refuse_foreign_boot"), mock.patch.object(STORAGE, "command") as command:
+            with self.assertRaisesRegex(STORAGE.StorageError, "changed"):
+                STORAGE.apply_partitions(plan, Path("/tmp"))
+            command.assert_not_called()
+
+    @unittest.skipUnless(shutil.which("mdir") and shutil.which("mkfs.fat"), "mtools and dosfstools are required")
+    def test_windows_boot_partition_is_never_formatted(self):
+        with tempfile.TemporaryDirectory(prefix="igor-esp-test-") as temporary:
+            image = Path(temporary) / "esp.img"
+            with image.open("wb") as handle:
+                handle.truncate(64 * STORAGE.MIB)
+            plan = {"assign": [{"role": "boot", "path": str(image), "fstype": "vfat"}]}
+            with self.assertRaises(STORAGE.StorageError):
+                STORAGE.refuse_foreign_boot(plan)
+            subprocess.run(["mkfs.fat", "-F", "32", str(image)], check=True, capture_output=True)
+            STORAGE.refuse_foreign_boot(plan)
+            subprocess.run(["mmd", "-i", str(image), "::/EFI", "::/EFI/SpectrumOS"], check=True)
+            STORAGE.refuse_foreign_boot(plan)
+            subprocess.run(["mmd", "-i", str(image), "::/EFI/Microsoft"], check=True)
+            with self.assertRaisesRegex(STORAGE.StorageError, "Windows"):
+                STORAGE.refuse_foreign_boot(plan)
+
+    def test_backend_manual_dry_run_touches_only_assigned_partitions(self):
+        backend = (ROOT / "installer/spectrum-installer-backend").read_text()
+        functions = "\n".join(re.search(r"^" + name + r"\(\) \{.*?^\}", backend, re.M | re.S)[0]
+                              for name in ("partition_path", "plan_value", "mount_separate_home", "install_system"))
+        prelude = """
+set -eu
+mode=plan disk=/dev/nvme0n1 target=/tmp/spectrum-installer-dry-run-unused install_mode=manual
+cpu_profile=intel gpu_profile=vm form_factor=desktop light=false keep_boot_default=false timezone=UTC username=fixture
+storage_plan=$TEST_STORAGE_PLAN
+progress() { :; }
+run() { printf '%s ' "$@"; printf '\\n'; }
+collect_packages() { echo base; }
+for name in install_spectrum_repository install_aur_desktop_apps configure_keyboard configure_locales; do eval "$name() { :; }"; done
+die() { echo "$*" >&2; exit 1; }
+"""
+        def dry_run(text):
+            result = subprocess.run(["bash", "-c", prelude + functions + "\ninstall_system\n"], text=True, capture_output=True,
+                                    env={**os.environ, "TEST_STORAGE_PLAN": json.dumps(self.manual_plan(text))})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return [line.strip() for line in result.stdout.splitlines()]
+        lines = dry_run("root=2:format,boot=1:format,home=5:keep,swap=6:format")
+        self.assertFalse(any("sgdisk" in line or "zap" in line for line in lines))
+        self.assertIn("mkfs.btrfs --force --label SPECTRUM_ROOT /dev/nvme0n1p2", lines)
+        self.assertIn("mkfs.fat -F 32 -n SPECTRM_EFI /dev/nvme0n1p1", lines)
+        formatting = [line for line in lines if line.startswith(("mkfs", "mkswap", "wipefs"))]
+        for untouched in ("p5", "p6", "p7"):
+            self.assertFalse(any("nvme0n1" + untouched in line for line in formatting), formatting)
+        lines = dry_run("root=2:format,boot=1:format,home=5:format")
+        self.assertIn("mkfs.btrfs --force --label IGOR_HOME /dev/nvme0n1p5", lines)
+        self.assertIn("mount -o subvol=@home,compress=zstd,noatime /dev/nvme0n1p5 /tmp/spectrum-installer-dry-run-unused/home", lines)
+
+
+class FirmwareStateTests(unittest.TestCase):
+    def state(self, files):
+        with tempfile.TemporaryDirectory() as root:
+            for name, data in files.items():
+                (Path(root) / name).write_bytes(data)
+            with mock.patch.object(STORAGE, "Path", return_value=Path(root)):
+                return STORAGE.firmware_state()["secure_boot"]
+
+    def test_reported_secure_boot_value_is_used(self):
+        self.assertIs(self.state({"SecureBoot-1": b"\x06\0\0\0\x01"}), True)
+        self.assertIs(self.state({"SecureBoot-1": b"\x06\0\0\0\x00"}), False)
+
+    def test_firmware_without_secure_boot_counts_as_off(self):
+        self.assertIs(self.state({"BootOrder-1": b"\x07\0\0\0\0\0"}), False)
+
+    def test_unreadable_firmware_state_stays_unknown(self):
+        self.assertIsNone(self.state({}))
+        self.assertIsNone(self.state({"SecureBoot-1": b"bad"}))
 
 
 if __name__ == "__main__":

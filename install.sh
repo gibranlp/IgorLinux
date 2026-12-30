@@ -8,7 +8,7 @@ PROFILES=(base desktop)
 APPLY=false
 RELOAD_SESSION=true
 SET_DEFAULT_SHELL=false
-LEAN=false
+LIGHT=false
 CPU_PROFILE=""
 GPU_PROFILE=""
 FORM_FACTOR_PROFILE=""
@@ -38,7 +38,7 @@ Options:
   --hardware NAME            Compatibility alias for matching AMD/Intel CPU and GPU
   --target-user USER         User whose configuration is adopted
   --set-default-shell        Change the target user's login shell to zsh after validation
-  --lean                     Skip optional background services and integrations
+  --light                    Same apps, without blur, shadows or file indexing
   --no-reload                Do not reload a running Hyprland session
   --list-phases              Print phases and exit
   -h, --help                 Show this help
@@ -184,11 +184,7 @@ collect_packages() {
             packages+=("$package")
         done < <(read_manifest "$PROJECT_ROOT/bootstrap/packages/form-factor/$FORM_FACTOR_PROFILE.txt")
     fi
-    if [[ $LEAN == true ]]; then
-        printf '%s\n' "${packages[@]}" | grep -vxFf "$PROJECT_ROOT/bootstrap/packages/desktop-lean-exclude.txt" | sort -u
-    else
-        printf '%s\n' "${packages[@]}" | sort -u
-    fi
+    printf '%s\n' "${packages[@]}" | sort -u
 }
 
 collect_aur_packages() {
@@ -370,6 +366,9 @@ phase_system() {
     done
     run sudo install -Dm 0644 "$PROJECT_ROOT/system/polkit/50-spectrumos-gamemode.rules" \
         /usr/share/polkit-1/rules.d/50-spectrumos-gamemode.rules
+    run sudo install -Dm 0644 "$PROJECT_ROOT/system/systemd/system/igor-gaming.service" /usr/lib/systemd/system/igor-gaming.service
+    run sudo install -Dm 0644 -t /usr/share/spectrumos/gaming "$PROJECT_ROOT"/bootstrap/packages/gaming{,.aur}.txt
+    run sudo ln -sfn ../lib/spectrumos/gaming-benchmark /usr/bin/igor-benchmark
     run sudo install -Dm 0644 "$PROJECT_ROOT/system/polkit/org.spectrumos.time-region.policy" \
         /usr/share/polkit-1/actions/org.spectrumos.time-region.policy
     run sudo install -m 0644 "$PROJECT_ROOT/configs/xdg/mimeapps.list" /etc/xdg/mimeapps.list
@@ -482,23 +481,19 @@ phase_system() {
     run sudo systemctl daemon-reload
     run sudo systemctl enable --now plocate-updatedb.timer
     run sudo systemctl enable bluetooth.service
-    if [[ $LEAN == false ]]; then
-        run sudo systemctl enable --now cups.socket
-        run sudo systemctl enable --now cups-browsed.service
-        run sudo systemctl unmask avahi-daemon.service avahi-daemon.socket
-        run sudo systemctl enable --now avahi-daemon.service
-        if [[ $FORM_FACTOR_PROFILE != laptop ]]; then
-            run sudo systemctl unmask tuned.service
-            run sudo systemctl enable tuned.service
-        fi
-    else
-        run sudo systemctl mask --now avahi-daemon.service avahi-daemon.socket
+    run sudo systemctl enable --now cups.socket
+    run sudo systemctl enable --now cups-browsed.service
+    run sudo systemctl unmask avahi-daemon.service avahi-daemon.socket
+    run sudo systemctl enable --now avahi-daemon.service
+    if [[ $FORM_FACTOR_PROFILE != laptop ]]; then
+        run sudo systemctl unmask tuned.service
+        run sudo systemctl enable tuned.service
     fi
     if [[ $APPLY == true ]]; then
-        printf '%s\n' "$([[ $LEAN == true ]] && printf lean || printf full)" | sudo tee /etc/spectrumos/session-profile >/dev/null
+        printf '%s\n' "$([[ $LIGHT == true ]] && printf light || printf full)" | sudo tee /etc/spectrumos/session-profile >/dev/null
         run sudo chmod 0644 /etc/spectrumos/session-profile
     else
-        printf '+ set SpectrumOS session profile to %s\n' "$([[ $LEAN == true ]] && printf lean || printf full)"
+        printf '+ set SpectrumOS session profile to %s\n' "$([[ $LIGHT == true ]] && printf light || printf full)"
     fi
     run sudo systemctl enable sddm.service
     run sudo install -m 0755 "$PROJECT_ROOT/scripts/spectrum-session-profile" /usr/lib/spectrumos/spectrum-session-profile
@@ -529,6 +524,11 @@ phase_system() {
         run sudo install -m 0644 "$source" /usr/share/libalpm/hooks/
     done
     run sudo install -m 0755 "$PROJECT_ROOT/scripts/pre-upgrade-snapshot" /usr/lib/spectrumos/pre-upgrade-snapshot
+    run sudo install -m 0755 "$PROJECT_ROOT/scripts/restore-points" /usr/lib/spectrumos/restore-points
+    run sudo install -m 0644 "$PROJECT_ROOT/system/systemd/system/igor-restore-points.service" \
+        /usr/lib/systemd/system/igor-restore-points.service
+    run sudo install -m 0755 "$PROJECT_ROOT"/scripts/{limine-kernel-sync,limine-deploy} /usr/lib/spectrumos/
+    run sudo install -m 0644 "$PROJECT_ROOT"/system/pacman-hooks/{96-igor-limine-kernels,97-igor-limine-deploy}.hook /usr/share/libalpm/hooks/
     run sudo install -m 0755 "$PROJECT_ROOT/scripts/limine-recovery-entry" /usr/lib/spectrumos/limine-recovery-entry
     run sudo install -m 0755 "$PROJECT_ROOT/scripts/mkinitcpio-register-hook" /usr/lib/spectrumos/mkinitcpio-register-hook
     run sudo install -m 0755 "$PROJECT_ROOT/scripts/spectrumos-build-rescue-image" /usr/lib/spectrumos/spectrumos-build-rescue-image
@@ -552,7 +552,7 @@ phase_system() {
         /usr/lib/systemd/system/spectrumos-limine-appearance.service
     run sudo systemd-sysusers /usr/lib/sysusers.d/spectrumos.conf
     run sudo systemd-tmpfiles --create /usr/lib/tmpfiles.d/spectrumos-appearance.conf
-    run sudo systemctl enable spectrumos-limine-appearance.path
+    run sudo systemctl enable spectrumos-limine-appearance.path igor-restore-points.service
     run sudo install -m 0755 "$PROJECT_ROOT/scripts/waybar-widgets" /usr/lib/spectrumos/waybar-widgets
     run sudo install -m 0755 "$PROJECT_ROOT/scripts/waybar-cava" /usr/lib/spectrumos/waybar-cava
     run sudo install -m 0755 "$PROJECT_ROOT/scripts/spectrum-shell-picker" /usr/lib/spectrumos/spectrum-shell-picker
@@ -567,10 +567,10 @@ phase_system() {
     local desktop_script
     for desktop_script in \
         application-menu calculator-menu keyboard-layout spectrum-browser-defaults \
-        font-family-menu performance-mode resource-monitor session-menu spectrum-update-run window-pin-toggle spectrum-shell spectrum-shell-launcher spectrum-shell-open spectrum-shell-session spectrum-shell-layout spectrum-gaming-session \
+        font-family-menu performance-mode resource-monitor session-menu spectrum-update-run window-pin-toggle spectrum-shell spectrum-shell-launcher spectrum-shell-open spectrum-shell-session spectrum-shell-layout spectrum-gaming-session gaming-system-tune gaming-adapter gaming-benchmark gaming-tools-install update-risk health-adapter package-cache-clean \
         waybar-workspace-icons \
         spectrumdrop-adapter hotkey-adapter network-adapter system-adapter brightness-adapter control-adapter theme-adapter time-region-adapter mouse-adapter audio-recorder \
-        application-adapter app-store-adapter app-store-privileged app-store-paru-bridge appimage-adapter favorites-adapter media-adapter media-control workspace-layout spectrum-shell-tools thunar-actions thunar-productivity spectrum-desktop-cleanup spectrum-terminal-config spectrum-user-avatar questline-adapter questline-open questline-action questline-sound questline-notifications questline-sync questline-sync-control spectrum-update-check stash-update stash-open magnet-open magnet-adapter spectrum-sleep spectrum-focus spectrum-breaks local-services-adapter default-apps-adapter calendar-adapter clipboard-adapter night-color-adapter unified-search-adapter android-mirror webapps-adapter spectrum-webapp; do
+        application-adapter app-store-adapter app-store-privileged app-store-paru-bridge appimage-adapter favorites-adapter media-adapter media-control workspace-layout spectrum-shell-tools thunar-actions thunar-productivity spectrum-desktop-cleanup spectrum-terminal spectrum-terminal-config spectrum-user-avatar questline-adapter questline-open questline-action questline-sound questline-notifications questline-sync questline-sync-control spectrum-update-check stash-update stash-open magnet-open magnet-adapter spectrum-sleep spectrum-focus spectrum-breaks local-services-adapter default-apps-adapter calendar-adapter calendar-questline-sync clipboard-adapter night-color-adapter unified-search-adapter android-mirror webapps-adapter spectrum-webapp; do
         run sudo install -m 0755 "$PROJECT_ROOT/scripts/$desktop_script" "/usr/lib/spectrumos/$desktop_script"
     done
     run sudo install -m 0644 "$PROJECT_ROOT/system/pacman-hooks/90-spectrumos-desktop-cleanup.hook" \
@@ -586,6 +586,8 @@ phase_system() {
     run sudo install -Dm 0644 "$PROJECT_ROOT/system/magnet.desktop" /usr/share/applications/magnet.desktop
     run sudo install -Dm 0644 "$PROJECT_ROOT/system/spectrum-services.desktop" /usr/share/applications/spectrum-services.desktop
     run sudo install -Dm 0644 "$PROJECT_ROOT/system/spectrum-default-apps.desktop" /usr/share/applications/spectrum-default-apps.desktop
+    run sudo install -Dm 0644 "$PROJECT_ROOT/system/igor-game-mode.desktop" /usr/share/applications/igor-game-mode.desktop
+    run sudo install -m 0644 "$PROJECT_ROOT"/system/igor-{system-health,welcome}.desktop /usr/share/applications/
     for feature in clipboard night-color; do
         run sudo install -Dm 0644 "$PROJECT_ROOT/system/spectrum-$feature.desktop" "/usr/share/applications/spectrum-$feature.desktop"
         run sudo install -Dm 0644 "$PROJECT_ROOT/system/systemd/user/spectrum-$feature.service" "/usr/lib/systemd/user/spectrum-$feature.service"
@@ -611,7 +613,7 @@ phase_system() {
             "/usr/lib/systemd/system/systemd-$sleep_unit.service.d/60-spectrumos-sleep.conf"
     done
     local user_service
-    for user_service in spectrum-hotkey.service spectrum-resource-monitor.service spectrum-shell.service spectrum-questline-notifications.service spectrum-questline-sync.service spectrum-workspace-layout.service; do
+    for user_service in spectrum-hotkey.service spectrum-resource-monitor.service spectrum-shell.service spectrum-questline-notifications.service spectrum-questline-sync.service spectrum-workspace-layout.service igor-calendar-sync.service igor-calendar-sync.timer; do
         run sudo install -m 0644 "$PROJECT_ROOT/system/systemd/user/$user_service" "/usr/lib/systemd/user/$user_service"
     done
     for source in "$PROJECT_ROOT"/packages/spectrum-theme/src/spectrum_theme/*.py; do
@@ -633,9 +635,7 @@ phase_user() {
     resolve_target
     run sudo /usr/lib/spectrumos/spectrum-desktop-cleanup
     run sudo usermod -aG spectrumos "$TARGET_USER"
-    if [[ $LEAN == false ]]; then
-        run sudo usermod -aG sambashare "$TARGET_USER"
-    fi
+    run sudo usermod -aG sambashare "$TARGET_USER"
     if [[ $APPLY == true && ! -f /usr/share/spectrumos/hyprland/hyprland.lua ]]; then
         die "System defaults are not installed; run the system phase first"
     fi
@@ -659,9 +659,8 @@ phase_user() {
         /usr/lib/qt6/qml/Spectrum/Igor/igor/face.svg "$TARGET_HOME/$TARGET_USER.png"
     run_as_target mkdir -p -- "$projects_dir" "$hypr_dir" "$spectrum_dir" "$kitty_dir" "$alacritty_dir" "$environment_dir" "$wallpaper_dir" "$vlc_dir" "$transmission_download_dir"
     run_as_target /usr/lib/spectrumos/spectrum-session-profile seed --home "$TARGET_HOME" \
-        --profile "$([[ $LEAN == true ]] && printf lean || printf full)"
-    if [[ $LEAN == false ]]; then
-        run_as_target mkdir -p -- "$transmission_dir"
+        --profile "$([[ $LIGHT == true ]] && printf light || printf full)"
+    run_as_target mkdir -p -- "$transmission_dir"
     if [[ ! -e $transmission_dir/settings.json ]]; then
         if [[ $APPLY == true ]]; then
             printf '{\n    "download-dir": "%s"\n}\n' "$transmission_download_dir" | \
@@ -707,7 +706,6 @@ phase_user() {
     # would fail to connect and, unguarded under `set -e`, take the whole
     # installation down with it for something purely cosmetic.
     run transmission-remote --download-dir "$transmission_download_dir" || true
-    fi
     run_as_target mkdir -p -- "$personal_dir/aliases" "$personal_dir/zsh" "$personal_dir/work" "$personal_dir/ssh"
     local source system_wallpaper target_wallpaper
     for source in "$PROJECT_ROOT"/assets/wallpapers/default/*.png "$PROJECT_ROOT"/IgorLinux/Wallpapers/*.png; do
@@ -864,11 +862,9 @@ phase_validate() {
             [[ $(systemctl is-enabled tuned.service 2>/dev/null || true) == masked ]] || \
                 die "TuneD must be masked when laptop power management is selected"
         fi
-        if [[ $LEAN == false ]]; then
-            systemctl is-enabled --quiet cups.socket || die "CUPS socket is not enabled"
-            systemctl is-enabled --quiet cups-browsed.service || die "CUPS network discovery is not enabled"
-            systemctl is-enabled --quiet avahi-daemon.service || die "Avahi discovery is not enabled"
-        fi
+        systemctl is-enabled --quiet cups.socket || die "CUPS socket is not enabled"
+        systemctl is-enabled --quiet cups-browsed.service || die "CUPS network discovery is not enabled"
+        systemctl is-enabled --quiet avahi-daemon.service || die "Avahi discovery is not enabled"
         [[ $(readlink -f /etc/resolv.conf) == /run/systemd/resolve/stub-resolv.conf ]] || \
             die "resolv.conf is not managed by systemd-resolved"
         [[ -r /usr/share/sddm/themes/spectrumos/Main.qml ]] || die "Spectrum SDDM theme is missing"
@@ -908,7 +904,7 @@ while (($#)); do
         --hardware) shift; (($#)) || die "--hardware requires a value"; LEGACY_HARDWARE_PROFILE=$1 ;;
         --target-user) shift; (($#)) || die "--target-user requires a value"; TARGET_USER=$1 ;;
         --set-default-shell) SET_DEFAULT_SHELL=true ;;
-        --lean) LEAN=true ;;
+        --light) LIGHT=true ;;
         --no-reload) RELOAD_SESSION=false ;;
         --list-phases) printf '%s\n' "${PHASES[@]}"; exit 0 ;;
         -h|--help) usage; exit 0 ;;

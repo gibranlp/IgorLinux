@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Instala las herramientas de juego en un sistema ya instalado; se ejecuta en una terminal visible.
+set -euo pipefail
+
+lists=${IGOR_GAMING_LISTS:-/usr/share/spectrumos/gaming}
+pacman_conf=${IGOR_PACMAN_CONF:-/etc/pacman.conf}
+entries() { sed -e 's/[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d' "$1"; }
+
+# pacman -T devuelve solo los paquetes que faltan.
+missing() { entries "$1" | xargs pacman -T || true; }
+
+mapfile -t official < <(missing "$lists/gaming.txt")
+mapfile -t aur < <(missing "$lists/gaming.aur.txt")
+
+printf 'Igor Linux gaming tools\n\n'
+if ((${#official[@]} + ${#aur[@]} == 0)); then
+    printf 'Everything is already installed.\n'
+    exit 0
+fi
+if ((${#official[@]})); then
+    printf 'Missing, from the Arch repositories:\n  %s\n' "${official[*]}"
+    printf 'This also installs pending system updates, because Arch does not support partial upgrades.\n\n'
+fi
+((${#aur[@]} == 0)) || printf 'Missing, from the AUR (community packages, built on this PC):\n  %s\n\n' "${aur[*]}"
+read -r -p 'Continue? [y/N] ' answer
+[[ $answer == [yY]* ]] || { printf 'Nothing was changed.\n'; exit 0; }
+
+if ((${#official[@]})) && ! pacman-conf --config "$pacman_conf" --repo-list | grep -qx multilib; then
+    printf 'Steam needs the multilib repository; enabling it (backup: %s.igor-backup).\n' "$pacman_conf"
+    sudo cp --no-clobber "$pacman_conf" "$pacman_conf.igor-backup"
+    sudo sed -i '/^#\[multilib\]/,+1 s/^#//' "$pacman_conf"
+fi
+((${#official[@]} == 0)) || sudo pacman -Syu --needed "${official[@]}"
+if ((${#aur[@]} == 0)); then
+    :
+elif command -v paru >/dev/null; then
+    paru -S --needed "${aur[@]}" || printf '\nThe AUR packages were not installed; everything else is ready.\n'
+else
+    printf '\nparu is not installed, so these were skipped: %s\n' "${aur[*]}"
+fi
+printf '\nGaming tools are ready.\n'

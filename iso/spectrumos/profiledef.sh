@@ -38,7 +38,6 @@ file_permissions=(
   ["/usr/local/lib/spectrumos/spectrum-installer-backend"]="0:0:755"
   ["/usr/local/lib/spectrumos/spectrum-installer-storage"]="0:0:755"
   ["/usr/local/share/spectrumos/source/install.sh"]="0:0:755"
-  ["/usr/local/share/spectrumos/source/scripts/check-lean-package"]="0:0:755"
   ["/usr/local/share/spectrumos/source/vendor/paru"]="0:0:755"
   ["/root/.gnupg"]="0:0:700"
   ["/usr/local/bin/choose-mirror"]="0:0:755"

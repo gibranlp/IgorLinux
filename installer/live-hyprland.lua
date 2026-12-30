@@ -16,6 +16,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("uwsm app -s s -- awww-daemon")
     hl.exec_cmd("uwsm app -s s -- /usr/lib/spectrumos/wallpaper-restore")
     hl.exec_cmd("uwsm app -s s -- /usr/lib/spectrumos/appearance-sync --apply")
+    hl.exec_cmd("/usr/lib/spectrumos/spectrum-terminal --choose-default")
     hl.exec_cmd("systemctl --user start spectrum-resource-monitor.service spectrum-workspace-layout.service spectrum-shell.service")
     hl.exec_cmd("uwsm app -s s -- /usr/local/bin/spectrum-live-welcome")
 end)
@@ -28,3 +29,8 @@ hl.layer_rule({
     match = { namespace = "^spectrum-live-(bar|network)$" },
     no_anim = true,
 })
+
+-- Un asistente estirado a toda la pantalla se lee mal; estas ventanas flotan a su tamaño.
+for class, size in pairs({ ["dev.spectrumos.Installer"] = { 900, 680 }, ["dev.spectrumos.LiveWelcome"] = { 760, 440 } }) do
+    hl.window_rule({ name = "igor-live-" .. class, match = { class = "^" .. class .. "$" }, float = true, center = true, size = size })
+end

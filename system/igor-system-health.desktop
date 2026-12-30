@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=System Health
+Name[es]=Estado del sistema
+Name[pt_BR]=Saúde do sistema
+Exec=/usr/lib/spectrumos/spectrum-shell-open system-health
+Icon=utilities-system-monitor
+Categories=Settings;

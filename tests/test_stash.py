@@ -3,6 +3,7 @@ import json
 import io
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import tarfile
@@ -33,6 +34,7 @@ class StashIntegrationTests(unittest.TestCase):
             binary.chmod(0o755)
             launcher = root / "stash-open"
             launcher.write_text((ROOT / "scripts/stash-open").read_text().replace("/usr/bin/stash", str(binary)))
+            shutil.copy(ROOT / "scripts/spectrum-terminal", root)
             for name, body in (
                 ("playerctl", "exit 0"),
                 ("hyprctl", 'if [ "$1" = "-j" ]; then printf \'[{"class":"com.spectrumos.stash"}]\'; else printf "%s\\n" "$@" > "$STASH_TEST_FOCUS"; fi'),
@@ -57,6 +59,7 @@ class StashIntegrationTests(unittest.TestCase):
             binary.chmod(0o755)
             launcher = root / "stash-open"
             launcher.write_text((ROOT / "scripts/stash-open").read_text().replace("/usr/bin/stash", str(binary)))
+            shutil.copy(ROOT / "scripts/spectrum-terminal", root)
             for name, body in (
                 ("playerctl", "exit 0"),
                 ("hyprctl", "printf '[]'"),

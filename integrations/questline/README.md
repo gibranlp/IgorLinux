@@ -158,3 +158,18 @@ role, and select **Send invitation**. Questline verifies the key and sends the
 encrypted invitation in the background. Cloud Sync is required. The button is
 available for active private Campaigns and active shared Campaigns where you
 are the Owner. An older compatible CLI opens its terminal invitation form.
+## Dashboard calendar links
+
+Open **Dashboard → Calendar links**, choose a writable Evolution calendar and a
+local Questline project, and select **Link calendar**. Each calendar and project
+can have one active link in the current Questline profile. The link copies
+upcoming calendar events and dated Questline tasks. Tasks appear as all-day
+events in Evolution. Calendar appointments appear as dated tasks in Questline.
+
+A supported repeating event creates one active recurring task. Questline uses
+its daily, weekly, monthly, or yearly task recurrence option, and the calendar
+bridge uses the Evolution rule to adjust the next task date after completion.
+The calendar bridge runs while Igor Shell is active. Linking copies new items
+and retains their identities across refreshes. Changes to existing titles,
+notes, and dates belong to the app where they were made. Unlinking stops new
+copies and keeps the events and tasks already created.

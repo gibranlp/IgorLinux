@@ -1,6 +1,6 @@
 pkgname=igor-desktop
-pkgver=1.1.64
-pkgrel=8
+pkgver=1.1.65
+pkgrel=5
 pkgdesc="Integrated Igor Linux desktop frontends and visual defaults"
 arch=(x86_64)
 url="https://igor.gibranlp.dev"
@@ -8,7 +8,7 @@ license=(MIT OFL-1.1)
 depends=(
     'ukvm>=0.1.0.r21' 'igor-drop>=1.0.1' acl adwaita-cursors alacritty alsa-lib awww blueman bluez bluez-utils brightnessctl cava chromium curl dbus ddcutil evolution evolution-data-server libical fastfetch ffmpeg flatpak gcc-libs glibc gnome-disk-utility gnome-keyring grim gtk-layer-shell gtk3 gvfs gvfs-mtp hyprpicker git
     imagemagick htop hypridle hyprland hyprlock hyprsunset kdeconnect ghostty kvantum kvantum-qt5 libdbusmenu-gtk3 libnotify networkmanager nm-connection-editor noto-fonts noto-fonts-cjk noto-fonts-emoji ntfs-3g numbat pavucontrol pipewire pipewire-alsa pipewire-jack pipewire-pulse
-    playerctl plocate polkit-gnome python python-pillow python-pyqt6-webengine qt5-graphicaleffects qt5-quickcontrols2 qt5-wayland qt5ct qt6-wayland qt6ct 'satty>=0.21' sddm slurp igor-base 'igor-hyprland>=1.0.14-2' igor-plymouth igor-sddm 'igor-theme>=1.0.1' swayimg systemd-libs thunar thunar-archive-plugin thunar-volman tumbler
+    playerctl plocate polkit-gnome python python-pillow python-pyqt6-webengine qt5-graphicaleffects qt5-quickcontrols2 qt5-wayland qt5ct qt6-wayland qt6ct 'satty>=0.21' sddm slurp 'igor-base>=1.0.6' 'igor-hyprland>=1.0.15' igor-plymouth igor-sddm 'igor-theme>=1.0.1' swayimg systemd-libs thunar thunar-archive-plugin thunar-volman tumbler
     tesseract tesseract-data-eng tesseract-data-spa tesseract-data-por zbar
     ttf-jetbrains-mono-nerd ttf-firacode-nerd ttf-sourcecodepro-nerd ttf-cascadia-code-nerd ttf-hack-nerd ttf-ibmplex-mono-nerd ttf-iosevka-nerd ttf-victor-mono-nerd ttf-ubuntu-mono-nerd ttf-meslo-nerd
     ffmpegthumbnailer gst-thumbnailers gst-libav gst-plugins-bad gst-plugins-ugly gnome-epub-thumbnailer poppler qpdf poppler-glib libgsf libgepub libopenraw
@@ -42,7 +42,7 @@ conflicts=(spectrum-desktop eww eww-git wofi waybar dunst)
 replaces=(spectrum-desktop eww eww-git wofi waybar dunst)
 options=(!strip !debug)
 backup=('etc/NetworkManager/conf.d/20-spectrumos.conf' 'etc/samba/smb.conf' 'etc/xdg/mimeapps.list' 'etc/xdg/xdg-terminals.list' 'etc/xdg/fastfetch/config.jsonc')
-_source_revision=763876050dd422de
+_source_revision=50c0e5f1dfd5e426
 _source_version=1.0.0
 _source_root="spectrumos-source-$_source_version"
 _questline_version=2.0.4
@@ -51,7 +51,7 @@ source=("spectrumos-source-$_source_version-$_source_revision.tar.zst"
         "questline-2.0.4-spectrum-fellowship-65abfae46cd1fbd0.tar.zst::https://spectrum.gibranlp.dev/sources/questline-2.0.4-spectrum-fellowship-65abfae46cd1fbd0.tar.zst"
         'questline.LICENSE'
         "stash-$_stash_version-linux-x86_64::https://github.com/gibranlp/stash/releases/download/v$_stash_version/stash-linux-x86_64")
-sha256sums=('6ff7d0528cfa47808f89d11c187d8ec6f0f1ab62eee8de5b568d0eb0eb14e507'
+sha256sums=('8cbff2c8eede3f697e6327580a949beffc2917c43325868dd263f1a79a9b2c53'
             '65abfae46cd1fbd0b3f853b5e9dcd6436f81841a582dc94d4baf77b5fec3ac00'
             '3efed6b0e985fae8682a49dce6785d829e37ce858a799e4b201e59fc14df1daa'
             'da6d036ce30a09176f3acd1df14b84252c3c1044e5d78569b840308dd6ffd8b4')
@@ -86,10 +86,11 @@ check() {
     desktop-file-validate "$_project/system/spectrum-appimages.desktop"
     desktop-file-validate "$_project/system/spectrum-breaks.desktop" "$_project/system/spectrum-services.desktop" "$_project/system/spectrum-default-apps.desktop" "$_project/system/spectrum-webapps.desktop"
     python "$_project/scripts/check-default-apps-ui"
-    for script in "$_project"/scripts/{volume,brightness,theme-menu,waybar-menu,panel,hyprland-menu,font-size-menu,font-family-menu,calculator-menu,network-menu,bluetooth-menu,recorder-menu,waybar-cava,session-menu,keyboard-layout,spectrum-update-run,spectrum-shell,spectrum-shell-launcher,spectrum-shell-open,spectrum-shell-session,spectrum-user-avatar,media-control,questline-open,stash-open,magnet-open}; do
+    for script in "$_project"/scripts/{volume,brightness,theme-menu,waybar-menu,panel,hyprland-menu,font-size-menu,font-family-menu,calculator-menu,network-menu,bluetooth-menu,recorder-menu,waybar-cava,session-menu,keyboard-layout,spectrum-update-run,spectrum-shell,spectrum-shell-launcher,spectrum-shell-open,spectrum-shell-session,spectrum-user-avatar,media-control,questline-open,stash-open,magnet-open,package-cache-clean,gaming-tools-install}; do
         bash -n "$script"
     done
     python -m py_compile "$_project/scripts/favorites-adapter" "$_project/scripts/appimage-adapter" "$_project/scripts/network-adapter" "$_project/scripts/theme-adapter" "$_project/scripts/application-adapter" "$_project/scripts/idle-adapter" "$_project/scripts/lock-ascii" "$_project/scripts/media-adapter" "$_project/scripts/spectrum-shell-tools" "$_project/scripts/spectrum-shell-picker" "$_project/scripts/time-region-adapter" "$_project/scripts/mouse-adapter" "$_project/scripts/audio-recorder" "$_project/scripts/hotkey-adapter" "$_project/scripts/spectrumdrop-adapter" "$_project/scripts/spectrum-breaks" "$_project/scripts/local-services-adapter" "$_project/scripts/default-apps-adapter" "$_project/scripts/thunar-productivity"
+    python -m py_compile "$_project"/scripts/{gaming-system-tune,gaming-adapter,gaming-benchmark,update-risk,health-adapter}
     python -m py_compile "$_project/scripts/spectrum-update-check" "$_project/scripts/stash-update" "$_project/scripts/spectrum-session-profile"
     python -m py_compile "$_project/scripts/system-adapter" "$_project/scripts/brightness-adapter" "$_project/scripts/control-adapter" "$_project/scripts/display-menu" "$_project/scripts/weather-adapter" "$_project/scripts/workspace-layout" "$_project/scripts/waybar-workspace-icons" "$_project/scripts/appearance-sync" "$_project/scripts/legion-rgb-sync" "$_project/scripts/keychron-rgb-sync" "$_project/scripts/win60-rgb-sync" "$_project/scripts/performance-mode" "$_project/scripts/resource-monitor" "$_project/scripts/window-pin-toggle" "$_project/scripts/spectrum-shell-layout" "$_project/scripts/spectrum-gaming-session" "$_project/scripts/questline-adapter" "$_project/scripts/questline-action" "$_project/scripts/questline-widget-state" "$_project/scripts/questline-notifications" "$_project/scripts/questline-sync" "$_project/scripts/questline-sync-control"
     cd "$_project"
@@ -98,6 +99,9 @@ check() {
     python tests/run_calendar_integration.py
     python -m unittest tests.test_productivity_tools
     python tests/run_productivity_widgets.py
+    python tests/run_game_mode_widget.py
+    python -m unittest tests.test_update_risk tests.test_system_health
+    python tests/run_system_widgets.py
     python3 tests/run_corner_widgets.py
     python3 tests/run_multimedia_bar.py
     python3 tests/run_multimedia_status.py
@@ -133,8 +137,8 @@ check() {
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software python3 tests/run_favorites.py
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunner -input tests/qml/tst_AppImages.qml
     python -m unittest \
-        tests.test_stable_updates tests.test_favorites tests.test_flatpak tests.test_bar_style tests.test_gaming_profile tests.test_thunar_actions tests.test_thunar_productivity tests.test_waybar tests.test_wofi tests.test_desktop_cleanup tests.test_network_menu tests.test_spectrum_shell_network tests.test_spectrum_shell_picker tests.test_panel \
-        tests.test_hyprland_menu tests.test_display_menu tests.test_recorder_menu tests.test_eww tests.test_weather tests.test_installer tests.test_lean_session tests.test_default_apps tests.test_rescue_shell tests.test_workspace_layout tests.test_appearance_sync tests.test_legion_rgb_sync tests.test_keychron_rgb_sync tests.test_browser_defaults tests.test_performance_mode tests.test_notifications \
+        tests.test_stable_updates tests.test_favorites tests.test_flatpak tests.test_bar_style tests.test_gaming_profile tests.test_gaming_tools tests.test_thunar_actions tests.test_thunar_productivity tests.test_waybar tests.test_wofi tests.test_desktop_cleanup tests.test_network_menu tests.test_spectrum_shell_network tests.test_spectrum_shell_picker tests.test_panel \
+        tests.test_hyprland_menu tests.test_display_menu tests.test_recorder_menu tests.test_eww tests.test_weather tests.test_installer tests.test_light_session tests.test_default_apps tests.test_rescue_shell tests.test_workspace_layout tests.test_appearance_sync tests.test_legion_rgb_sync tests.test_keychron_rgb_sync tests.test_browser_defaults tests.test_performance_mode tests.test_notifications \
         tests.test_font_size_menu tests.test_font_family_menu tests.test_theme_menu tests.test_idle_adapter tests.test_hyprland_config tests.test_calculator_menu tests.test_resource_monitor tests.test_session_monitor tests.test_session_menu tests.test_system_adapter tests.test_spectrum_update_run tests.test_stash_update tests.test_window_pin_toggle tests.test_time_region_adapter tests.test_igor tests.test_shell_idle tests.test_sleep tests.test_desktop_branding tests.test_user_avatar tests.test_questline_adapter tests.test_questline_settings tests.test_questline_bundle tests.test_questline_sound tests.test_questline_widget_state tests.test_media_adapter tests.test_media_control tests.test_fastfetch tests.test_stash tests.test_mouse_adapter tests.test_audio_recorder
     QUESTLINE_TEST_BINARY="$srcdir/questline-$_questline_version-linux-x86_64" python -m unittest tests.test_questline_autosave tests.test_questline_notifications
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunner -input tests/qml/tst_QuestlineTree.qml
@@ -235,9 +239,12 @@ package() {
         volume brightness theme-menu waybar-menu panel hyprland-menu font-size-menu font-family-menu application-menu calculator-menu \
         network-menu bluetooth-menu recorder-menu display-menu appearance-sync legion-rgb-sync keychron-rgb-sync win60-rgb-sync waybar-widgets \
         waybar-cava wallpaper-restore session-menu keyboard-layout spectrum-update-run window-pin-toggle spectrum-browser-defaults \
-        calendar-adapter clipboard-adapter night-color-adapter unified-search-adapter android-mirror webapps-adapter spectrum-webapp spectrumdrop-adapter hotkey-adapter network-adapter system-adapter brightness-adapter control-adapter theme-adapter time-region-adapter mouse-adapter audio-recorder application-adapter app-store-adapter app-store-privileged app-store-paru-bridge idle-adapter screensaver-adapter lock-ascii appimage-adapter favorites-adapter media-adapter media-control weather-adapter workspace-layout waybar-workspace-icons performance-mode resource-monitor spectrum-shell spectrum-shell-launcher spectrum-shell-open spectrum-shell-session spectrum-shell-layout spectrum-gaming-session spectrum-shell-tools spectrum-shell-picker thunar-actions thunar-productivity spectrum-desktop-cleanup spectrum-terminal-config spectrum-user-avatar questline-adapter questline-open questline-action questline-sound questline-widget-state questline-notifications questline-sync questline-sync-control spectrum-update-check stash-update stash-open magnet-open magnet-adapter spectrum-sleep spectrum-focus spectrum-breaks local-services-adapter default-apps-adapter spectrum-session-profile; do
+        calendar-adapter calendar-questline-sync update-risk health-adapter package-cache-clean clipboard-adapter night-color-adapter unified-search-adapter android-mirror webapps-adapter spectrum-webapp spectrumdrop-adapter hotkey-adapter network-adapter system-adapter brightness-adapter control-adapter theme-adapter time-region-adapter mouse-adapter audio-recorder application-adapter app-store-adapter app-store-privileged app-store-paru-bridge idle-adapter screensaver-adapter lock-ascii appimage-adapter favorites-adapter media-adapter media-control weather-adapter workspace-layout waybar-workspace-icons performance-mode resource-monitor spectrum-shell spectrum-shell-launcher spectrum-shell-open spectrum-shell-session spectrum-shell-layout spectrum-gaming-session gaming-system-tune gaming-adapter gaming-benchmark gaming-tools-install spectrum-shell-tools spectrum-shell-picker thunar-actions thunar-productivity spectrum-desktop-cleanup spectrum-terminal spectrum-terminal-config spectrum-user-avatar questline-adapter questline-open questline-action questline-sound questline-widget-state questline-notifications questline-sync questline-sync-control spectrum-update-check stash-update stash-open magnet-open magnet-adapter spectrum-sleep spectrum-focus spectrum-breaks local-services-adapter default-apps-adapter spectrum-session-profile; do
         install -m 0755 "$_project/scripts/$script" "$pkgdir/usr/lib/spectrumos/$script"
     done
+    ln -s ../lib/spectrumos/gaming-benchmark "$pkgdir/usr/bin/igor-benchmark"
+    install -Dm644 -t "$pkgdir/usr/share/spectrumos/gaming" "$_project"/bootstrap/packages/gaming{,.aur}.txt
+    install -Dm644 "$_project/system/systemd/system/igor-gaming.service" "$pkgdir/usr/lib/systemd/system/igor-gaming.service"
     install -Dm755 "$_project/scripts/spectrum-sleep" "$pkgdir/usr/bin/spectrum-sleep"
     install -Dm644 "$_project/docs/sleep.md" "$pkgdir/usr/share/doc/spectrumos/sleep.md"
     local sleep_unit
@@ -269,6 +276,7 @@ package() {
         "$pkgdir/usr/lib/systemd/user/spectrum-resource-monitor.service"
     install -m 0644 "$_project/system/systemd/user/spectrum-questline-notifications.service" \
         "$pkgdir/usr/lib/systemd/user/spectrum-questline-notifications.service"
+    install -m 0644 "$_project"/system/systemd/user/igor-calendar-sync.{service,timer} "$pkgdir/usr/lib/systemd/user/"
     install -m 0644 "$_project/system/systemd/user/spectrum-questline-sync.service" \
         "$pkgdir/usr/lib/systemd/user/spectrum-questline-sync.service"
     install -m 0644 "$_project/system/systemd/user/spectrum-shell.service" \
@@ -300,6 +308,8 @@ package() {
     install -Dm644 "$_project/system/systemd/user/spectrum-clipboard.service" "$pkgdir/usr/lib/systemd/user/spectrum-clipboard.service"
     install -Dm644 "$_project/system/systemd/user/spectrum-night-color.service" "$pkgdir/usr/lib/systemd/user/spectrum-night-color.service"
     install -Dm644 "$_project/system/spectrum-clipboard.desktop" "$pkgdir/usr/share/applications/spectrum-clipboard.desktop"
+    install -Dm644 "$_project/system/igor-game-mode.desktop" "$pkgdir/usr/share/applications/igor-game-mode.desktop"
+    install -m644 "$_project"/system/igor-{system-health,welcome}.desktop "$pkgdir/usr/share/applications/"
     install -Dm644 "$_project/system/spectrum-night-color.desktop" "$pkgdir/usr/share/applications/spectrum-night-color.desktop"
     install -Dm644 "$_project/system/spectrum-webapps.desktop" "$pkgdir/usr/share/applications/spectrum-webapps.desktop"
     install -m 0644 "$_project/system/spectrum-app-store.desktop" "$pkgdir/usr/share/applications/spectrum-app-store.desktop"

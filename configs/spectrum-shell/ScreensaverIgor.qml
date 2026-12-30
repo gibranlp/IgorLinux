@@ -43,18 +43,24 @@ Item {
     Behavior on secondary { ColorAnimation { duration: 1800 } }
     Behavior on blend { ColorAnimation { duration: 1800 } }
 
-    // El viajero camina de parada en parada y descansa en cada una; la cámara va con él.
+    // El viajero se queda en cada parada mientras se cuenta su parte del libro; la cámara va con él.
     readonly property bool atlas: mode === "atlas"
-    readonly property real legLength: 11
     readonly property real stopSpacing: 0.82
-    readonly property int leg: Math.floor(elapsed / legLength)
-    readonly property real legTime: elapsed - leg * legLength
-    readonly property real travelerX: (leg + ease(legTime / 5.6)) * stopSpacing
-    readonly property int currentStop: legTime >= 5.4 ? leg + 1 : leg
+    readonly property var moment: atlas ? Ascii.moment(elapsed) : ({ stop: 0, page: 0, typed: 0, act: 0, walk: 0 })
+    readonly property int currentStop: moment.stop
+    readonly property int page: moment.page
+    readonly property int typed: moment.typed
+    readonly property real travelerX: (currentStop + ease(moment.walk)) * stopSpacing
     readonly property real cameraX: travelerX - width / Math.max(1, height) * 0.46
     readonly property var chapter: storyAt(currentStop)
-    // Las citas se escriben solas al llegar a cada lugar.
-    readonly property int typed: Math.floor(28 * (legTime >= 5.4 ? legTime - 5.4 : leg === 0 ? legTime : legTime + legLength - 5.4))
+    // Parada y página salen del mismo instante; por separado, al cambiar de parada se desfasan.
+    readonly property string pageText: storyAt(moment.stop).pages[moment.page]
+    readonly property string pageProgress: Ascii.progress(moment.stop, moment.page)
+    // La siguiente vez arranca al principio del capítulo que se quedó a medias.
+    property int bookmark: 0
+    readonly property int chapterStop: Ascii.chapterStart(currentStop)
+    signal chapterReached(int stop)
+    onChapterStopChanged: if (running && atlas) chapterReached(chapterStop)
 
     // Matrix: de vez en cuando uno de los chorros baja deletreando la frase.
     readonly property string phrase: "IGOR LINUX"
@@ -174,9 +180,7 @@ Item {
     }
     // Misma curva que routeY en el shader.
     function routeY(x): real { return 0.62 + 0.06 * Math.sin(x * 1.9) + 0.03 * Math.sin(x * 4.3 + 1); }
-    function storyAt(stop): var {
-        return Ascii.story[(stop % Ascii.story.length + Ascii.story.length) % Ascii.story.length];
-    }
+    function storyAt(stop): var { return Ascii.storyAt(stop); }
 
     function ease(value): real {
         const bounded = Math.max(0, Math.min(1, value));
@@ -187,7 +191,7 @@ Item {
         if (animating) elapsed = (elapsed + Math.max(0, Math.min(0.1, seconds))) % 14400;
     }
     onRunningChanged: if (running) {
-        elapsed = 0;
+        elapsed = atlas ? Ascii.arrivals[Ascii.chapterStart(bookmark)] : 0;
         firstOutfit = Math.floor(Math.random() * outfits.length);
         chanceSeed = Math.random();
         wardrobe = shuffled(outfits);
@@ -231,6 +235,9 @@ Item {
                 kind: entry.art
                 growth: entry.growth ?? 1
                 clock: scene.elapsed
+                // Adelante todavía no pasa nada; atrás ya terminó de pasar.
+                active: stop === scene.currentStop
+                act: stop < scene.currentStop ? 99 : active ? scene.moment.act : 0
                 height: scene.height * (["tree", "council"].includes(kind) ? 0.47 : 0.32)
                 width: height
                 x: (worldX - scene.cameraX) * scene.height - width / 2
@@ -241,7 +248,7 @@ Item {
             }
         }
     }
-    // Cada parada conserva su dibujo mientras cruza la pantalla, para no repintarlo.
+    // Cada parada conserva su dibujo mientras cruza la pantalla; solo se anima la que se está contando.
     readonly property int stopsInView: atlas ? Math.ceil(width / Math.max(1, height) / stopSpacing) + 2 : 0
     readonly property int firstStop: Math.floor(cameraX / stopSpacing)
     function stopFor(slot): int {
@@ -418,22 +425,50 @@ Item {
         x: art.width / 2 + orb.x * orb.bend / scene.spaceScale * art.height - width / 2
         y: Math.min(scene.height - height, art.height * (0.5 - (orb.y * orb.bend - orb.reach) / scene.spaceScale) + scene.cellHeight * 0.4)
     }
-    Column {
+    Rectangle {
+        objectName: "screensaver-story"
         visible: scene.atlas
-        x: scene.cellWidth * 5
+        readonly property real margin: scene.cellHeight
+        readonly property real letter: storyMetrics.advanceWidth / Ascii.storyColumns
+        readonly property int columns: Math.max(16, Math.min(Ascii.storyColumns,
+            Math.floor((scene.width - scene.cellWidth * 10 - margin * 2) / letter)))
+        readonly property var lines: Ascii.wrap(scene.pageText, columns)
+        width: Math.ceil(columns * letter) + margin * 2
+        height: storyText.y + Math.max(Ascii.storyRows, lines.length) * storyText.lineHeight + margin * 0.8
+        x: (scene.width - width) / 2
         y: scene.height - height - scene.cellHeight * 3
-        spacing: scene.cellHeight * 0.4
-        Caption { text: "[ QUESTLINE ATLAS // " + scene.chapter.chapter + " ]"; ink: scene.accent }
-        Caption {
-            readonly property bool writing: scene.typed < scene.chapter.lines[0].length
-            text: scene.chapter.lines[0].slice(0, scene.typed) + (writing && scene.elapsed % 1 < 0.5 ? "_" : " ")
-            ink: scene.foreground
+        color: Qt.alpha(scene.background, 0.9)
+        TextMetrics { id: storyMetrics; text: "M".repeat(Ascii.storyColumns); font { family: "DejaVu Sans Mono"; pixelSize: Math.round(scene.cellHeight * 1.8) } }
+        Text {
+            id: storyTitle
+            x: parent.margin
+            y: parent.margin * 0.7
+            width: parent.width - parent.margin * 3 - storyProgress.width
+            elide: Text.ElideRight
+            text: scene.chapter.chapter
+            textFormat: Text.PlainText
+            color: scene.accent
+            font { family: "DejaVu Sans Mono"; pixelSize: storyMetrics.font.pixelSize; bold: true }
         }
-        Caption {
-            text: scene.chapter.lines[1].slice(0, Math.max(0, scene.typed - scene.chapter.lines[0].length))
-                + (scene.elapsed % 1 < 0.5 ? "_" : " ")
-            ink: scene.foreground
-            opacity: scene.typed > scene.chapter.lines[0].length ? 1 : 0
+        Text {
+            id: storyProgress
+            anchors { right: parent.right; rightMargin: parent.margin; verticalCenter: storyTitle.verticalCenter }
+            text: scene.pageProgress
+            textFormat: Text.PlainText
+            color: scene.secondary
+            font { family: "DejaVu Sans Mono"; pixelSize: Math.round(scene.cellHeight * 1.15); bold: true }
+        }
+        Text {
+            id: storyText
+            objectName: "screensaver-story-text"
+            x: parent.margin
+            y: storyTitle.y + storyTitle.height + parent.margin * 0.6
+            text: parent.lines.join("\n").slice(0, scene.typed) + (scene.elapsed % 1 < 0.5 ? "_" : "")
+            textFormat: Text.PlainText
+            color: scene.foreground
+            font { family: "DejaVu Sans Mono"; pixelSize: storyMetrics.font.pixelSize }
+            lineHeightMode: Text.FixedHeight
+            lineHeight: Math.round(font.pixelSize * 1.4)
         }
     }
     FrameAnimation {

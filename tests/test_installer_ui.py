@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import shutil
+import tempfile
 import unittest
 from unittest import mock
 
@@ -28,6 +29,8 @@ class InstallerUITests(unittest.TestCase):
                 {"path": "/dev/nvme0n1", "size": 80 * 1024**3, "model": "Disposable fixture"} ])),
             mock.patch.object(module.SpectrumInstaller, "connected", return_value=True),
             mock.patch.object(module.SpectrumInstaller, "detect_gpu", return_value=5),
+            mock.patch.object(module.SpectrumInstaller, "probe_storage"),
+            mock.patch.object(module.SpectrumInstaller, "hyprland"),
         ]
         for patcher in self.patchers:
             patcher.start()
@@ -87,7 +90,7 @@ class InstallerUITests(unittest.TestCase):
     def test_tips_rotate_and_stop_when_installation_finishes(self):
         self.start_fixture_install()
         first = self.app.tip_body.get_text()
-        self.assertIn("Super + K", first)
+        self.assertIn("Tap Super", first)
         self.assertIn("Planning Council", first)
         self.assertTrue(self.app.rotate_tip())
         self.assertNotEqual(self.app.tip_body.get_text(), first)
@@ -218,8 +221,9 @@ class InstallerUITests(unittest.TestCase):
     def test_back_preserves_fields_and_review_never_starts_installation(self):
         self.app.username.set_text("wizarduser")
         self.app.browser_brave.set_active(True)
-        self.app.lean.set_active(True)
-        self.app.install_mode.set_selected(1)
+        self.app.light.set_active(True)
+        self.assertFalse(self.app.normal.get_active())
+        self.app.methods["erase"].set_active(True)
         with mock.patch.object(self.module.subprocess, "Popen") as process:
             for _ in range(4):
                 self.app.next_step(None)
@@ -234,7 +238,18 @@ class InstallerUITests(unittest.TestCase):
         self.assertEqual(self.app.username.get_text(), "wizarduser")
         self.assertEqual(self.app.password.get_text(), "fixture-password")
         self.assertTrue(self.app.browser_brave.get_active())
-        self.assertTrue(self.app.lean.get_active())
+        self.assertTrue(self.app.light.get_active())
+
+    def test_light_is_suggested_only_on_older_or_small_computers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cpu, memory = Path(directory) / "cpu", Path(directory) / "memory"
+            for flags, kib, older in (("avx", 3900000, True), ("avx", 16000000, True), ("avx avx2", 3900000, True),
+                                      ("avx avx2", 7900000, False)):
+                cpu.write_text(f"flags\t\t: sse4_2 {flags} aes\n")
+                memory.write_text(f"MemTotal:       {kib} kB\n")
+                with self.subTest(flags=flags, kib=kib):
+                    self.assertEqual(self.app.detect_older_pc(cpu, memory), older)
+        self.assertFalse(self.app.detect_older_pc("/nonexistent", "/nonexistent"))
 
     def test_wizard_navigation_is_locked_during_storage_work_and_installation(self):
         self.app.show_step("disk")
@@ -278,8 +293,11 @@ class InstallerUITests(unittest.TestCase):
                 minimum = self.app.window.measure(self.module.Gtk.Orientation.HORIZONTAL, -1)[0]
                 self.assertLessEqual(minimum, 480, (language, name, minimum))
 
-    def test_alongside_is_default_and_cannot_continue_without_reading_disk(self):
-        self.assertEqual(self.app.install_mode.get_selected(), 0)
+    def test_disk_is_read_on_arrival_and_nothing_is_chosen_without_free_space(self):
+        self.assertIsNone(self.app.method())
+        self.app.probe_storage.assert_not_called()
+        self.app.show_step("disk")
+        self.app.probe_storage.assert_called_once()
         self.app.review(None)
         self.assertTrue(self.app.error.get_visible())
         self.assertEqual(self.app.stack.get_visible_child_name(), "disk")
@@ -338,7 +356,7 @@ class InstallerUITests(unittest.TestCase):
 
     def test_partition_choices_and_before_after_summary(self):
         plan = self.ready()
-        self.assertTrue(self.app.extent_dropdown.get_sensitive())
+        self.assertEqual(self.app.method(), "alongside")
         self.assertGreaterEqual(self.app.allocation.get_value_as_int(), 34)
         self.assertEqual(self.app.install_button.get_label(), "Install alongside")
         text = self.app.summary.get_text()
@@ -354,7 +372,9 @@ class InstallerUITests(unittest.TestCase):
             else:
                 layout["free_extents"] = []
             self.app.finish_storage_probe(layout, "")
-            self.assertFalse(self.app.allocation.get_sensitive())
+            self.assertFalse(self.app.methods["alongside"].get_sensitive())
+            self.assertIsNone(self.app.method())
+            self.assertIn("Not available", self.app.method_hints["alongside"].get_text())
             self.app.review(None)
             self.assertTrue(self.app.error.get_visible())
 
@@ -363,11 +383,12 @@ class InstallerUITests(unittest.TestCase):
         self.app.storage_disk_changed()
         self.assertIsNone(self.app.storage_plan)
         self.assertIsNone(self.app.storage_layout)
-        self.assertFalse(self.app.extent_dropdown.get_sensitive())
+        self.assertIsNone(self.app.method())
+        self.assertFalse(self.app.methods["alongside"].get_sensitive())
 
     def test_erase_requires_explicit_mode_and_shows_erase_confirmation(self):
         self.ready()
-        self.app.install_mode.set_selected(1)
+        self.app.methods["erase"].set_active(True)
         self.app.review(None)
         self.assertIsNone(self.app.storage_plan)
         self.assertEqual(self.app.install_button.get_label(), "Erase disk and install")
@@ -382,7 +403,7 @@ class InstallerUITests(unittest.TestCase):
         for alongside in (True, False):
             plan = self.ready(default_boot=False)
             if not alongside:
-                self.app.install_mode.set_selected(1)
+                self.app.methods["erase"].set_active(True)
                 self.app.review(None)
             fake_process = mock.Mock(stdout=iter(["##PROGRESS 100\n"]))
             fake_process.wait.return_value = 0
@@ -404,6 +425,123 @@ class InstallerUITests(unittest.TestCase):
             else:
                 self.assertNotIn("--confirm-plan", arguments)
                 self.assertIn("--confirm-erase", arguments)
+
+    def manual_layout(self):
+        layout = layout_fixture()[1]
+        gib = 1024**3 // 512
+        layout["partitions"] = [{**layout["partitions"][0], "number": number, "path": f"/dev/nvme0n1p{number}", "size": size * gib,
+                                 "fstype": fstype, "partuuid": str(number), "name": "", "label": None}
+                                for number, size, fstype in ((1, 1, None), (2, 40, None), (3, 20, "ext4"), (4, 20, "ntfs"))]
+        layout["free_extents"] = []
+        return layout
+
+    def test_manual_mode_assigns_partitions_and_keeps_home_files(self):
+        self.app.show_step("disk")
+        self.app.finish_storage_probe(self.manual_layout(), "")
+        self.app.methods["manual"].set_active(True)
+        self.assertTrue(self.app.manual_box.get_visible())
+        self.assertFalse(self.app.alongside_box.get_visible())
+        self.app.next_step(None)
+        self.assertIn("Choose a partition", self.app.error.get_text())
+        self.assertEqual([part["number"] for part in self.app.role_parts["root"]], [2])
+        self.app.role_dropdowns["root"].set_selected(1)
+        self.app.role_dropdowns["boot"].set_selected(2)
+        self.app.next_step(None)
+        self.assertIn("only be used once", self.app.error.get_text())
+        self.app.role_dropdowns["boot"].set_selected(1)
+        self.app.role_dropdowns["home"].set_selected(4)
+        self.assertFalse(self.app.keep_home.get_visible())
+        self.app.role_dropdowns["home"].set_selected(3)
+        self.assertTrue(self.app.keep_home.get_active())
+        self.assertEqual(self.app.assignments(), "root=2:format,boot=1:format,home=3:keep")
+        self.app.language_choice.set_selected(1)
+        self.assertEqual(self.app.assignments(), "root=2:format,boot=1:format,home=3:keep")
+        self.app.next_step(None)
+        self.assertEqual(self.app.stack.get_visible_child_name(), "account")
+
+    def test_manual_review_lists_erased_partitions_and_forwards_the_same_plan(self):
+        from tests.test_installer_storage import STORAGE
+        layout = self.manual_layout()
+        self.app.finish_storage_probe(layout, "")
+        self.app.methods["manual"].set_active(True)
+        plan = STORAGE.make_manual_plan(layout, STORAGE.parse_assignments("root=2:format,boot=1:format,home=3:keep"))
+        self.app.finish_storage_plan(plan, "")
+        erased, rest = self.app.summary.get_text().split("Used without erasing")
+        self.assertIn("/dev/nvme0n1p2", erased)
+        self.assertNotIn("/dev/nvme0n1p3", erased)
+        self.assertIn("/dev/nvme0n1p4", rest.split("Not touched")[1])
+        self.assertEqual(self.app.install_button.get_label(), "Erase these partitions and install")
+        with mock.patch.object(self.module.threading, "Thread"):
+            self.app.start_install(None)
+        self.addCleanup(shutil.rmtree, self.app.install_log_path.parent)
+        process = mock.Mock(stdout=iter([]))
+        process.wait.return_value = 0
+        with mock.patch.object(self.module.GLib, "idle_add"), \
+             mock.patch.object(self.module.subprocess, "Popen", return_value=process) as popen:
+            self.app.install_worker()
+        arguments = popen.call_args.args[0]
+        self.assertEqual(arguments[arguments.index("--install-mode") + 1], "manual")
+        self.assertEqual(arguments[arguments.index("--assign") + 1], "boot=1:format,root=2:format,home=3:keep")
+        self.assertIn(plan["confirmation"], arguments)
+        self.assertNotIn("--confirm-erase", arguments)
+
+    def test_disk_without_gpt_can_still_be_erased_or_edited(self):
+        self.app.show_step("disk")
+        self.app.finish_storage_probe(None, "Error: This disk has no GPT partition table. Erase the disk, or create a GPT table in the partition editor")
+        self.assertIn("no GPT", self.app.method_hints["alongside"].get_text())
+        self.assertTrue(self.app.methods["erase"].get_sensitive())
+        self.app.methods["manual"].set_active(True)
+        self.assertTrue(self.app.editor_button.get_sensitive())
+        self.app.next_step(None)
+        self.assertEqual(self.app.stack.get_visible_child_name(), "disk")
+        self.app.methods["erase"].set_active(True)
+        self.app.next_step(None)
+        self.assertEqual(self.app.stack.get_visible_child_name(), "account")
+
+    def test_changing_disk_drops_an_erase_choice(self):
+        self.app.finish_storage_probe(self.manual_layout(), "")
+        self.app.methods["erase"].set_active(True)
+        self.app.storage_disk_changed()
+        self.assertIsNone(self.app.method())
+
+    def test_other_windows_open_beside_the_installer_which_floats_again_after_the_last(self):
+        self.start_fixture_install()
+        watchers = []
+        with mock.patch.object(self.app, "set_tiled") as tiled, \
+             mock.patch.object(self.module.GLib, "idle_add", side_effect=lambda callback, *args: callback(*args)), \
+             mock.patch.object(self.module.threading, "Thread", side_effect=lambda *, target, daemon: mock.Mock(start=lambda: watchers.append(target))), \
+             mock.patch.object(self.module.subprocess, "Popen") as popen:
+            popen.return_value.wait.return_value = 0
+            self.app.open_install_log(None)
+            self.app.open_install_log(None)
+            self.assertEqual(popen.call_count, 1)
+            self.assertEqual(tiled.call_args_list, [mock.call(True)])
+            self.app.open_beside(["other"], lambda failed: None)
+            watchers[0]()
+            self.assertEqual(tiled.call_args_list, [mock.call(True)])
+            watchers[1]()
+            self.assertEqual(tiled.call_args_list, [mock.call(True), mock.call(False)])
+            self.app.open_install_log(None)
+            self.assertEqual(popen.call_count, 3)
+
+    def test_partition_editor_locks_the_page_and_reads_the_disk_again(self):
+        self.app.show_step("disk")
+        self.app.probe_storage.reset_mock()
+        watchers = []
+        with mock.patch.object(self.module.GLib, "idle_add", side_effect=lambda callback, *args: callback(*args)), \
+             mock.patch.object(self.module.threading, "Thread", side_effect=lambda *, target, daemon: mock.Mock(start=lambda: watchers.append(target))), \
+             mock.patch.object(self.module.subprocess, "Popen") as popen:
+            popen.return_value.wait.return_value = 0
+            self.app.open_partition_editor(None)
+            self.assertEqual(popen.call_args.args[0], ["gparted", "/dev/nvme0n1"])
+            self.assertFalse(self.app.navigation.get_sensitive())
+            watchers[0]()
+        self.assertTrue(self.app.navigation.get_sensitive())
+        self.app.probe_storage.assert_called_once()
+
+    def test_keyboard_choice_reaches_the_live_session(self):
+        self.app.keyboard.set_selected(2)
+        self.assertIn('kb_layout = "latam"', self.app.hyprland.call_args.args[0])
 
 
 if __name__ == "__main__":

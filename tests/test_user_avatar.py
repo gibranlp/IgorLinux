@@ -81,7 +81,7 @@ class UserAvatarTests(unittest.TestCase):
             self.assertEqual((appearance / filename).read_bytes(), picture)
 
     def test_full_and_lean_user_setup_generate_avatar_before_theme(self):
-        for extra in ([], ['--lean']):
+        for extra in ([], ['--light']):
             result = subprocess.run(['bash', str(ROOT / 'install.sh'), '--phase', 'user,theme', '--target-user', pwd.getpwuid(os.getuid()).pw_name, *extra],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)

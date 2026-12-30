@@ -220,7 +220,15 @@ action_repair_bootloader() {
     else
         disk=$(lsblk -rno PKNAME "$device" 2>/dev/null | head -n1)
         if [[ -n $disk ]]; then
-            arch-chroot "$target" limine bios-install "/dev/$disk"
+            local bios_partition
+            bios_partition=$(lsblk -nrpo PARTN,PARTTYPE "/dev/$disk" | \
+                awk 'tolower($2) == "21686148-6449-6e6f-744e-656564454649" {print $1; exit}')
+            if [[ -z $bios_partition ]] || ! mountpoint -q "$target/boot"; then
+                printf 'This disk has no BIOS boot partition or separate /boot; it cannot start in BIOS mode.\n' >&2
+            elif arch-chroot "$target" limine bios-install "/dev/$disk" "$bios_partition"; then
+                cp "$target/usr/share/limine/limine-bios.sys" "$target/boot/limine-bios.sys"
+                printf 'Restored the Limine BIOS boot files.\n'
+            fi
         else
             printf 'Could not determine the parent disk of %s.\n' "$device" >&2
         fi

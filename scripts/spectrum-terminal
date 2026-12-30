@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Open Ghostty, or Alacritty when the graphics card cannot run Ghostty."""
+from __future__ import annotations
+
+import ctypes
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+GHOSTTY = "com.mitchellh.ghostty.desktop"
+FALLBACK = "Alacritty.desktop"
+
+
+def supports_opengl_43() -> bool | None:
+    """Try the same context Ghostty needs; None means there was nothing to ask."""
+    if not os.environ.get("WAYLAND_DISPLAY"):
+        return None
+    try:
+        egl = ctypes.CDLL("libEGL.so.1")
+    except OSError:
+        return None
+    pointer, integer = ctypes.c_void_p, ctypes.c_int
+    egl.eglGetPlatformDisplay.restype = egl.eglCreateContext.restype = pointer
+    egl.eglGetPlatformDisplay.argtypes = [ctypes.c_uint, pointer, pointer]
+    egl.eglInitialize.argtypes = [pointer, pointer, pointer]
+    egl.eglChooseConfig.argtypes = [pointer, pointer, pointer, integer, pointer]
+    egl.eglCreateContext.argtypes = [pointer, pointer, pointer, pointer]
+    egl.eglTerminate.argtypes = [pointer]
+    display = egl.eglGetPlatformDisplay(0x31D8, None, None)  # EGL_PLATFORM_WAYLAND_KHR
+    if not display or not egl.eglInitialize(display, None, None):
+        return None
+    try:
+        config, count = pointer(), integer()
+        # EGL_RENDERABLE_TYPE = EGL_OPENGL_BIT
+        wanted = (integer * 3)(0x3040, 0x0008, 0x3038)
+        if not egl.eglBindAPI(0x30A2) or not egl.eglChooseConfig(display, wanted, ctypes.byref(config), 1, ctypes.byref(count)):
+            return False
+        if not count.value:
+            return False
+        # EGL_CONTEXT_MAJOR_VERSION 4, EGL_CONTEXT_MINOR_VERSION 3
+        version = (integer * 5)(0x3098, 4, 0x30FB, 3, 0x3038)
+        return bool(egl.eglCreateContext(display, config, None, version))
+    finally:
+        egl.eglTerminate(display)
+
+
+def ghostty_works() -> bool:
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    cache = Path(runtime) / "spectrumos/ghostty-supported" if runtime else None
+    try:
+        if cache:
+            return cache.read_text() == "yes"
+    except OSError:
+        pass
+    supported = supports_opengl_43()
+    if supported is None:
+        return True
+    if cache:
+        try:
+            cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            cache.write_text("yes" if supported else "no")
+        except OSError:
+            pass
+    return supported
+
+
+def fallback_command(arguments: list[str]) -> list[str]:
+    command = ["alacritty"]
+    for index, argument in enumerate(arguments):
+        if argument == "-e":
+            return command + arguments[index:]
+        name, _, value = argument.partition("=")
+        if name in ("--class", "--title", "--working-directory"):
+            command += [name, value]
+        elif argument == "--wait-after-command=true":
+            command.append("--hold")
+    return command
+
+
+def choose_default() -> None:
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "spectrumos/terminal-fallback"
+    names = [name for name in os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":") if re.fullmatch(r"[a-z0-9_\-]+", name)]
+    path = config / (names[0] + "-xdg-terminals.list" if names else "xdg-terminals.list")
+    if path.is_symlink():
+        return
+    lines = path.read_text().splitlines() if path.exists() else []
+    if ghostty_works():
+        # El disco pudo pasar a otra computadora: Ghostty vuelve sólo si aquí se había cambiado.
+        if not state.exists():
+            return
+        if lines and lines[0] == FALLBACK:
+            lines = lines[1:]
+            if lines:
+                path.write_text("\n".join(lines) + "\n")
+            else:
+                path.unlink()
+        state.unlink()
+    else:
+        current = subprocess.run(["xdg-terminal-exec", "--print-id"], capture_output=True, text=True, timeout=8)
+        if current.stdout.strip().partition(":")[0] != GHOSTTY or not shutil.which("alacritty"):
+            return
+        config.mkdir(parents=True, exist_ok=True)
+        state.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join([FALLBACK] + lines) + "\n")
+        state.touch()
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "xdg-terminal-exec"
+    if cache.is_file():
+        cache.unlink()
+
+
+def main(arguments: list[str]) -> None:
+    if arguments == ["--choose-default"]:
+        choose_default()
+        return
+    command = ["ghostty"] + arguments
+    if not ghostty_works() and shutil.which("alacritty"):
+        command = fallback_command(arguments)
+    os.execvp(command[0], command)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

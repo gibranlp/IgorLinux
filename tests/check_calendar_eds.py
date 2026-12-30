@@ -3,16 +3,20 @@ import json
 import os
 from pathlib import Path
 import runpy
+import sqlite3
 import subprocess
 import sys
 import tempfile
+import uuid
+from datetime import date, datetime, timedelta, timezone
 
 ROOT=Path(__file__).resolve().parents[1]
 if '--session' not in sys.argv:
     with tempfile.TemporaryDirectory(prefix='spectrum-calendar-eds-') as temporary:
         base=Path(temporary)
         environment=dict(os.environ,GSETTINGS_BACKEND='memory',TZ='America/Cancun')
-        for key,name in [('XDG_CONFIG_HOME','config'),('XDG_DATA_HOME','data'),('XDG_CACHE_HOME','cache'),('XDG_RUNTIME_DIR','runtime')]:
+        for key,name in [('XDG_CONFIG_HOME','config'),('XDG_DATA_HOME','data'),('XDG_CACHE_HOME','cache'),('XDG_RUNTIME_DIR','runtime'),
+                         ('XDG_STATE_HOME','state'),('QUESTLINE_STORAGE_DIR','questline')]:
             folder=base/name;folder.mkdir(mode=0o700);environment[key]=str(folder)
         environment.pop('DBUS_SESSION_BUS_ADDRESS',None)
         result=subprocess.run(['dbus-run-session','--',sys.executable,__file__,'--session'],env=environment,capture_output=True,text=True,timeout=40)
@@ -112,4 +116,55 @@ else:
     raise AssertionError('Expected a stale event revision to be rejected')
 assert 'uri' in api['worker']('edit',recurring[1])
 print('Editing, preservation of existing properties, and stale edit rejection verified.')
+repeat = dict(request, date='2026-11-02', title='Every third day', repeat='DAILY', interval=3)
+assert api['worker']('create', repeat)['created']
+occurrences = [row for row in api['read_events'](request['source_uid'], '2026-11')['events']
+               if row['title'] == repeat['title']]
+assert [(row['date'], row['start_text']) for row in occurrences][:3] == [
+    ('2026-11-02', '14:30'), ('2026-11-05', '14:30'), ('2026-11-08', '14:30')], occurrences
+assert len({row['uid'] for row in occurrences}) == 1
+print('Custom recurrence verified against Evolution Data Server.')
+
+bridge=runpy.run_path(str(ROOT/'scripts/calendar-questline-sync'))
+binary=os.environ.get('QUESTLINE_TEST_BINARY','/usr/bin/questline')
+os.environ['SPECTRUM_QUESTLINE_BINARY']=binary
+task_db=Path(os.environ['QUESTLINE_STORAGE_DIR'])/'questline.db'
+task_db.touch()
+subprocess.run([binary,'shell-action','{"action":"status"}'],capture_output=True,timeout=20)
+user,project=str(uuid.uuid4()),str(uuid.uuid4())
+stamp=datetime.now(timezone.utc).isoformat()
+with sqlite3.connect(task_db) as db:
+    db.execute('INSERT INTO users (id,username,class,level,xp,created_at) VALUES (?,?,?,?,?,?)',
+               (user,'Calendar Test','Task Paladin',1,0,stamp))
+    db.execute('INSERT INTO projects (id,name,created_at,updated_at,archived,completed,is_shared) VALUES (?,?,?,?,0,0,0)',
+               (project,'Calendar project',stamp,stamp))
+    profile=runpy.run_path(str(ROOT/'scripts/questline-adapter'))['profile_key'](db)
+source_uid=request['source_uid']
+day=datetime.now(api['local_zone']()).date()+timedelta(days=2)
+native=bridge['task_action'](profile,action='create_task',project_id=project,due_date=day.isoformat(),
+                             title='Weekly from Questline',recurrence='Weekly')['id']
+assert api['create_event'](dict(request,date=day.isoformat(),title='Every third day from Evolution',
+                                repeat='DAILY',interval=3))['created']
+bridge['set_link'](dict(profile=profile,calendar=source_uid,project=project,enabled=True),api['calendar_client'])
+bridge['synchronize']()
+bridge['synchronize']()
+state=bridge['link_state'](profile)
+assert state['links'][0]['status']=='',state
+exported=next(pair for pair in state['pairs'] if pair['task']==native)
+export=client.get_object_sync(exported['event'],None,None)[1]
+assert export.get_summary()=='Weekly from Questline' and export.get_dtstart().is_date()
+assert export.get_first_property(ICal.PropertyKind.RRULE_PROPERTY).get_rrule().get_freq()==ICal.RecurrenceFrequency.WEEKLY_RECURRENCE
+with sqlite3.connect(task_db) as db:
+    imported=db.execute('SELECT id, recurrence FROM tasks WHERE title=? AND NOT completed',('Every third day from Evolution',)).fetchall()
+assert len(imported)==1 and imported[0][1]=='Daily',imported
+bridge['task_action'](profile,action='complete_task',id=imported[0][0])
+bridge['synchronize']()
+with sqlite3.connect(task_db) as db:
+    active=db.execute('SELECT recurrence,substr(due_date,1,10) FROM tasks WHERE title=? AND NOT completed',('Every third day from Evolution',)).fetchall()
+assert active==[('Daily',(day+timedelta(days=3)).isoformat())],active
+linked=bridge['link_state'](profile)
+assert {pair['event'] for pair in linked['pairs']}=={pair['event'] for pair in state['pairs']},linked
+bridge['set_link'](dict(profile=profile,calendar=source_uid,project=project,enabled=False),api['calendar_client'])
+assert bridge['link_state'](profile)==dict(links=[],pairs=[])
+print('Linked calendar and Questline exchange, recurring task rollover, and retry deduplication verified.')
 print(json.dumps(dict(eds_fixture=True,recurrence_exception=True,exdate=True,all_day_exclusive_end=True,source_selection=True,event_uri=True,calendar_objects_unchanged=True)))

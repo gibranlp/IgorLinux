@@ -24,10 +24,10 @@ class ReleaseCheckTests(unittest.TestCase):
         (theme / "src/spectrum_theme/__init__.py").write_text('__version__ = "1.0.0"\n')
         (theme / "PKGBUILD").write_text('pkgver=1.0.0\n')
         (theme / "source.tar").write_bytes(b"source")
-        self.info = 'pkgver = 1.0.0\npkgrel = 2\nsource = source.tar\nsha256sums = ' + hashlib.sha256(b"source").hexdigest() + '\n'
+        self.info = 'pkgname = igor-theme\nreplaces = spectrum-theme\nconflicts = spectrum-theme\npkgver = 1.0.0\npkgrel = 2\nsource = source.tar\nsha256sums = ' + hashlib.sha256(b"source").hexdigest() + '\n'
         (theme / ".SRCINFO").write_text(self.info)
         self.evidence = Mock(return_value={"buildtool":"devtools"})
-        self.repo = {"PACKAGE_NAMES":("spectrum-theme",), "clean_build_evidence":self.evidence, "RepoError":RuntimeError}
+        self.repo = {"PACKAGE_NAMES":("igor-theme",), "PACKAGE_RECIPES":{"igor-theme":"spectrum-theme"}, "clean_build_evidence":self.evidence, "RepoError":RuntimeError}
         self.original_run = runpy.run_path
 
     def check(self, artifacts=False):

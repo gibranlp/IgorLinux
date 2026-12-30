@@ -1,11 +1,20 @@
 post_install() {
     _spectrumos_install_boot_restore
     _spectrumos_enable_legion_audio
+    systemctl preset igor-restore-points.service || true
 }
 
 post_upgrade() {
     _spectrumos_prepare_boot_restore
     _spectrumos_refresh_boot_entry
+    systemctl preset igor-restore-points.service || true
+    if [ -x usr/lib/spectrumos/restore-points ]; then
+        usr/lib/spectrumos/restore-points sync || true
+    fi
+    if [ -x usr/lib/spectrumos/limine-deploy ]; then
+        usr/lib/spectrumos/limine-deploy || true
+        usr/lib/spectrumos/limine-kernel-sync || true
+    fi
     if [ -x usr/lib/spectrumos/limine-appearance-sync ]; then
         usr/lib/spectrumos/limine-appearance-sync --branding-only || true
     fi

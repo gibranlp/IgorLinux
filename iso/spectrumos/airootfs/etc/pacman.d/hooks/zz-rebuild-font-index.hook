@@ -1,0 +1,14 @@
+# remove from airootfs!
+# mkarchiso fija SOURCE_DATE_EPOCH y fontconfig da por bueno el índice que hizo cuando faltaban casi todas las fuentes.
+
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = *
+
+[Action]
+Description = Rebuilding the complete font index...
+When = PostTransaction
+Depends = fontconfig
+Exec = /usr/bin/fc-cache -r -s

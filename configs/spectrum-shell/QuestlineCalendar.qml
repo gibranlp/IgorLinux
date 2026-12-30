@@ -12,14 +12,16 @@ ColumnLayout {
     property var evolution: null
     property Item eventEditorHost: parent
     property bool sourcesExpanded: false
+    property bool linksExpanded: false
     signal eventRequested(var event)
+    signal taskCreationRequested(string day)
     signal evolutionRequested()
     property date today: new Date()
     property date month: new Date(today.getFullYear(), today.getMonth(), 1)
     property string selectedDate: dateKey(today)
     readonly property int offset: (month.getDay() + 6) % 7
     readonly property int daysInMonth: new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
-    readonly property var entries: dueEntries().concat(appointmentEntries()).sort((a,b) =>
+    readonly property var entries: combinedEntries().sort((a,b) =>
         a.date.localeCompare(b.date) || (a.kind === "event" ? a.all_day ? 0 : 1 : 2) - (b.kind === "event" ? b.all_day ? 0 : 1 : 2)
         || (a.start || "").localeCompare(b.start || "") || a.title.localeCompare(b.title))
     readonly property var selectedEntries: entries.filter(item => item.date === selectedDate)
@@ -73,6 +75,15 @@ ColumnLayout {
     }
     function appointmentEntries() {
         return appointments.filter(item => validDate(item.date) && item.uid && item.source_uid).map(item => Object.assign({},item,{kind:"event",title:item.title || qsTranslate("Spectrum", "Untitled appointment"),context:item.calendar || ""}));
+    }
+    function combinedEntries() {
+        const events = appointmentEntries();
+        const visibleDates = new Set(events.map(event => JSON.stringify([event.source_uid, event.uid, event.date])));
+        const taskLinks = new Map((evolution?.taskPairs || []).map(pair => [pair.task, pair]));
+        return dueEntries().filter(item => {
+            const pair = taskLinks.get(item.taskId);
+            return item.stepId || !pair || !visibleDates.has(JSON.stringify([pair.calendar, pair.event, item.date]));
+        }).concat(events);
     }
     function entryColor(item): color {
         return item.kind === "event" && /^#[0-9a-fA-F]{6}$/.test(item.color || "") ? item.color : dueColor(item.date);
@@ -163,6 +174,8 @@ ColumnLayout {
             allDay.checked = event ? event.all_day : false;
             startTime.text = event && !event.all_day ? event.start : "09:00";
             endTime.text = event && !event.all_day ? event.end : "10:00";
+            repeatChoice.currentIndex = 0;
+            repeatInterval.text = "1";
             loadSources();
             visible = true;
             eventTitle.forceActiveFocus();
@@ -289,6 +302,38 @@ ColumnLayout {
                 Accessible.name: placeholderText
                 maximumLength: 512
             }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: !eventEditor.original
+                enabled: !eventEditor.saving
+                EventLabel { text: repeatChoice.currentIndex > 0 ? qsTranslate("Spectrum", "Repeat every") : qsTranslate("Spectrum", "Repeat") }
+                EventField {
+                    id: repeatInterval
+                    objectName: "calendar-repeat-interval"
+                    visible: repeatChoice.currentIndex > 0
+                    Layout.fillWidth: false
+                    Layout.preferredWidth: 62
+                    validator: IntValidator { bottom: 1; top: 999 }
+                    maximumLength: 3
+                    Accessible.name: qsTranslate("Spectrum", "Repeat interval")
+                }
+                FocusChoice {
+                    id: repeatChoice
+                    objectName: "calendar-repeat-unit"
+                    theme: calendar.theme
+                    Layout.fillWidth: true
+                    textRole: "label"
+                    valueRole: "frequency"
+                    Accessible.name: qsTranslate("Spectrum", "Repeat")
+                    model: [
+                        {label: qsTranslate("Spectrum", "Does not repeat"), frequency: ""},
+                        {label: qsTranslate("Spectrum", "Days"), frequency: "DAILY"},
+                        {label: qsTranslate("Spectrum", "Weeks"), frequency: "WEEKLY"},
+                        {label: qsTranslate("Spectrum", "Months"), frequency: "MONTHLY"},
+                        {label: qsTranslate("Spectrum", "Years"), frequency: "YEARLY"}
+                    ]
+                }
+            }
             ThinScrollView {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 60
@@ -328,6 +373,20 @@ ColumnLayout {
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 ShellButton {
+                    objectName: "calendar-new-questline-task"
+                    visible: !eventEditor.original && calendar.questline.available
+                    enabled: !eventEditor.saving
+                    label: qsTranslate("Spectrum", "New Questline task")
+                    fontFamily: calendar.theme.fontFamily
+                    fontSize: calendar.theme.fontSize
+                    backgroundColor: calendar.theme.colors.surface_alt
+                    foregroundColor: calendar.theme.colors.foreground
+                    onClicked: {
+                        eventEditor.close();
+                        calendar.taskCreationRequested(eventEditor.day);
+                    }
+                }
+                ShellButton {
                     enabled: !eventEditor.saving
                     label: qsTranslate("Spectrum", "Cancel")
                     fontFamily: calendar.theme.fontFamily
@@ -340,6 +399,7 @@ ColumnLayout {
                     objectName: "calendar-save-event"
                     enabled: calendar.evolution && !calendar.evolution.busy && (eventEditor.original || sourceChoice.currentIndex >= 0)
                         && eventTitle.text.trim().length > 0 && eventNotes.length <= 4096
+                        && (repeatChoice.currentIndex === 0 || repeatInterval.acceptableInput)
                     label: eventEditor.saving ? qsTranslate("Spectrum", "Saving…") : qsTranslate("Spectrum", "Save event")
                     fontFamily: calendar.theme.fontFamily
                     fontSize: calendar.theme.fontSize
@@ -350,7 +410,8 @@ ColumnLayout {
                         revision: eventEditor.original ? eventEditor.original.revision : "",
                         source_uid: eventEditor.original ? eventEditor.original.source_uid : sourceChoice.currentValue, date: eventEditor.day,
                         title: eventTitle.text, all_day: allDay.checked, start: startTime.text, end: endTime.text,
-                        location: eventLocation.text, notes: eventNotes.text
+                        location: eventLocation.text, notes: eventNotes.text,
+                        repeat: repeatChoice.currentValue, interval: repeatChoice.currentIndex > 0 ? Number(repeatInterval.text) : 1
                     })
                 }
             }
@@ -369,6 +430,16 @@ ColumnLayout {
             foregroundColor: calendar.theme.colors.foreground
             onClicked: calendar.sourcesExpanded = !calendar.sourcesExpanded
         }
+        ShellButton {
+            objectName: "calendar-links-toggle"
+            visible: !!calendar.evolution?.profile
+            label: qsTranslate("Spectrum", "Calendar links") + (calendar.linksExpanded ? " ▴" : " ▾")
+            fontFamily: calendar.theme.fontFamily
+            fontSize: calendar.theme.fontSize
+            backgroundColor: calendar.theme.colors.surface_alt
+            foregroundColor: calendar.theme.colors.foreground
+            onClicked: calendar.linksExpanded = !calendar.linksExpanded
+        }
         Item { Layout.fillWidth: true }
         ShellButton {
             objectName: "calendar-open-evolution"
@@ -378,6 +449,92 @@ ColumnLayout {
             backgroundColor: calendar.theme.colors.surface_alt
             foregroundColor: calendar.theme.colors.foreground
             onClicked: calendar.evolutionRequested()
+        }
+    }
+    ColumnLayout {
+        visible: calendar.linksExpanded && !!calendar.evolution?.profile
+        Layout.fillWidth: true
+        spacing: 6
+        EventLabel {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTranslate("Spectrum", "Link a calendar to a local Questline project to copy upcoming appointments and dated tasks both ways.")
+            color: calendar.theme.colors.muted
+        }
+        FocusChoice {
+            id: linkCalendar
+            objectName: "calendar-link-calendar"
+            theme: calendar.theme
+            Layout.fillWidth: true
+            model: calendar.evolution?.calendars || []
+            textRole: "name"
+            valueRole: "uid"
+            currentIndex: -1
+            displayText: currentIndex < 0 ? qsTranslate("Spectrum", "Choose a calendar") : currentText
+            Accessible.name: qsTranslate("Spectrum", "Calendar")
+        }
+        FocusChoice {
+            id: linkProject
+            objectName: "calendar-link-project"
+            theme: calendar.theme
+            Layout.fillWidth: true
+            model: (calendar.questline.campaigns || []).filter(project => !project.is_shared)
+            textRole: "name"
+            valueRole: "id"
+            currentIndex: -1
+            displayText: currentIndex < 0 ? qsTranslate("Spectrum", "Choose a Questline project") : currentText
+            Accessible.name: qsTranslate("Spectrum", "Questline project")
+        }
+        ShellButton {
+            objectName: "calendar-link-save"
+            label: qsTranslate("Spectrum", "Link calendar")
+            enabled: !!calendar.evolution?.profile && !calendar.evolution.busy
+                && linkCalendar.currentIndex >= 0 && linkProject.currentIndex >= 0
+            fontFamily: calendar.theme.fontFamily
+            fontSize: calendar.theme.fontSize
+            backgroundColor: calendar.theme.colors.accent
+            foregroundColor: calendar.theme.colors.background || calendar.theme.colors.surface
+            onClicked: calendar.evolution.setLink(linkCalendar.currentValue, linkProject.currentValue, true)
+        }
+        EventLabel {
+            Layout.fillWidth: true
+            visible: text.length > 0
+            wrapMode: Text.Wrap
+            text: calendar.evolution?.linkError || ""
+        }
+        Repeater {
+            model: calendar.evolution?.calendarLinks || []
+            RowLayout {
+                required property var modelData
+                Layout.fillWidth: true
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    EventLabel {
+                        Layout.fillWidth: true
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        text: (calendar.evolution.calendars.find(item => item.uid === modelData.calendar)?.name || qsTranslate("Spectrum", "Unavailable calendar"))
+                            + " · " + ((calendar.questline.campaigns || []).find(item => item.id === modelData.project)?.name || qsTranslate("Spectrum", "Unavailable project"))
+                    }
+                    EventLabel {
+                        Layout.fillWidth: true
+                        visible: !!modelData.status
+                        wrapMode: Text.Wrap
+                        color: calendar.theme.colors.muted
+                        text: modelData.status === "pending" ? qsTranslate("Spectrum", "More items will sync shortly.")
+                            : qsTranslate("Spectrum", "Could not sync this link. Check the calendar and project.")
+                    }
+                }
+                ShellButton {
+                    label: qsTranslate("Spectrum", "Unlink")
+                    enabled: !calendar.evolution.busy
+                    fontFamily: calendar.theme.fontFamily
+                    fontSize: calendar.theme.fontSize
+                    backgroundColor: calendar.theme.colors.surface_alt
+                    foregroundColor: calendar.theme.colors.foreground
+                    onClicked: calendar.evolution.setLink(modelData.calendar, modelData.project, false)
+                }
+            }
         }
     }
     Flow {

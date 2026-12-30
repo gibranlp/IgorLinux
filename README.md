@@ -81,7 +81,7 @@ Wallpaper colors carry through the shell, widgets, terminals, notifications, and
 
 ## Three homegrown apps. One adventuring party.
 
-**Stash, Questline, and UKVM are included in both Full and Lean installations.** Their desktop integration is part of Igor Linux, not a post-install scavenger hunt.
+**Stash, Questline, and UKVM are included in both the Normal and Light versions.** Their desktop integration is part of Igor Linux, not a post-install scavenger hunt.
 
 ### Stash — the soundtrack to the side quest
 
@@ -143,9 +143,9 @@ Fair compensation, according to Igor.
 
 ## An equipped desktop, with room for more loot
 
-Both Full and Lean include **Thunar, File Roller, VLC, Swayimg, Evolution, KDE Connect, Kitty, Alacritty, Blueman, GNOME Disks, Pavucontrol**, system utilities, and the three homegrown apps. Thunar handles archives, removable drives, Android MTP, image conversions, and merging multiple PDFs into a new file.
+Both versions include **Thunar, File Roller, VLC, Swayimg, Evolution, KDE Connect, Kitty, Alacritty, Blueman, GNOME Disks, Pavucontrol**, system utilities, and the three homegrown apps. Thunar handles archives, removable drives, Android MTP, image conversions, and merging multiple PDFs into a new file.
 
-**Full** adds printing and network-sharing tools, Transmission CLI, Vesktop, and Gowall. **Lean** keeps the core desktop and skips those extras. **Google Chrome, Brave, and Zen Browser are optional installer selections**. The developer profile adds tools such as Git, Neovim, Rust tooling, CMake, Python, and ripgrep; choose profiles to suit your workflow.
+Printing, network sharing, Transmission CLI, Vesktop, and Gowall come with both. **Light** starts without blur, shadows, or file indexing, and the installer suggests it on older PCs. **Google Chrome, Brave, and Zen Browser are optional installer selections**. The developer profile adds tools such as Git, Neovim, Rust tooling, CMake, Python, and ripgrep; choose profiles to suit your workflow.
 
 ### Flatpak and AppImages belong here too
 
@@ -212,9 +212,9 @@ Game compatibility depends on drivers, Proton, and anti-cheat support. Calling e
 
 ## Download, install, update
 
-Download the **Igor Linux 1.3-r1 x86_64 ISO** and its SHA-256 checksum from the [download page](https://igor.gibranlp.dev/#download). Boot the live USB to explore the desktop before installing.
+Download the **Igor Linux 1.3 x86_64 ISO** and its SHA-256 checksum from the [download page](https://igor.gibranlp.dev/#download). Boot the live USB to explore the desktop before installing.
 
-The installer offers Full/Lean selection, hardware profiles, **Btrfs**, and the **Limine** bootloader. Both editions include the desktop, widgets, Stash, Questline, and UKVM.
+The installer offers Normal/Light selection, hardware profiles, **Btrfs**, and the **Limine** bootloader. Both versions include the desktop, widgets, Stash, Questline, and UKVM.
 
 **Dual boot with Windows or another Linux:** choose **Install alongside** to install Igor Linux in unallocated space on a **UEFI/GPT** disk. You need **at least 34 GiB of unallocated space**. Existing partitions are preserved; the installer does **not resize existing filesystems**, so prepare the unallocated space before installing. You can also explicitly choose to erase a disk for a fresh installation. Back up important files before installation.
 

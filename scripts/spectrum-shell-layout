@@ -28,7 +28,9 @@ def set_automatic_override(suppressed):
         marker.unlink(missing_ok=True)
 
 
-GAMING_OPTIONS = {"power", "animations", "blur", "transparency", "desktop", "sounds", "hydration", "igor"}
+GAMING_OPTIONS = {"power", "animations", "blur", "transparency", "desktop", "sounds", "hydration", "igor", "display", "tearing"}
+# El tearing baja la latencia a cambio de imagen partida, así que empieza apagado.
+OPT_IN_GAMING_OPTIONS = {"tearing"}
 TOGGLE_SETTINGS = {
     "set-logo": "desktop_logo_enabled",
     "set-quote": "desktop_quote_enabled",
@@ -61,7 +63,8 @@ def main():
             "bar_position": position if position in ("top", "bottom", "left", "right") else "left",
             "bar_style": data.get("bar_style") if data.get("bar_style") in ("full", "islands") else "full",
             "gaming_enabled": data.get("gaming_enabled", False) is True,
-            "gaming_options": {key: gaming_options.get(key) is not False for key in sorted(GAMING_OPTIONS)},
+            "gaming_options": {key: gaming_options.get(key) is True if key in OPT_IN_GAMING_OPTIONS
+                               else gaming_options.get(key) is not False for key in sorted(GAMING_OPTIONS)},
             "bar_profile": profile if profile in profiles else "standard",
             "bar_profiles": {name: value for name, value in per_monitor.items()
                              if isinstance(name, str) and name and value in profiles},

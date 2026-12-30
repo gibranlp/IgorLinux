@@ -1,3 +1,5 @@
+import json
+import os
 import subprocess
 import tempfile
 import tarfile
@@ -43,6 +45,8 @@ class SpectrumosRestoreHookTests(unittest.TestCase):
                     (root / "etc/spectrumos/boot-ownership").write_text(ownership)
                 (top / "@/current-root").write_text("keep")
                 (snapshot / "restored-root").write_text("snapshot")
+                (snapshot / "var/lib/pacman").mkdir(parents=True)
+                (snapshot / "var/lib/pacman/db.lck").touch()
                 boot.mkdir()
                 (boot / ".spectrumos-boot-owner").write_text("wrong" if scenario == "wrong-marker" else "root-id")
                 (boot / "current-kernel").write_text("keep")
@@ -90,10 +94,44 @@ spectrumos_perform_rescue "$2" "$3" 20261025T000000Z
                     self.assertTrue((top / "@/restored-root").is_file())
                     self.assertTrue((boot / "restored-kernel").is_file())
                     self.assertFalse((boot / "current-kernel").exists())
+                    self.assertFalse((top / "@/var/lib/pacman/db.lck").exists())
+                    record = json.loads((top / "@/var/lib/spectrumos/last-boot-restore.json").read_text())
+                    self.assertEqual((record["status"], record["restored_from"]), ("restored", "20261025T000000Z"))
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertTrue((top / "@/current-root").is_file())
                     self.assertEqual((boot / "current-kernel").read_text(), "keep")
+
+    def run_hook(self, *, target, mounted, modules):
+        with tempfile.TemporaryDirectory() as temporary:
+            top = Path(temporary) / "top"
+            make_restore_point(top / "@snapshots/spectrumos", "20261025T000000Z")
+            if modules:
+                (top / "@/usr/lib/modules/test").mkdir(parents=True)
+            script = HOOK.read_text().replace("/run/spectrumos-restore-", temporary + "/") + '''
+getarg() { echo "$TARGET"; }
+mount() { :; }
+umount() { :; }
+sync() { :; }
+uname() { echo test; }
+mountpoint() { [ "$MOUNTED" = 1 ]; }
+spectrumos_perform_rescue() { echo performed; }
+reboot() { echo restarted; }
+run_hook
+'''
+            result = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=True,
+                                    env={**os.environ, "TARGET": target, "MOUNTED": str(int(mounted))})
+            return result.stdout.splitlines()
+
+    def test_restarts_only_when_the_restored_root_needs_another_kernel(self):
+        self.assertIn("restarted", self.run_hook(target="20261025T000000Z", mounted=True, modules=False))
+        self.assertNotIn("restarted", self.run_hook(target="20261025T000000Z", mounted=True, modules=True))
+        # Sin /boot restaurado, reiniciar podría repetir la misma restauración.
+        self.assertNotIn("restarted", self.run_hook(target="latest", mounted=False, modules=False))
+
+    def test_a_chosen_point_needs_its_boot_files(self):
+        self.assertNotIn("performed", self.run_hook(target="20261025T000000Z", mounted=False, modules=True))
+        self.assertIn("performed", self.run_hook(target="latest", mounted=False, modules=True))
 
     def test_install_hook_includes_the_mountpoint_check_used_at_runtime(self):
         content = INSTALL_HOOK.read_text(encoding="utf-8")

@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""System side of Gaming mode, run as root by igor-gaming.service.
+
+`start` records the current values and applies ours; `stop` puts back only
+what still holds our value, so a change made meanwhile is respected.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+
+STATE = Path("/run/igor-gaming/state.json")
+PROC_SYS = Path("/proc/sys")
+SWAPS = Path("/proc/swaps")
+# Docker, Plex y los demás servicios viven en system.slice; el juego, en user.slice (peso 100).
+WEIGHTS = {"CPUWeight": "20", "IOWeight": "20"}
+
+
+def only_zram() -> bool:
+    try:
+        devices = [line.split()[0] for line in SWAPS.read_text().splitlines()[1:] if line.strip()]
+    except OSError:
+        return False
+    return bool(devices) and all(Path(device).name.startswith("zram") for device in devices)
+
+
+def wanted_sysctls() -> dict[str, str]:
+    values = {"vm/compaction_proactiveness": "0", "vm/watermark_boost_factor": "0"}
+    # Un valor alto solo conviene cuando la swap es RAM comprimida; en disco causaría tirones.
+    if only_zram():
+        values["vm/swappiness"] = "180"
+    return values
+
+
+def read(name: str) -> str | None:
+    try:
+        return (PROC_SYS / name).read_text().strip()
+    except OSError:
+        return None
+
+
+def write(name: str, value: str) -> None:
+    try:
+        (PROC_SYS / name).write_text(value)
+    except OSError as error:
+        print(f"gaming-system-tune: {name}: {error}", file=sys.stderr)
+
+
+def slice_weights() -> dict[str, str]:
+    result = subprocess.run(["systemctl", "show", "system.slice", "-p", ",".join(WEIGHTS)],
+                            capture_output=True, text=True, check=False)
+    pairs = (line.partition("=") for line in result.stdout.splitlines())
+    return {key: "" if value == "[not set]" else value for key, _, value in pairs if key in WEIGHTS}
+
+
+def set_weights(values: dict[str, str]) -> None:
+    if values:
+        subprocess.run(["systemctl", "set-property", "--runtime", "system.slice",
+                        *(f"{key}={value}" for key, value in values.items())], check=False)
+
+
+def start() -> None:
+    sysctls = {name: {"old": old, "new": new} for name, new in wanted_sysctls().items()
+               if (old := read(name)) is not None and old != new}
+    weights = {key: {"old": old, "new": WEIGHTS[key]} for key, old in slice_weights().items() if old != WEIGHTS[key]}
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps({"sysctls": sysctls, "weights": weights}))
+    for name, change in sysctls.items():
+        write(name, change["new"])
+    set_weights({key: change["new"] for key, change in weights.items()})
+
+
+def stop() -> None:
+    try:
+        state = json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        return
+    for name, change in state["sysctls"].items():
+        if read(name) == change["new"]:
+            write(name, change["old"])
+    current = slice_weights()
+    set_weights({key: change["old"] for key, change in state["weights"].items() if current.get(key) == change["new"]})
+    STATE.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] not in (["start"], ["stop"]):
+        raise SystemExit("Usage: gaming-system-tune start|stop")
+    start() if sys.argv[1] == "start" else stop()

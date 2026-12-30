@@ -1,0 +1,8 @@
+[Unit]
+Description=Check linked Evolution calendars and Questline projects
+PartOf=spectrum-shell.service
+
+[Timer]
+OnActiveSec=5s
+OnUnitInactiveSec=30s
+AccuracySec=3s

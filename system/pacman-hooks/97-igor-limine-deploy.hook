@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = limine
+
+[Action]
+Description = Updating the installed Limine boot loader...
+When = PostTransaction
+Exec = /usr/lib/spectrumos/limine-deploy

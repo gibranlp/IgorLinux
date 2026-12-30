@@ -21,6 +21,15 @@ def result(returncode=0, stdout="", stderr=""):
 
 
 class SpectrumDoctorTests(unittest.TestCase):
+    def test_rewritten_identical_files_are_not_reported_as_changed(self):
+        changed = SPECTRUM.contents_changed
+        dates = "warning: igor-base: /usr/bin/spectrum (Modification time mismatch)\n"
+        counted = "igor-base: 123 total files, 1 altered files\n"
+        self.assertFalse(changed(result(stdout="igor-base: 123 total files, 0 altered files\n")))
+        self.assertFalse(changed(result(stdout=counted, stderr=dates)))
+        self.assertTrue(changed(result(stdout=counted, stderr=dates + "warning: igor-base: /usr/bin/spectrum (SHA256 checksum mismatch)\n")))
+        self.assertTrue(changed(result(stdout=counted)))
+
     def test_package_integrity_detects_pacman_summary_even_with_success_exit(self):
         def run(command):
             if command[:2] == ["pacman", "-Qkk"] and command[-1] == "igor-sddm":

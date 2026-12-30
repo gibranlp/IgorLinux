@@ -22,6 +22,9 @@ PanelWindow {
     property bool planReady: false
     property string planText: ""
     property string planError: ""
+    property var risks: []
+    property string riskError: ""
+    signal goBackRequested()
     readonly property var stableStatus: theme.stableUpdates
     readonly property int stableUpdateCount: !theme.checkingStableUpdates && stableStatus
         && !stableStatus.error && stableStatus.checked_at && stableStatus.eligible
@@ -29,6 +32,11 @@ PanelWindow {
 
     function refresh(): void {
         if (theme.checkStableUpdates) theme.checkStableUpdates();
+        if (!riskProcess.running) {
+            risks = [];
+            riskError = "";
+            riskProcess.exec([backendDir + "/update-risk", "--json", "--refresh"]);
+        }
         if (planProcess.running)
             return;
         ready = false;
@@ -42,7 +50,7 @@ PanelWindow {
         if (!ready || planProcess.running)
             return;
         expanded = false;
-        ApplicationLaunch.start(["uwsm", "app", "-t", "scope", "--", "ghostty", "--wait-after-command=true", "-e", backendDir + "/spectrum-update-run", mode]);
+        ApplicationLaunch.start(["uwsm", "app", "-t", "scope", "--", backendDir + "/spectrum-terminal", "--wait-after-command=true", "-e", backendDir + "/spectrum-update-run", mode]);
     }
 
     screen: targetScreen
@@ -90,7 +98,27 @@ PanelWindow {
         }
     }
 
-    MouseArea { anchors.fill: parent; onClicked: panel.expanded = false }
+    Process {
+        id: riskProcess
+        stdout: StdioCollector { onStreamFinished: {
+            try {
+                const result = JSON.parse(text);
+                panel.risks = result.risks || [];
+                panel.riskError = result.error || "";
+            } catch (error) { panel.riskError = qsTranslate("Spectrum", "Could not look for known problems."); }
+        } }
+    }
+
+    property rect guideArea: Qt.rect(0, 0, 0, 0)
+    mask: Region {
+        item: backdrop
+        Region {
+            x: panel.guideArea.x; y: panel.guideArea.y
+            width: panel.guideArea.width; height: panel.guideArea.height
+            intersection: Intersection.Subtract
+        }
+    }
+    MouseArea { id: backdrop; anchors.fill: parent; onClicked: panel.expanded = false }
 
     DockedSurface {
         dockTheme: panel.theme
@@ -189,6 +217,43 @@ PanelWindow {
                 ColumnLayout {
                     width: updateScroll.availableWidth
                     spacing: 13
+                    Text {
+                        objectName: "update-risk-status"
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        text: riskProcess.running ? qsTranslate("Spectrum", "Looking for known problems…") : panel.riskError
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: panel.theme.colors.muted
+                        font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
+                    }
+                    Repeater {
+                        model: panel.risks
+                        Rectangle {
+                            id: riskCard
+                            required property var modelData
+                            objectName: "update-risk-" + modelData.id
+                            Layout.fillWidth: true
+                            implicitHeight: riskText.implicitHeight + 20
+                            radius: 12
+                            color: panel.theme.colors.surface_alt
+                            Text {
+                                id: riskText
+                                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 12 }
+                                text: (riskCard.modelData.level === "caution" ? "!  " : "") + riskCard.modelData.title + "\n" + riskCard.modelData.detail
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                color: riskCard.modelData.level === "caution" ? panel.theme.colors.foreground : panel.theme.colors.muted
+                                font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: /^https:\/\/archlinux\.org\//.test(riskCard.modelData.link || "")
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: Qt.openUrlExternally(riskCard.modelData.link)
+                            }
+                        }
+                    }
                     UpdatePackageList {
                         objectName: "update-package-list"
                         Layout.fillWidth: true
@@ -227,6 +292,16 @@ PanelWindow {
                 backgroundColor: panel.theme.colors.surface_alt
                 foregroundColor: panel.theme.colors.foreground
                 onClicked: panel.refresh()
+            }
+            ShellButton {
+                objectName: "update-go-back"
+                Layout.fillWidth: true
+                label: qsTranslate("Spectrum", "Go back to before an update")
+                fontFamily: panel.theme.fontFamily
+                fontSize: panel.theme.fontSize
+                backgroundColor: panel.theme.colors.surface_alt
+                foregroundColor: panel.theme.colors.foreground
+                onClicked: { panel.expanded = false; panel.goBackRequested(); }
             }
             Repeater {
                 model: [{ label: qsTranslate("Spectrum", "Update everything"), mode: "all" }, { label: qsTranslate("Spectrum", "Update Arch + Igor Linux packages"), mode: "official" }]

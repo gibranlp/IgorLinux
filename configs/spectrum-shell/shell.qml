@@ -25,7 +25,6 @@ ShellRoot {
     readonly property string palettePath: Quickshell.env("SPECTRUM_SHELL_PALETTE") || (cacheHome + "/spectrumos/theme/current/palette.json")
     readonly property string fontPath: cacheHome + "/spectrumos/theme/current/kitty.conf"
     readonly property bool liveSession: Quickshell.env("SPECTRUM_LIVE_SESSION") === "1"
-    readonly property bool leanMode: Quickshell.env("SPECTRUM_LEAN_MODE") === "1"
     property string desktopQuoteWallpaper: ""
     property int desktopQuoteWallpaperChanges: 0
     readonly property string desktopQuote: DesktopQuotes.forDate(desktopQuoteClock.date, desktopQuoteWallpaperChanges)
@@ -205,7 +204,7 @@ ShellRoot {
     IgorBridge {
         id: igorRoutine
         visitsEnabled: shell.igorEnabled && !screensaver.active
-            && (!shell.gamingActive || (gamingSupported && !shell.leanMode && shell.gamingOptions.igor !== false))
+            && (!shell.gamingActive || (gamingSupported && shell.gamingOptions.igor !== false))
         available: monitorNames.length > 0
         monitorNames: {
             const target = gaming ? shell.barForGamingIgor() : null;
@@ -213,7 +212,7 @@ ShellRoot {
         }
         blockedMonitors: bars.instances.filter(bar => bar.igorSuppressed).map(bar => bar.modelData.name)
         suppressed: monitorNames.every(name => blockedMonitors.includes(name))
-        gaming: shell.gamingActive && !shell.leanMode && shell.gamingOptions.igor !== false
+        gaming: shell.gamingActive && shell.gamingOptions.igor !== false
         onMonitorNamesChanged: {
             if (gaming)
                 Qt.callLater(relocateGamingVisit);
@@ -250,7 +249,7 @@ ShellRoot {
         if (!layoutActionProcess.running)
             layoutActionProcess.exec([backend("spectrum-shell-layout"), "set-gaming-option", key, enabled ? "on" : "off"]);
     }
-    readonly property bool animationsEnabled: !(gamingActive && gamingOptions.animations !== false) && !leanMode
+    readonly property bool animationsEnabled: !(gamingActive && gamingOptions.animations !== false)
     property string barProfile: "standard"
     property var barProfiles: ({})
     readonly property bool barVisible: !shell.gamingDesktopHidden && barProfile !== "minimal" && barProfile !== "gaming"
@@ -303,19 +302,29 @@ ShellRoot {
         id:questlineNotificationActions
         backendDir:shell.backendDir
         onFinished:(job,result)=> {
+            const item=Array.from(notificationServer.trackedNotifications.values).find(item=>item.id===job.notificationId);
+            const saved=shell.notificationHistory.find(item=>item.notificationId===job.notificationId);
+            const current=saved || item;
+            if (current && NotificationStyle.token(current)!==job.reminder_token) return;
             shell.setNotificationBusy(job.notificationId,false);
             if (job.action!=="drink_water") return;
             if (result.error) {
                 for(let i=0;i<toastModel.count;i++) if(toastModel.get(i).notificationId===job.notificationId) toastModel.setProperty(i,"body",toastModel.get(i).body+"\n"+result.error);
+                if (saved) shell.updateNotificationHistory(job.notificationId, {body:saved.body+"\n"+result.error});
                 gamingHydration.showError(job.notificationId);
                 return;
             }
-            const item=Array.from(notificationServer.trackedNotifications.values).find(item=>item.id===job.notificationId);
+            shell.updateNotificationHistory(job.notificationId, {actionClosed:true});
             if(item)item.dismiss();
         }
     }
     function setNotificationBusy(id,busy): void {
         for(let i=0;i<toastModel.count;i++) if(toastModel.get(i).notificationId===id) toastModel.setProperty(i,"actionBusy",busy);
+        shell.updateNotificationHistory(id,{actionBusy:busy});
+    }
+    function updateNotificationHistory(id,patch): void {
+        shell.notificationHistory = shell.notificationHistory.map(item =>
+            item.notificationId === id ? Object.assign({},item,patch) : item);
     }
     function expireNotification(id): void {
         const notification = Array.from(notificationServer.trackedNotifications.values).find(item => item.id === id);
@@ -348,16 +357,19 @@ ShellRoot {
     }
     function invokeNotificationAction(id,identifier): void {
         const item=Array.from(notificationServer.trackedNotifications.values).find(item=>item.id===id);
-        if(!item)return;
-        if(identifier==="spectrum-open-updates" && NotificationStyle.isStableUpdate(item)) {
+        const saved=shell.notificationHistory.find(item=>item.notificationId===id);
+        const notification=saved || item;
+        if(!notification || !NotificationStyle.historyActionEnabled(notification,identifier,!!item))return;
+        if(identifier==="spectrum-open-updates" && NotificationStyle.isStableUpdate(notification)) {
             openOnFocused("openUpdates");
-            item.dismiss();
-        } else if (identifier === "spectrum-open-android-mirror" && NotificationStyle.isIncomingPhoneCall(item)) {
+            shell.notificationHistory = shell.notificationHistory.filter(entry => entry.notificationId !== id);
+            if(item)item.dismiss();
+        } else if (identifier === "spectrum-open-android-mirror" && item && NotificationStyle.isIncomingPhoneCall(item)) {
             shell.openAndroidMirrorForCall();
-        } else if(identifier==="questline-drink" && NotificationStyle.kind(item)==="hydration") {
+        } else if(identifier==="questline-drink" && NotificationStyle.kind(notification)==="hydration") {
             setNotificationBusy(id,true);
-            questlineNotificationActions.enqueue("drink_water",id,NotificationStyle.token(item));
-        } else {
+            questlineNotificationActions.enqueue("drink_water",id,NotificationStyle.token(notification));
+        } else if(item) {
             const action=Array.from(item.actions || []).find(action=>action.identifier===identifier);
             if(action)action.invoke();
         }
@@ -383,8 +395,10 @@ ShellRoot {
     function closeNotification(notification, reason): void {
         shell.removeNotificationToasts(notification.id);
         if (notification.transient) shell.notificationHistory = shell.notificationHistory.filter(item => item.notificationId !== notification.id);
-        if (NotificationStyle.kind(notification) === "hydration" && reason !== NotificationCloseReason.Expired)
+        if (NotificationStyle.kind(notification) === "hydration" && reason !== NotificationCloseReason.Expired) {
+            shell.updateNotificationHistory(notification.id, {actionClosed:true});
             questlineNotificationActions.enqueue("dismiss_hydration_reminder", notification.id, NotificationStyle.token(notification));
+        }
     }
 
     HydrationReminderGuard {
@@ -442,10 +456,16 @@ ShellRoot {
             for(const old of Array.from(notificationServer.trackedNotifications.values)) {
                 if(old.id!==id && NotificationStyle.kind(old)==="hydration") old.expire();
             }
+            shell.notificationHistory = shell.notificationHistory.map(item => item.notificationId !== id && NotificationStyle.kind(item) === "hydration"
+                ? Object.assign({},item,{actionClosed:true}) : item);
         }
         const actions=JSON.stringify(NotificationStyle.actions(notification));
         const archived = NotificationStyle.snapshot(notification, shell.notificationIcon(notification));
-        archived.actionsJson = "[]";
+        const previous = shell.notificationHistory.find(item => item.notificationId === id);
+        if (previous && previous.reminderToken === archived.reminderToken) {
+            archived.actionBusy = previous.actionBusy === true;
+            archived.actionClosed = previous.actionClosed === true;
+        }
         shell.notificationHistory=[archived,...shell.notificationHistory.filter(item=>item.notificationId!==id)].slice(0,50);
         const persistent=NotificationStyle.palette(notification,shell.colors).persistent || notification.expireTimeout===0;
         const timeout=notification.expireTimeout>0 ? notification.expireTimeout : 5000;
@@ -583,6 +603,30 @@ ShellRoot {
     function toggleAndroidMirror(): void {
         const target = bars.instances.find(bar => bar.androidMirrorOpen) || focusedBar();
         if (target) target.toggleAndroidMirror();
+    }
+
+    readonly property string guideHiddenFile: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/spectrumos/guide-hidden"
+    readonly property string guideShownFile: Quickshell.env("XDG_RUNTIME_DIR") + "/spectrumos/guide-shown"
+    property bool guideHidden: false
+    property bool guideWaiting: false
+    function setGuideHidden(hidden): void {
+        guideHidden = hidden;
+        Quickshell.execDetached(["sh", "-c", hidden ? 'mkdir -p "${1%/*}" && : > "$1"' : 'rm -f -- "$1"', "sh", guideHiddenFile]);
+    }
+    // La guía sale una vez por sesión hasta que la persona la termine o pida no verla más.
+    Process {
+        running: true
+        command: ["sh", "-c", '[ -e "$1" ] && exit 3; [ -e "$2" ] && exit 4; exit 0', "sh", shell.guideHiddenFile, shell.guideShownFile]
+        onExited: exitCode => {
+            shell.guideHidden = exitCode === 3;
+            shell.guideWaiting = exitCode === 0 && !shell.liveSession;
+        }
+    }
+    Timer {
+        interval: 6000
+        repeat: true
+        running: shell.guideWaiting && !shell.gamingActive && !screensaver.active
+        onTriggered: if (shell.focusedBar()) shell.openOnFocused("toggleWelcome")
     }
 
     function openAndroidMirrorForCall(): void {
@@ -1562,6 +1606,9 @@ ShellRoot {
         function toggleWebApps(): void { shell.openOnFocused("toggleWebApps"); }
         function toggleClipboard(): void { shell.openOnFocused("toggleClipboard"); }
         function toggleNightColor(): void { shell.openOnFocused("toggleNightColor"); }
+        function toggleGameModeWidget(): void { shell.openOnFocused("toggleGameModeWidget"); }
+        function toggleSystemHealth(): void { shell.openOnFocused("toggleSystemHealth"); }
+        function toggleWelcome(): void { shell.openOnFocused("toggleWelcome"); }
         function openUnifiedQuestlineResult(value: string): void {
             const target = shell.focusedBar();
             if (target) target.openUnifiedQuestlineResult(value);
@@ -1828,7 +1875,7 @@ ShellRoot {
                 theme: shell
                 trayItems: SystemTray.items
                 gaming: (shell.gamingDesktopHidden || bar.barProfile === "gaming") && !breakReminders.inputBlocked && !screensaver.active
-                igorAvailable: shell.gamingActive && shell.igorEnabled && igorRoutine.gamingSupported && !shell.leanMode
+                igorAvailable: shell.gamingActive && shell.igorEnabled && igorRoutine.gamingSupported
                 igorEnabled: shell.gamingOptions.igor !== false
                 igorBusy: shell.gamingOptionsBusy
                 onIgorToggleRequested: enabled => shell.setGamingOption("igor", enabled)
@@ -1848,8 +1895,19 @@ ShellRoot {
             readonly property bool updatesOpen: updatePanel.expanded
             readonly property bool igorSuppressed: igorVisitor.blocked
             readonly property var igorArea: igorVisitor.area
+            // Un hueco sólo si la guía no queda debajo del widget que la acompaña.
+            function guideAreaBeside(rect): rect {
+                const guide = welcomePanel.panelGeometry;
+                const clear = rect.x >= guide.x + guide.width || rect.x + rect.width <= guide.x
+                    || rect.y >= guide.y + guide.height || rect.y + rect.height <= guide.y;
+                return welcomePanel.expanded && clear ? guide : Qt.rect(0, 0, 0, 0);
+            }
+            readonly property var guideCompanions: [barWidget, controlCenter, favoritesPanel, appStorePanel, appLauncher, dashboard,
+                screenshotPanel, recorderPanel, audioRecorderPanel, updatePanel, utilityPanel, calculatorPanel,
+                notificationCenter, sessionRail, wallpaperBrowser, pickerPanel, androidMirror]
+                .filter(window => window.expanded && window.screen === bar.modelData)
             readonly property var openWidgetAreas: {
-                const areas = [barWidget, controlCenter, favoritesPanel, appStorePanel, appLauncher, dashboard,
+                const areas = [welcomePanel, barWidget, controlCenter, favoritesPanel, appStorePanel, appLauncher, dashboard,
                     screenshotPanel, recorderPanel, audioRecorderPanel, updatePanel, utilityPanel, calculatorPanel,
                     notificationCenter, sessionRail, wallpaperBrowser, pickerPanel, androidMirror]
                     .filter(window => window.expanded && window.screen === bar.modelData)
@@ -1902,6 +1960,7 @@ ShellRoot {
                     utilityOpen: utilityPanel.expanded, utilityPage: utilityPanel.page, calculatorOpen: calculatorPanel.expanded,
                     calculatorPaired: calculatorPanel.paired, utilityGeometry: utilityPanel.panelGeometry,
                     calculatorGeometry: calculatorPanel.panelGeometry,
+                    welcomeOpen: welcomePanel.expanded, welcomeGeometry: welcomePanel.panelGeometry,
                     updatesOpen: updatePanel.expanded, updatesGeometry: updatePanel.panelGeometry,
                     androidMirrorOpen: androidMirror.expanded, androidMirrorEmbedded: androidMirror.embeddedFrame, androidMirrorInputBlocked: androidMirror.inputBlocked, androidMirrorGeometry: androidMirror.panelGeometry,
                     recorderOpen: recorderPanel.expanded, recorderGeometry: recorderPanel.panelGeometry,
@@ -2007,14 +2066,14 @@ ShellRoot {
                 const methods = {launcher:"toggleLauncher", dashboard:"toggleDashboard", favorites:"toggleFavorites", "app-store":"toggleAppStore",
                     spectrumdrop:"toggleSpectrumDrop", wallpapers:"toggleWallpapers", notifications:"toggleNotifications",
                     screenshot:"toggleScreenshot", recorder:"toggleRecorder", "audio-recorder":"toggleAudioRecorder",
-                    control:"toggleControlCenter", session:"toggleSession", extras:"toggleBarExtras", updates:"toggleUpdates", color:"toggleColorPicker",
+                    control:"toggleControlCenter", session:"toggleSession", extras:"toggleBarExtras", updates:"toggleUpdates", welcome:"toggleWelcome", color:"toggleColorPicker",
                     "color-history":"toggleColorHistory"};
                 if (action === "install" && shell.liveSession) Quickshell.execDetached(["/usr/local/bin/spectrum-installer"]);
                 else if (action === "android-mirror") shell.toggleAndroidMirror();
                 else if (methods[action]) bar[methods[action]]();
                 else if (action === "keep-awake") shell.toggleKeepAwake();
                 else if (action === "ukvm") Quickshell.execDetached(["/usr/bin/spectrum-ukvm"]);
-                else if (["magnet", "questline", "focus", "timer", "breaks", "services", "default-apps", "webapps", "clipboard", "night-color", "search", "calculator", "password", "emoji", "hotkey", "shortcuts"].includes(action)) bar.openUtility(action);
+                else if (["magnet", "questline", "focus", "timer", "breaks", "services", "default-apps", "webapps", "clipboard", "night-color", "game-mode", "system-health", "search", "calculator", "password", "emoji", "hotkey", "shortcuts"].includes(action)) bar.openUtility(action);
                 else if (["appimages", "audio", "brightness", "network", "bluetooth", "displays", "mouse", "typography", "weather", "time", "battery", "igor"].includes(action)) bar.toggleBarWidget(action === "network" ? "wifi" : action);
             }
 
@@ -2059,6 +2118,19 @@ ShellRoot {
             function toggleWebApps(): void { openUtility("webapps"); }
             function toggleClipboard(): void { openUtility("clipboard"); }
             function toggleNightColor(): void { openUtility("night-color"); }
+            function toggleGameModeWidget(): void { openUtility("game-mode"); }
+            function toggleSystemHealth(): void { openUtility("system-health"); }
+            function toggleWelcome(): void {
+                if (shell.guideWaiting) {
+                    shell.guideWaiting = false;
+                    Quickshell.execDetached(["sh", "-c", 'mkdir -p "${1%/*}" && : > "$1"', "sh", shell.guideShownFile]);
+                }
+                if (welcomePanel.expanded) { welcomePanel.expanded = false; return; }
+                closeSidePanels();
+                appLauncher.expanded = false;
+                wallpaperBrowser.expanded = false;
+                welcomePanel.expanded = true;
+            }
             function openUnifiedQuestlineResult(value): void {
                 let result;
                 try { result = JSON.parse(value); } catch (error) { return; }
@@ -2102,12 +2174,12 @@ ShellRoot {
                 wallpaperBrowser.expanded = false;
                 utilityPanel.openQuestlineNewScroll();
             }
-            function openQuestlineNewTask(): void {
+            function openQuestlineNewTask(day = ""): void {
                 Quickshell.execDetached(["systemctl", "--user", "--no-block", "start", "spectrum-questline-notifications.service", "spectrum-questline-sync.service"]);
                 closeSidePanels();
                 appLauncher.expanded = false;
                 wallpaperBrowser.expanded = false;
-                utilityPanel.openQuestlineNewTask();
+                utilityPanel.openQuestlineNewTask("", day);
             }
             function openTaskFromFile(path): void {
                 closeSidePanels(); appLauncher.expanded=false; wallpaperBrowser.expanded=false;
@@ -2283,6 +2355,7 @@ ShellRoot {
                 questline: utilityPanel.questline
                 questlineLoaded: utilityPanel.questlineLoaded
                 onRefreshDueDates: utilityPanel.refreshQuestline()
+                onTaskCreationRequested: day => bar.openQuestlineNewTask(day)
                 onDueItemRequested: (taskId, stepId) => {
                     bar.closeSidePanels();
                     appLauncher.expanded = false;
@@ -2322,11 +2395,13 @@ ShellRoot {
 
             UpdatePanel {
                 id: updatePanel
+                guideArea: bar.guideAreaBeside(panelGeometry)
                 targetScreen: bar.modelData
                 theme: shell
                 backendDir: shell.backendDir
                 topInset: bar.panelTopInset
                 leftInset: bar.panelLeftInset
+                onGoBackRequested: bar.openUtility("system-health")
             }
 
             AudioRecorderPanel {
@@ -2385,6 +2460,7 @@ ShellRoot {
                 keyboardEnabled: !calculatorPanel.paired || !bar.calculatorKeyboardActive
                 onKeyboardRequested: bar.calculatorKeyboardActive = false
                 calculatorCompanion: calculatorPanel.paired
+                guideArea: bar.guideAreaBeside(panelGeometry)
                 companionWidth: calculatorPanel.panelWidth
                 companionHeight: calculatorPanel.panelHeight
                 onSpectrumDropReturnRequested: {
@@ -2395,9 +2471,11 @@ ShellRoot {
                         utilityPanel.expanded = true;
                 }
                 onQuestlineCompleted: igorRoutine.celebrate()
+                onWidgetRequested: action => bar.openWidgetIcon(action)
                 panelLeftInset: bar.panelLeftInset
                 id: utilityPanel
                 questlineWorkspace: sharedQuestlineWorkspace
+                gamingIgorAvailable: igorRoutine.runtimeReady && !!shell.igorWardrobe
                 passwordPreferences: passwordGeneratorSettings
                 screen: bar.modelData
                 theme: shell
@@ -2408,6 +2486,15 @@ ShellRoot {
                 topInset: bar.panelTopInset
                 onFocusAction: action => shell.runAction([shell.backend("spectrum-focus"), action])
                 onFocusStart: request => shell.runAction([shell.backend("spectrum-focus"), "start", JSON.stringify(request)])
+            }
+
+            WelcomePanel {
+                id: welcomePanel
+                screen: bar.modelData
+                theme: shell
+                backendDir: shell.backendDir
+                companionAreas: bar.guideCompanions.map(window => window.panelGeometry)
+                onWidgetRequested: action => bar.openWidgetIcon(action)
             }
 
             CalculatorPanel {
@@ -2457,7 +2544,7 @@ ShellRoot {
                 onIgorVisitsToggleRequested: shell.toggleIgor()
                 onIgorWardrobeRequested: bar.toggleBarWidget("igor")
                 onWidgetBounceSelected: enabled => shell.setWidgetBounce(enabled)
-                onGamingOptionSelected: (key, enabled) => shell.setGamingOption(key, enabled)
+                onGameModeRequested: bar.openUtility("game-mode")
                 onBarPositionSelected: position => {
                     shell.setBarPosition(position);
                     controlCenter.expanded = false;
@@ -2527,11 +2614,6 @@ ShellRoot {
                         entry.notificationId !== item.notificationId);
                 }
                 onActionRequested: (id, action) => shell.invokeNotificationAction(id, action)
-                onQuestlineDrinkRequested:item=>shell.invokeNotificationAction(item.notificationId,"questline-drink")
-                onUpdatesRequested:item=> {
-                    shell.openOnFocused("openUpdates");
-                    notificationCenter.dismissItem(item.notificationId);
-                }
                 onToggleDoNotDisturb: shell.doNotDisturb = !shell.doNotDisturb
             }
 
@@ -2545,7 +2627,7 @@ ShellRoot {
                     const windows = [barWidget, levelIndicator, controlCenter, favoritesPanel,
                         appStorePanel, appLauncher, dashboard, screenshotPanel, recorderPanel,
                         audioRecorderPanel, updatePanel, utilityPanel, calculatorPanel,
-                        notificationCenter, sessionRail, wallpaperBrowser, pickerPanel];
+                        notificationCenter, sessionRail, wallpaperBrowser, pickerPanel, welcomePanel];
                     const blocked = windows.filter(window => window.visible && window.screen === bar.modelData)
                         .map(window => window.panelGeometry);
                     if (focusCorner.hydrationVisible) {

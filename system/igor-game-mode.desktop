@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Game Mode
+Name[es]=Modo de juego
+Name[pt_BR]=Modo de jogo
+Exec=/usr/lib/spectrumos/spectrum-shell-open game-mode
+Icon=applications-games
+Categories=Settings;

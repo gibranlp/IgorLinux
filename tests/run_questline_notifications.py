@@ -36,7 +36,7 @@ print(json.dumps({'recorded':request['action']=='drink_water'}))
     timer_start=shell.index('    SimpleTimerState {')
     timer_end=shell.index('    property var focusState:',timer_start)
     methods.append(shell[timer_start:timer_end].replace('SimpleTimerState {','Shell.SimpleTimerState {',1))
-    for name in ['setNotificationBusy','expireNotification','removeNotificationToasts','invokeNotificationAction','closeNotification','acceptNotification','routeNotification','removeToast','dismissLatestNotification','clearNotifications']:
+    for name in ['setNotificationBusy','updateNotificationHistory','expireNotification','removeNotificationToasts','invokeNotificationAction','closeNotification','acceptNotification','routeNotification','removeToast','dismissLatestNotification','clearNotifications']:
         match=re.search(r'(?m)^( {4}| {8})function '+name+r'\([^\n]*\): void \{.*?\n\1}',shell,re.S)
         if not match:raise RuntimeError('Missing production notification function: '+name)
         methods.append(match.group())
@@ -65,5 +65,6 @@ print(json.dumps({'recorded':request['action']=='drink_water'}))
     assert len([call for call in calls if call['action']=='drink_water' and call.get('reminder_token')=='reminder'])==1,calls
     assert len([call for call in calls if call['action']=='drink_water' and call.get('reminder_token')=='native-drink'])==1,calls
     assert len([call for call in calls if call['action']=='drink_water' and call.get('reminder_token')=='compact-drink'])==1,calls
+    assert len([call for call in calls if call['action']=='drink_water' and call.get('reminder_token')=='history-drink'])==1,calls
     assert not any(call['action']=='drink_water' and call.get('reminder_token')=='native-dismiss' for call in calls),calls
     print('Verified a single drink request, persistent reminder dismissal, and fixed Swarm and Hydration notification colors.')

@@ -7,11 +7,8 @@
 # operation, run at the one point in boot where the current @ is not yet
 # mounted as / and can safely be replaced.
 #
-# Known limitation: this reuses the already-loaded kernel/initramfs, so if
-# the kernel itself changed since the selected restore point, module lookups
-# for the restored root may not fully match on this boot. /boot is restored
-# to match before boot continues, so a second, ordinary reboot afterward
-# uses a fully matching kernel and root.
+# This runs on the rescue image's kernel. If the restored root has no modules
+# for it, the hook restarts once so the restored /boot starts a matching pair.
 
 # Prints the newest restore point id below $1 that has a read-only root
 # subvolume, a boot archive, and metadata -- the same completeness
@@ -76,6 +73,13 @@ spectrumos_boot_is_owned() {
     [ "$(cat "$ownership")" = "$(cat "$1/@snapshots/spectrumos/$3/root/etc/spectrumos/boot-ownership" 2>/dev/null)" ]
 }
 
+# $1 top level, $2 "restored" or "failed", $3 restore point, $4 kept root.
+spectrumos_record_result() {
+    mkdir -p "$1/@/var/lib/spectrumos" || return 0
+    printf '{\n  "schema": 1,\n  "status": "%s",\n  "restored_utc": "%s",\n  "restored_from": "%s",\n  "preserved_failed_root": "%s"\n}\n' \
+        "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$3" "$4" > "$1/@/var/lib/spectrumos/last-boot-restore.json"
+}
+
 spectrumos_perform_rescue() {
     top="$1"
     boot="$2"
@@ -83,7 +87,6 @@ spectrumos_perform_rescue() {
 
     snapshots_root="$top/@snapshots/spectrumos"
     operation="$(date -u +%Y%m%dT%H%M%SZ)-rescue"
-    restored_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     failed="$top/@failed/spectrumos"
 
     spectrumos_boot_is_owned "$top" "$boot" "$id" || return 1
@@ -109,9 +112,9 @@ spectrumos_perform_rescue() {
         fi
     fi
 
-    mkdir -p "$top/@/var/lib/spectrumos"
-    printf '{\n  "schema": 1,\n  "restored_utc": "%s",\n  "restored_from": "%s",\n  "preserved_failed_root": "@failed/spectrumos/%s"\n}\n' \
-        "$restored_utc" "$id" "$operation" > "$top/@/var/lib/spectrumos/last-boot-restore.json"
+    # El respaldo se toma a media transacción y trae el bloqueo de pacman.
+    rm -f "$top/@/var/lib/pacman/db.lck"
+    spectrumos_record_result "$top" restored "$id" "@failed/spectrumos/$operation"
     return 0
 }
 
@@ -160,12 +163,26 @@ run_hook() {
             || echo "spectrumos-restore: could not mount the EFI partition; root recovery will continue"
     fi
 
-    if spectrumos_perform_rescue "$top" "$boot" "$id"; then
+    restart=
+    if [ "$restore_target" != latest ] && ! mountpoint -q "$boot" 2>/dev/null; then
+        # Un punto elegido por fecha puede traer otro kernel: sin /boot no se toca nada.
+        echo "spectrumos-restore: the boot files cannot be restored with this point; nothing was changed"
+        spectrumos_record_result "$top" failed "$id" ""
+    elif spectrumos_perform_rescue "$top" "$boot" "$id"; then
         echo "spectrumos-restore: promoted restore point $id to the active root"
+        if mountpoint -q "$boot" 2>/dev/null && [ ! -d "$top/@/usr/lib/modules/$(uname -r)" ]; then
+            restart=1
+        fi
     else
         echo "spectrumos-restore: restore failed; the previous root was left in place"
+        spectrumos_record_result "$top" failed "$id" ""
     fi
 
     mountpoint -q "$boot" 2>/dev/null && umount "$boot"
     umount "$top"
+    if [ -n "$restart" ]; then
+        echo "spectrumos-restore: restarting with the restored kernel"
+        sync
+        reboot -f
+    fi
 }

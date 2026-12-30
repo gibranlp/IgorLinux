@@ -94,6 +94,15 @@ def set_mode(mode: str, active_backend: str) -> bool:
     return success
 
 
+GAMING_SERVICE = "igor-gaming.service"
+
+
+def set_system_tuning(active: bool) -> None:
+    # Es una mejora opcional: si el servicio falta o falla, el juego sigue igual.
+    if GAMING_SERVICE:
+        run("systemctl", "--no-ask-password", "start" if active else "stop", GAMING_SERVICE, timeout=8)
+
+
 def notify(mode: str) -> None:
     # Always frames the mode that just turned on -- there is deliberately no matching
     # "deactivated" notification for the one it replaced (every switch is already
@@ -216,6 +225,9 @@ def update_game_requests(requests: set[str]) -> int:
     if requests == previous_requests and request_state_current(requests) and owns_profile == wants_profile:
         return 0
     STATE_DIR.mkdir(parents=True, exist_ok=True)
+    # Al salir va antes que el perfil: TuneD repone sus propios valores de memoria después.
+    if not wants_profile:
+        set_system_tuning(False)
     if owns_profile != wants_profile:
         active_backend = backend()
         if active_backend != "none":
@@ -238,6 +250,8 @@ def update_game_requests(requests: set[str]) -> int:
                     notify(target)
         elif owns_profile:
             return 1
+    if wants_profile:
+        set_system_tuning(True)
     temporary = STATE_DIR / ".game-requests.tmp"
     temporary.write_text(json.dumps(sorted(requests)))
     temporary.replace(STATE_DIR / "game-requests.json")

@@ -20,6 +20,7 @@ if action=='set-selection':selected=request['selected'];path.write_text(json.dum
 if action=='open':print(json.dumps(dict(ok=True,uri='calendar:?source-uid=work&comp-uid=event')));sys.exit()
 if action=='create':
     assert request['source_uid']=='personal' and request['date']=='2026-11-25' and request['title']=='Fixture appointment',request
+    assert request['repeat']=='DAILY' and request['interval']==3,request
     path.with_suffix('.event').write_text(request['title'])
     print(json.dumps(dict(ok=True,created=True)));sys.exit()
 if action=='edit':
@@ -32,11 +33,18 @@ if action=='update':
     assert request['location']=='Office' and request['notes']=='Existing notes' and request['start']=='09:00',request
     path.with_suffix('.event').write_text(request['title'])
     print(json.dumps(dict(ok=True,updated=True)));sys.exit()
+if action=='set-link':
+    assert (request['profile'],request['calendar'],request['project'],request['enabled'])==('fixture:','personal','project',True),request
+    path.with_suffix('.link').touch()
+    print(json.dumps(dict(ok=True,link_changed=True)));sys.exit()
 if month=='2026-10':time.sleep(.25)
 events=[dict(kind='event',uid='event',source_uid='work',date=month+'-24',title='Fixture',calendar='Work',color='#8899cc')] if selected else []
 if path.with_suffix('.event').exists():
     events.append(dict(uid='created',source_uid='personal',date=month+'-25',title=path.with_suffix('.event').read_text(),calendar='Personal',color='#88aaee',all_day=True))
-print(json.dumps(dict(ok=True,available=True,month=month,calendars=[dict(uid='work',name='Work',color='#8899cc',selected=selected),dict(uid='personal',name='Personal',color='#88aaee',selected=True)],events=events,errors=[],limited=False)))
+linked=path.with_suffix('.link').exists()
+print(json.dumps(dict(ok=True,available=True,month=month,calendars=[dict(uid='work',name='Work',color='#8899cc',selected=selected),dict(uid='personal',name='Personal',color='#88aaee',selected=True)],events=events,errors=[],limited=False,profile=request.get('profile',''),
+    links=[dict(calendar='personal',project='project',status='')] if linked else [],
+    pairs=[dict(calendar='personal',event='created',task='linked-task')] if linked else [])))
 ''');helper.chmod(0o755)
     env=dict(os.environ,QT_QPA_PLATFORM='offscreen',QT_QUICK_BACKEND='software',XDG_RUNTIME_DIR=str(folder/'runtime'),SPECTRUM_CALENDAR_FIXTURE=str(folder))
     env.pop('WAYLAND_DISPLAY',None);env.pop('DISPLAY',None)

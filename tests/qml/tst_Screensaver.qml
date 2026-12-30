@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../configs/spectrum-shell" as Shell
+import "../../configs/spectrum-shell/ScreensaverAscii.js" as Ascii
 
 Item {
     width: 600; height: 700
@@ -158,8 +159,8 @@ Item {
             const map = ascii.planes.join("");
             verify(map.includes("ASTERFALL"));
             verify(map.includes("[*]"));
-            ascii.renderFrame(29);
-            verify(ascii.planes.join("").includes("At the center of"));
+            ascii.renderFrame(Ascii.arrivals[7] + 1);
+            verify(ascii.planes.join("").includes("The Backlog made every beginning heavy."));
             for (const effect of ["igor", "questline", "blackhole"]) {
                 ascii.effect = effect;
                 for (const time of [0, 4.2, 12, 21, 34, 58]) {
@@ -321,38 +322,113 @@ Item {
         }
         function test_atlas_tells_the_book_in_order() {
             igorScene.mode = "atlas";
-            const places = [];
+            const places = [], chapters = [], told = [];
             let previous = -1;
-            for (let time = 0; time < igorScene.legLength * 20; time += 0.25) {
+            for (let time = 0; time < Ascii.bookSeconds + 5; time += 0.5) {
                 igorScene.elapsed = time;
                 verify(igorScene.travelerX >= previous);
                 previous = igorScene.travelerX;
-                if (places[places.length - 1] !== igorScene.chapter.place) places.push(igorScene.chapter.place);
+                const entry = igorScene.chapter;
+                if (places[places.length - 1] !== entry.place) places.push(entry.place);
+                if (chapters[chapters.length - 1] !== entry.chapter) chapters.push(entry.chapter);
+                if (told[told.length - 1] !== igorScene.pageText) told.push(igorScene.pageText);
                 // El dibujo de la parada actual siempre está puesto y cabe en la pantalla.
                 const slots = [];
                 for (let slot = 0; slot < igorScene.stopsInView; slot++) slots.push(igorScene.stopFor(slot));
                 compare(new Set(slots).size, slots.length);
                 const landmark = findChild(igorScene, "screensaver-landmark-" + slots.indexOf(igorScene.currentStop));
-                compare(landmark.kind, igorScene.chapter.art);
+                compare(landmark.kind, entry.art);
                 verify(landmark.opacity > 0.9 && landmark.y > 0);
                 verify(typeof landmark["draw_" + landmark.kind] === "function", landmark.kind);
             }
-            compare(places.length, 21);
-            compare(places[0], "THE VOID");
-            compare(places[8], "THE EVERGROWTH");
-            compare(places[19], "BEYOND THE LANTERNS");
-            compare(places[20], "THE VOID");
-            const growth = [8, 15, 18].map(stop => igorScene.storyAt(stop).growth);
-            verify(growth[0] < growth[1] && growth[1] < growth[2]);
-            // Las dos líneas terminan de escribirse antes de volver a caminar y de cambiar de lugar.
-            for (let stop = 0; stop < 20; stop++) {
-                igorScene.elapsed = igorScene.legLength * (stop + 1) + 5.3;
-                verify(igorScene.currentStop === stop + 1);
-                verify(igorScene.typed > igorScene.chapter.lines.join("").length);
-                verify(igorScene.chapter.lines.every(line => line.length <= 92));
+            compare(places.length, Ascii.story.length + 1);
+            compare(chapters.length, 16);
+            compare(chapters[0], chapters[15]);
+            const pages = Ascii.story.reduce((all, entry) => all.concat(entry.pages), []);
+            compare(told, pages.concat([pages[0]]));
+            const growth = Ascii.story.filter(entry => entry.growth).map(entry => entry.growth);
+            verify(growth.length === 3 && growth[0] < growth[1] && growth[1] < growth[2]);
+            igorScene.mode = "igor";
+        }
+        function test_atlas_leaves_time_to_read_each_page() {
+            for (const entry of Ascii.story)
+                for (const text of entry.pages) {
+                    const lines = Ascii.wrap(text, Ascii.storyColumns);
+                    compare(lines.join(" "), text);
+                    verify(lines.length <= Ascii.storyRows, text);
+                    verify(lines.every(line => line.length <= Ascii.storyColumns));
+                    // Aun a 200 palabras por minuto sobran un par de segundos.
+                    verify(Ascii.pageSeconds(text) > text.length / Ascii.typingSpeed + 3);
+                    verify(Ascii.pageSeconds(text) > text.split(" ").length / 200 * 60 + 2, text);
+                }
+            compare(Ascii.progress(0, 0), "[#.......]");
+            compare(Ascii.progress(2, 2), "[########]");
+        }
+        function test_atlas_landmarks_act_out_the_story() {
+            const stage = createTemporaryObject(Qt.createComponent("../../configs/spectrum-shell/ScreensaverLandmark.qml"), igorScene.parent,
+                { width: 120, height: 120, kind: "void", active: true, clock: 3 });
+            verify(stage);
+            for (const entry of Ascii.story) {
+                stage.kind = entry.art;
+                stage.growth = entry.growth ?? 1;
+                const seen = [];
+                for (const part of [0, 0.4, 1]) {
+                    stage.act = entry.pages.length * part;
+                    stage.clock += 0.1;
+                    waitForRendering(stage);
+                    seen.push(grabImage(stage));
+                }
+                verify(!seen[0].equals(seen[1]) && !seen[1].equals(seen[2]), entry.art);
             }
-            igorScene.elapsed = igorScene.legLength * 2 + 5.5;
-            verify(igorScene.typed < 4);
+            // Solo se repinta el lugar del que se está hablando.
+            igorScene.mode = "atlas";
+            igorScene.elapsed = Ascii.arrivals[3] + 5;
+            let acting = 0;
+            for (let slot = 0; slot < igorScene.stopsInView; slot++) {
+                const landmark = findChild(igorScene, "screensaver-landmark-" + slot);
+                const here = landmark.stop === igorScene.currentStop;
+                compare(landmark.active, here);
+                compare(landmark.frame >= 0, here);
+                compare(landmark.finished, landmark.stop < igorScene.currentStop);
+                acting += here ? 1 : 0;
+            }
+            compare(acting, 1);
+            igorScene.mode = "igor";
+        }
+        function test_atlas_story_stays_inside_its_panel() {
+            igorScene.mode = "atlas";
+            const panel = findChild(igorScene, "screensaver-story");
+            const text = findChild(igorScene, "screensaver-story-text");
+            for (const size of [[600, 395], [1920, 1080], [1080, 1920]]) {
+                igorScene.width = size[0]; igorScene.height = size[1];
+                for (let stop = 0; stop < Ascii.story.length; stop++) {
+                    igorScene.elapsed = Ascii.arrivals[stop] + Ascii.stays[stop] - 0.1;
+                    verify(text.x + text.implicitWidth <= panel.width, size + " " + stop);
+                    verify(text.y + text.implicitHeight <= panel.height && panel.x >= 0 && panel.y >= 0);
+                }
+            }
+            igorScene.width = 600; igorScene.height = 395;
+            igorScene.mode = "igor";
+        }
+        function test_atlas_resumes_the_interrupted_chapter() {
+            igorScene.mode = "atlas";
+            igorScene.visible = true;
+            const reached = [];
+            const listen = stop => reached.push(stop);
+            igorScene.chapterReached.connect(listen);
+            igorScene.bookmark = 5;
+            igorScene.running = true;
+            compare(igorScene.currentStop, 4);
+            igorScene.elapsed = Ascii.arrivals[7] + 1;
+            compare(reached[reached.length - 1], 7);
+            igorScene.running = false;
+            igorScene.bookmark = 999;
+            igorScene.running = true;
+            verify(igorScene.currentStop >= 0 && igorScene.currentStop < Ascii.story.length);
+            igorScene.running = false;
+            igorScene.visible = false;
+            igorScene.bookmark = 0;
+            igorScene.chapterReached.disconnect(listen);
             igorScene.mode = "igor";
         }
         function test_igor_scene_stops_when_hidden() {

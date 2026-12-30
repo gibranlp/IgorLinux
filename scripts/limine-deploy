@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Copy an upgraded Limine to where the firmware loads it.
+
+Pacman only updates /usr/share/limine. This refreshes loaders that already
+exist and are recognizably Limine; it never creates one or replaces another
+boot manager.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+EFI_LOADERS = {
+    "EFI/SpectrumOS/limine.efi": "BOOTX64.EFI",
+    "EFI/BOOT/BOOTX64.EFI": "BOOTX64.EFI",
+    "EFI/BOOT/BOOTIA32.EFI": "BOOTIA32.EFI",
+}
+BIOS_STAGES = ("limine-bios.sys", "limine/limine-bios.sys", "boot/limine-bios.sys", "boot/limine/limine-bios.sys")
+BIOS_BOOT_TYPE = "21686148-6449-6e6f-744e-656564454649"
+
+
+def is_limine(path: Path) -> bool:
+    try:
+        return b"limine: " in path.read_bytes().lower()
+    except OSError:
+        return False
+
+
+def replace(source: Path, destination: Path) -> bool:
+    if destination.read_bytes() == source.read_bytes():
+        return False
+    descriptor, temporary = tempfile.mkstemp(prefix=".limine.", dir=destination.parent)
+    try:
+        with os.fdopen(descriptor, "wb") as target, source.open("rb") as origin:
+            shutil.copyfileobj(origin, target)
+            target.flush()
+            os.fsync(target.fileno())
+        os.chmod(temporary, destination.stat().st_mode & 0o777)
+        os.replace(temporary, destination)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    return True
+
+
+def output(*command: str) -> str:
+    return subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def bios_target(boot: Path) -> tuple[str, str]:
+    """Return the disk holding /boot and the number of its BIOS boot partition."""
+    partition = output("findmnt", "--noheadings", "--output", "SOURCE", "--target", str(boot)).split("[")[0]
+    disk = output("lsblk", "-dnro", "PKNAME", partition)
+    for line in output("lsblk", "-nrpo", "PARTN,PARTTYPE", f"/dev/{disk}").splitlines():
+        number, _, kind = line.strip().partition(" ")
+        if kind.lower() == BIOS_BOOT_TYPE:
+            return f"/dev/{disk}", number
+    raise RuntimeError(f"/dev/{disk} has no BIOS boot partition")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Refresh the installed Limine boot loader")
+    parser.add_argument("--boot-root", type=Path, default=Path("/boot"))
+    parser.add_argument("--limine", type=Path, default=Path("/usr/share/limine"))
+    options = parser.parse_args()
+    updated = False
+    for name, origin in EFI_LOADERS.items():
+        destination, source = options.boot_root / name, options.limine / origin
+        if destination.is_file() and source.is_file() and is_limine(destination):
+            updated |= replace(source, destination)
+    stage, source = next(((options.boot_root / name) for name in BIOS_STAGES
+                          if (options.boot_root / name).is_file()), None), options.limine / "limine-bios.sys"
+    if stage and source.is_file() and stage.read_bytes() != source.read_bytes():
+        try:
+            disk, number = bios_target(options.boot_root)
+            subprocess.run(["limine", "bios-install", disk, number], check=True)
+        except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+            # Las dos etapas deben ser de la misma versión; si una falla, la otra no se toca.
+            print(f"limine-deploy: kept the previous BIOS boot loader: {error}", file=sys.stderr)
+            return 1
+        updated |= replace(source, stage)
+    if updated:
+        print("The Limine boot loader is up to date.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

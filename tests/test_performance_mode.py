@@ -32,6 +32,8 @@ class PerformanceModeTests(unittest.TestCase):
         # still exercises (and mocks) the `tuned-adm active` fallback exactly as before,
         # without ever touching the real /etc/tuned/active_profile on the test machine.
         self.module.TUNED_ACTIVE_PROFILE_FILE = state_dir / "active_profile"
+        # Sin nombre de servicio, ninguna prueba arranca el ajuste real de esta máquina.
+        self.module.GAMING_SERVICE = ""
 
     def test_script_compiles(self):
         compile(SCRIPT.read_text(encoding="utf-8"), str(SCRIPT), "exec")
@@ -320,6 +322,26 @@ class PerformanceModeTests(unittest.TestCase):
             self.assertEqual(self.module.update_game_requests(set()), 0)
             change.assert_called_once_with("power-saver", "tuned")
             self.assertEqual(self.module._read_count(), 0)
+
+    def test_system_tuning_follows_the_game_and_is_released_before_the_profile(self):
+        calls = []
+        mode = "balanced"
+
+        def set_mode(value, _backend):
+            nonlocal mode
+            mode = value
+            calls.append(value)
+            return True
+
+        self.module.GAMING_SERVICE = "igor-gaming.service"
+        with mock.patch.object(self.module, "backend", return_value="tuned"), \
+             mock.patch.object(self.module, "current_mode", side_effect=lambda _backend: mode), \
+             mock.patch.object(self.module, "set_mode", side_effect=set_mode), \
+             mock.patch.object(self.module, "notify"), \
+             mock.patch.object(self.module, "run", side_effect=lambda *arguments, **_: calls.append(arguments[2])):
+            self.assertEqual(self.module.game_start(), 0)
+            self.assertEqual(self.module.game_end(), 0)
+        self.assertEqual(calls, ["performance", "start", "stop", "balanced"])
 
     def test_failed_power_change_retains_request_for_retry(self):
         self.module._write_count(1)

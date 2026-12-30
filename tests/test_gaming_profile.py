@@ -21,6 +21,7 @@ def load(detection=False, effects=False):
     module.run = mock.Mock(return_value=mock.Mock(returncode=0))
     if not effects:
         module.CompositorEffects = mock.Mock()
+        module.DisplaySettings = mock.Mock()
     return module
 
 
@@ -372,6 +373,48 @@ class LauncherRegistrationTests(unittest.TestCase):
             reconciles = [call.args[-1] for call in module.run.call_args_list
                           if '--game-reconcile' in call.args]
             self.assertEqual(reconciles, ['1', '0'])
+
+    def test_display_settings_respect_choices_and_restore(self):
+        module = load(effects=True)
+        off = {'misc:vrr': 0, 'render:direct_scanout': 0, 'general:allow_tearing': False}
+        with mock.patch.object(module, 'display_state', return_value=dict(off)) as state, \
+             mock.patch.object(module, 'set_display') as apply:
+            display = module.DisplaySettings()
+            display.maintain({})
+            apply.assert_called_once_with({'misc:vrr': 2, 'render:direct_scanout': 2})
+            apply.reset_mock()
+            state.return_value = {**off, 'misc:vrr': 2, 'render:direct_scanout': 2}
+            display.maintain({'tearing': True})
+            apply.assert_called_once_with({'general:allow_tearing': True})
+            apply.reset_mock()
+            display.stop()
+            apply.assert_called_once_with(off)
+            apply.reset_mock()
+            # Quien ya eligió VRR permanente lo conserva, antes y después del juego.
+            state.return_value = {**off, 'misc:vrr': 1}
+            display.maintain({})
+            apply.assert_called_once_with({'render:direct_scanout': 2})
+            state.side_effect = RuntimeError('unsupported')
+            module.DisplaySettings().maintain({})
+
+    def test_display_query_and_change_use_valid_hyprland_syntax(self):
+        module = load(effects=True)
+        values = [{'option': 'misc:vrr', 'int': 0}, {'option': 'render:direct_scanout', 'int': 2},
+                  {'option': 'general:allow_tearing', 'bool': False}]
+        module.run.return_value = mock.Mock(returncode=0, stdout='\n'.join(map(json.dumps, values)))
+        self.assertEqual(module.display_state(), {'misc:vrr': 0, 'render:direct_scanout': 2, 'general:allow_tearing': False})
+        module.set_display({'misc:vrr': 2, 'general:allow_tearing': True})
+        self.assertEqual(module.run.call_args.args[-1], 'hl.config({ misc = { vrr = 2 }, general = { allow_tearing = true } })')
+
+    def test_game_scope_priority_is_released_to_its_old_value(self):
+        module = load()
+        module.run.return_value = mock.Mock(returncode=0, stdout='[not set]\n')
+        priority = module.GamePriority()
+        priority.maintain({'app-game.scope'})
+        priority.maintain({'app-game.scope'})
+        priority.maintain(set())
+        priority.stop()
+        self.assertEqual([call.args[-1] for call in module.run.call_args_list], ['--value', 'CPUWeight=500', 'CPUWeight='])
 
     def test_failed_client_query_preserves_session(self):
         module = load()

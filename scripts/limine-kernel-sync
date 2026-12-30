@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Keep the Igor Linux entries in Limine in step with the installed kernels.
+
+Adds an entry for linux-lts when that kernel is installed, removes it when the
+kernel is gone, and repairs the "fallback" entry older installers wrote for an
+initramfs that mkinitcpio no longer creates. Every other entry, including
+Windows and hand-written ones, is left untouched.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import re
+import tempfile
+
+
+CONFIG_CANDIDATES = ("EFI/BOOT/limine.conf", "limine/limine.conf", "limine.conf")
+LTS_TITLE = "/Igor Linux (linux-lts)"
+FALLBACK_TITLES = ("/Igor Linux fallback", "/SpectrumOS fallback")
+KERNEL_PATH = re.compile(r"^(boot\(\):(?:/boot)?)/(?:vmlinuz-|EFI/Linux/arch-)([a-z0-9._-]+?)(?:\.efi)?$")
+
+
+def atomic_write(path: Path, content: str) -> None:
+    descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as target:
+            target.write(content)
+            target.flush()
+            os.fsync(target.fileno())
+        os.chmod(temporary, path.stat().st_mode & 0o777)
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def split_entries(content: str) -> tuple[list[str], list[list[str]]]:
+    header: list[str] = []
+    entries: list[list[str]] = []
+    for line in content.splitlines():
+        if line.startswith("/"):
+            entries.append([line])
+        else:
+            (entries[-1] if entries else header).append(line)
+    return header, entries
+
+
+def value(entry: list[str], key: str) -> str:
+    for line in entry[1:]:
+        name, separator, text = line.strip().partition(":")
+        if separator and name.strip().lower() == key:
+            return text.strip()
+    return ""
+
+
+def on_disk(path: str, boot: Path) -> Path | None:
+    match = re.match(r"^boot\(\):(?:/boot)?/(.+)$", path)
+    return boot / match.group(1) if match else None
+
+
+def missing(path: str, boot: Path) -> bool:
+    file = on_disk(path, boot)
+    return file is not None and not file.exists()
+
+
+def source_entry(entries: list[list[str]]) -> tuple[list[str], str] | None:
+    for entry in entries:
+        title = entry[0].rstrip()
+        if title != "/Igor Linux" and not title.startswith("/Igor Linux (") or title == LTS_TITLE:
+            continue
+        match = KERNEL_PATH.match(value(entry, "path"))
+        if match and match.group(2) != "linux-lts":
+            return entry, match.group(1)
+    return None
+
+
+def lts_entry(source: list[str], prefix: str, boot: Path) -> list[str] | None:
+    cmdline = value(source, "cmdline")
+    if (boot / "EFI/Linux/arch-linux-lts.efi").exists():
+        body = ["protocol: efi", f"path: {prefix}/EFI/Linux/arch-linux-lts.efi"]
+    elif (boot / "vmlinuz-linux-lts").exists() and (boot / "initramfs-linux-lts.img").exists():
+        body = ["protocol: linux", f"path: {prefix}/vmlinuz-linux-lts",
+                f"module_path: {prefix}/initramfs-linux-lts.img"]
+    else:
+        return None
+    return [LTS_TITLE, *("    " + line for line in body), f"    cmdline: {cmdline}", ""]
+
+
+def synchronize(content: str, boot: Path) -> str:
+    header, entries = split_entries(content)
+    source = source_entry(entries)
+    if source is None:
+        return content
+    primary, prefix = source
+    wanted = lts_entry(primary, prefix, boot)
+    result = [entry for entry in entries
+              if entry[0].rstrip() != LTS_TITLE or not missing(value(entry, "path"), boot)]
+    if wanted and not any(entry[0].rstrip() == LTS_TITLE for entry in result):
+        if primary[-1].strip():
+            primary.append("")
+        result.insert(result.index(primary) + 1, wanted)
+    has_lts = any(entry[0].rstrip() == LTS_TITLE for entry in result)
+    repaired = []
+    for entry in result:
+        if entry[0].rstrip() in FALLBACK_TITLES and missing(value(entry, "module_path"), boot):
+            image = value(primary, "module_path")
+            if has_lts or not image or missing(image, boot):
+                continue
+            # Sin otro kernel, la entrada al menos arranca con la imagen normal.
+            entry = [re.sub(r"(module_path:\s*).*", lambda match: match.group(1) + image, line) for line in entry]
+        repaired.append(entry)
+    if repaired == entries and wanted is None:
+        return content
+    return "\n".join(header + [line for entry in repaired for line in entry]).rstrip() + "\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Synchronize Limine entries with the installed kernels")
+    parser.add_argument("--boot-root", type=Path, default=Path("/boot"))
+    parser.add_argument("--config", type=Path)
+    options = parser.parse_args()
+    config = options.config or next(
+        (options.boot_root / name for name in CONFIG_CANDIDATES if (options.boot_root / name).is_file()), None)
+    if config is None or not config.is_file():
+        print("limine-kernel-sync: no Limine configuration was found; nothing to do")
+        return 0
+    original = config.read_text(encoding="utf-8")
+    updated = synchronize(original, options.boot_root)
+    if updated.rstrip() != original.rstrip():
+        backup = config.with_suffix(config.suffix + ".kernel-backup")
+        backup.write_text(original, encoding="utf-8")
+        atomic_write(config, updated)
+        print("Updated the Igor Linux boot entries.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

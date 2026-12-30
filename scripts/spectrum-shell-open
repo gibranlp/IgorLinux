@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if (($# < 1 || $# > 2)); then
-    printf 'Usage: %s {bar|dashboard|control|appearance|favorites|app-store|appimages|more|typography|mouse|displays|igor|weather|time|wallpapers|audio|power|battery|network|bluetooth|notifications|session|screenshot|android-mirror|recorder|audio-recorder|screen-record-toggle|audio-record-toggle|search|calculator|password|emoji|color|color-history|shortcuts|hotkey|spectrumdrop|updates|gamemode|focus|timer|breaks|services|magnet|magnet-downloads|default-apps|webapps|clipboard|night-color|questline|new-task|new-scroll|dismiss-notification|clear-notifications} [--repo]\n' "$0" >&2
+    printf 'Usage: %s {bar|dashboard|control|appearance|favorites|app-store|appimages|more|typography|mouse|displays|igor|weather|time|wallpapers|audio|power|battery|network|bluetooth|notifications|session|screenshot|android-mirror|recorder|audio-recorder|screen-record-toggle|audio-record-toggle|search|calculator|password|emoji|color|color-history|shortcuts|hotkey|spectrumdrop|updates|gamemode|system-health|welcome|focus|timer|breaks|services|magnet|magnet-downloads|default-apps|webapps|clipboard|night-color|game-mode|questline|new-task|new-scroll|dismiss-notification|clear-notifications} [--repo]\n' "$0" >&2
     exit 2
 fi
 
@@ -63,6 +63,9 @@ case $1 in
     default-apps) method=toggleDefaultApps; fallback=none ;;
     clipboard) method=toggleClipboard; fallback=none ;;
     night-color) method=toggleNightColor; fallback=none ;;
+    game-mode) method=toggleGameModeWidget; fallback=none ;;
+    system-health) method=toggleSystemHealth; fallback=none ;;
+    welcome) method=toggleWelcome; fallback=none ;;
     webapps) method=toggleWebApps; fallback=none ;;
     questline) method=toggleQuestline; fallback=none ;;
     new-task) method=openQuestlineNewTask; fallback=none ;;
@@ -110,7 +113,7 @@ case $fallback in
         printf '%s\n' "$message" >&2
         exit 1
         ;;
-    updates) exec uwsm app -- ghostty --wait-after-command=true -e /usr/lib/spectrumos/spectrum-update-run all ;;
+    updates) exec uwsm app -- /usr/lib/spectrumos/spectrum-terminal --wait-after-command=true -e /usr/lib/spectrumos/spectrum-update-run all ;;
     appearance) exec /usr/lib/spectrumos/panel --appearance ;;
     displays) exec /usr/lib/spectrumos/display-menu ;;
     weather) exec /usr/lib/spectrumos/weather-adapter select-native ;;

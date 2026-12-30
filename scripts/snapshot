@@ -486,6 +486,8 @@ def restore(identifier: str, root_device: str, boot_device: str, target: str, co
                 replacement_created = True
                 clear_directory(boot)
                 run(["tar", "--numeric-owner", "-xpf", str(top / SNAPSHOT_ROOT / identifier / "boot.tar"), "-C", str(boot)], capture=False)
+                # El respaldo se toma a media transacción y trae el bloqueo de pacman.
+                (active / "var/lib/pacman/db.lck").unlink(missing_ok=True)
                 run(["sync"], capture=False)
             except Exception:
                 if replacement_created and active.exists():
@@ -507,6 +509,13 @@ def restore(identifier: str, root_device: str, boot_device: str, target: str, co
         result_path = top / SNAPSHOT_ROOT / identifier / f"restore-{operation}.json"
         result_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return operation
+
+
+def refresh_boot_menu() -> None:
+    # El menú es una comodidad: si falla, el respaldo sigue siendo válido.
+    helper = Path("/usr/lib/spectrumos/restore-points")
+    if helper.is_file():
+        subprocess.run([str(helper), "sync"], check=False, capture_output=True)
 
 
 def parser() -> argparse.ArgumentParser:
@@ -556,7 +565,9 @@ def main() -> int:
         } and os.geteuid() != 0:
             raise SnapshotError(f"{arguments.command} requires root privileges")
         if arguments.command == "create":
-            print(create(arguments.label))
+            identifier = create(arguments.label)
+            refresh_boot_menu()
+            print(identifier)
         elif arguments.command == "verify-boot":
             validate_boot_ownership(arguments.root_path, arguments.boot_path,
                                     require_block_device(arguments.root_device), require_block_device(arguments.boot_device))
@@ -588,9 +599,12 @@ def main() -> int:
             print(json.dumps(plan, indent=2, sort_keys=True) if arguments.json else render_retention(plan))
         elif arguments.command == "prune":
             identifier = with_top_level(lambda top, _mount: prune(top, arguments.id, arguments.confirm))
+            refresh_boot_menu()
             print(f"pruned: {identifier}")
         elif arguments.command == "enforce-cap":
             removed = with_top_level(lambda top, _mount: enforce_cap(top, arguments.limit))
+            if removed:
+                refresh_boot_menu()
             for identifier in removed:
                 print(f"pruned: {identifier}")
     except (SnapshotError, json.JSONDecodeError, OSError) as error:

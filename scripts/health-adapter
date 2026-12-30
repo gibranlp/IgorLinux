@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""System Health data and its safe repairs. Nothing here needs root by itself."""
+from __future__ import annotations
+
+import datetime as dt
+from importlib.machinery import SourceFileLoader
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from spectrum_i18n import translate
+
+INDEX = Path("/run/spectrumos/restore-points.json")
+RESTORE_RECORD = Path("/var/lib/spectrumos/last-boot-restore.json")
+PORTALS = ("xdg-desktop-portal.service", "xdg-desktop-portal-hyprland.service", "xdg-desktop-portal-gtk.service")
+AUDIO = ("pipewire.service", "pipewire-pulse.service", "wireplumber.service")
+UNIT = re.compile(r"^[A-Za-z0-9:_.\\@-]+$")
+
+
+def run(*command: str, timeout: int = 20) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return subprocess.CompletedProcess(command, 127, "", str(error))
+
+
+def sibling(name: str):
+    loader = SourceFileLoader(name.replace("-", "_"), str(HERE / name))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+def item(identifier: str, status: str, title: str, detail: str = "", details=(), action: str = "") -> dict:
+    return {"id": identifier, "status": status, "title": title, "detail": detail,
+            "details": list(details)[:8], "action": action}
+
+
+def failed_units() -> list[tuple[str, str]]:
+    units = []
+    for scope, option in (("system", ()), ("user", ("--user",))):
+        listing = run("systemctl", *option, "--failed", "--no-legend", "--plain")
+        units += [(scope, line.split()[0]) for line in listing.stdout.splitlines() if line.strip()]
+    return units
+
+
+def services_item() -> dict:
+    failed = failed_units()
+    if failed:
+        return item("services", "problem", translate("Some services stopped with an error"), "",
+                    [unit for _scope, unit in failed], "restart-services")
+    return item("services", "ok", translate("All services are working"))
+
+
+def doctor_items() -> list[dict]:
+    try:
+        report = json.loads(run("spectrum", "doctor", "--json").stdout)
+        checks = {check["id"]: check for check in report["checks"]}
+    except (ValueError, KeyError, TypeError):
+        return [item("doctor", "warn", translate("Some checks could not run"))]
+    found = []
+    failed = lambda name: checks.get(name, {}).get("status") == "fail"
+    found.append(item("audio", "problem", translate("Sound is not working correctly"), action="restart-audio")
+                 if failed("audio") else item("audio", "ok", translate("Sound is working")))
+    if failed("portals"):
+        found.append(item("portals", "problem", translate("Screen sharing and file dialogs may not work"),
+                          details=checks["portals"].get("details", ()), action="restart-portals"))
+    if failed("packages"):
+        names = [text.partition(": ")[2] for text in checks["packages"].get("details", ())]
+        found.append(item("packages", "warn", translate("Some Igor Linux files were changed"),
+                          translate("They differ from the installed packages. This is normal if you customised or tested them."), names))
+    if failed("release"):
+        found.append(item("release", "problem", translate("The Igor Linux version information is damaged")))
+    return found
+
+
+def disk_items() -> list[dict]:
+    disk = os.statvfs("/")
+    free = disk.f_bavail * disk.f_frsize / 1024 ** 3
+    used = 100 - 100 * disk.f_bavail / max(1, disk.f_blocks)
+    detail = translate("%1 GB free").replace("%1", f"{free:.0f}")
+    status = "problem" if used >= 95 else "warn" if used >= 85 else "ok"
+    found = [item("disk", status, translate("Storage is almost full") if status != "ok" else translate("Storage has enough space"),
+                  detail, action="clean-packages")]
+    if os.path.ismount("/boot"):
+        boot = os.statvfs("/boot")
+        megabytes = boot.f_bavail * boot.f_frsize // 1024 ** 2
+        if megabytes < 200:
+            found.append(item("boot-space", "warn", translate("The boot partition is almost full"),
+                              translate("%1 MB free").replace("%1", str(megabytes))))
+    counters = run("btrfs", "device", "stats", "/").stdout
+    errors = [line for line in counters.splitlines() if re.search(r"\s[1-9]\d*$", line)]
+    if errors:
+        found.append(item("drive", "problem", translate("The drive has reported errors"),
+                          translate("Back up your files soon."), errors))
+    return found
+
+
+def restart_item() -> dict:
+    # pacman borra los módulos del kernel anterior al instalar el nuevo.
+    if not Path("/usr/lib/modules", os.uname().release).is_dir():
+        return item("restart", "warn", translate("Restart to finish updating"),
+                    translate("A new kernel is installed but the old one is still running."), action="restart")
+    return item("restart", "ok", translate("No restart is needed"))
+
+
+def shell_item() -> dict | None:
+    built = sibling("update-risk").quickshell_qt()
+    installed = run("pacman", "-Q", "qt6-base").stdout.split()
+    current = installed[1].partition("-")[0] if len(installed) == 2 else ""
+    if built and current and built != current:
+        return item("shell-qt", "warn", translate("The desktop shell expects a different Qt version"),
+                    translate("Quickshell was built for Qt %1 and Qt %2 is installed. It can crash until its next update.")
+                    .replace("%1", built).replace("%2", current), action="updates")
+    return None
+
+
+def configuration_item() -> dict | None:
+    files = [line for line in run("find", "/etc", "-name", "*.pacnew").stdout.splitlines() if line]
+    if files:
+        return item("pacnew", "warn", translate("New default settings are waiting for review"),
+                    translate("Updates left these files next to the ones you use now."), files)
+    return None
+
+
+def restore_points() -> dict:
+    try:
+        index = json.loads(INDEX.read_text())
+        points = index["points"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"available": False, "bootable": False, "points": []}
+    current = dict(line.split(maxsplit=1) for line in run("pacman", "-Q").stdout.splitlines())
+    shown = []
+    for point in points:
+        before = dict(line.split(maxsplit=1) for line in point.get("packages", []))
+        changed = sum(before.get(name) != current.get(name) for name in before.keys() | current.keys())
+        shown.append({"id": point["id"], "created": point["created_utc"], "changes": changed,
+                      "update": str(point["id"]).endswith("-pre-upgrade")})
+    return {"available": True, "bootable": index.get("bootable") is True, "points": shown}
+
+
+def last_restore() -> dict | None:
+    try:
+        record = json.loads(RESTORE_RECORD.read_text())
+        moment = dt.datetime.fromisoformat(record["restored_utc"].replace("Z", "+00:00"))
+        if dt.datetime.now(dt.timezone.utc) - moment > dt.timedelta(days=7):
+            return None
+        return {"status": record.get("status", "restored"), "time": record["restored_utc"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def status() -> dict:
+    points = restore_points()
+    items = [services_item(), *doctor_items(), *disk_items(), restart_item()]
+    items += [found for found in (shell_item(), configuration_item()) if found]
+    if not points["points"]:
+        items.append(item("restore", "ok", translate("There are no restore points yet"),
+                          translate("Igor Linux creates one before each package update.")))
+    order = {"problem": 0, "warn": 1, "ok": 2}
+    items.sort(key=lambda entry: order[entry["status"]])
+    return {"ok": True, "items": items, "restore": points, "lastRestore": last_restore()}
+
+
+def restart_services() -> list[str]:
+    """Restarts only what systemd reports as failed right now; returns what is still down."""
+    for scope, unit in failed_units():
+        if not UNIT.match(unit):
+            continue
+        # Sin contraseña guardada, polkit pregunta antes de tocar un servicio del sistema.
+        run("systemctl", *(("--user",) if scope == "user" else ()), "restart", unit, timeout=90)
+    return [unit for _scope, unit in failed_units()]
+
+
+def fix(action: str) -> dict:
+    if action == "restart-services":
+        remaining = restart_services()
+        if remaining:
+            return {"ok": False, "error": translate("Still not working: %1").replace("%1", ", ".join(remaining))}
+    elif action in ("restart-audio", "restart-portals"):
+        result = run("systemctl", "--user", "restart", *(AUDIO if action == "restart-audio" else PORTALS), timeout=60)
+        if result.returncode:
+            return {"ok": False, "error": translate("The repair did not work. Restart the computer and check again.")}
+    else:
+        return {"ok": False, "error": "Unknown repair"}
+    return status()
+
+
+def main() -> int:
+    action = sys.argv[1] if len(sys.argv) > 1 else ""
+    try:
+        payload = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
+    except ValueError:
+        payload = {}
+    if action == "status":
+        result = status()
+    elif action == "fix" and isinstance(payload, dict):
+        result = fix(str(payload.get("action", "")))
+    else:
+        result = {"ok": False, "error": "Unknown action"}
+    print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

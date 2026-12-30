@@ -79,14 +79,14 @@ ColumnLayout {
         visible: !focusControls.active
         spacing: 6
         Text { text: qsTranslate("Spectrum", "Minutes"); color: focusControls.theme.colors.muted; font { family: focusControls.theme.fontFamily; pixelSize: focusControls.theme.fontSize - 1 } }
-        Controls.SpinBox {
+        NumberField {
             id: minutes
             Layout.fillWidth: true
             Layout.preferredHeight: 68
             Accessible.name: qsTranslate("Spectrum", "Minutes")
-            from: 5; to: 180; stepSize: 5; editable: true
+            from: 5; to: 180; stepSize: 5
             value: focusControls.duration
-            onValueModified: focusControls.duration = value
+            onNumberEntered: number => focusControls.duration = number
             background: Rectangle {
                 radius: 12
                 color: focusControls.theme.colors.surface_alt

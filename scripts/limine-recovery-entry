@@ -92,6 +92,9 @@ def build_recovery_entry(source: list[str]) -> list[str]:
 
 def main() -> int:
     options = arguments()
+    # La imagen de rescate es EFI; en un equipo BIOS la entrada no podría arrancar.
+    if options.config is None and not Path("/sys/firmware/efi").is_dir():
+        return 0
     config = options.config or next((path for path in CONFIG_CANDIDATES if path.is_file()), None)
     if config is None or not config.is_file():
         raise SystemExit("No Limine configuration was found")

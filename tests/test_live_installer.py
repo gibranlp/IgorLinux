@@ -16,38 +16,36 @@ class LaptopPackageTests(unittest.TestCase):
         backend = (INSTALLER / "spectrum-installer-backend").read_text()
         function = backend.split("collect_packages() {", 1)[1].split("\ninstall_spectrum_repository()", 1)[0]
         for form_factor in ("laptop", "desktop"):
-            for lean in ("true", "false"):
-                with self.subTest(form_factor=form_factor, lean=lean):
-                    result = subprocess.run(
-                        ("bash", "-c", "collect_packages() {" + function + "\ncollect_packages"),
-                        env={**os.environ, "project_root": str(ROOT), "cpu_profile": "amd",
-                             "gpu_profile": "amd", "form_factor": form_factor, "lean": lean},
-                        capture_output=True, text=True, check=True,
-                    )
-                    packages = result.stdout.splitlines()
-                    self.assertEqual("power-profiles-daemon" in packages, form_factor == "laptop")
-                    self.assertEqual("tuned" in packages, form_factor == "desktop" and lean == "false")
-                    self.assertNotIn("tlp", packages)
+            with self.subTest(form_factor=form_factor):
+                result = subprocess.run(
+                    ("bash", "-c", "collect_packages() {" + function + "\ncollect_packages"),
+                    env={**os.environ, "project_root": str(ROOT), "cpu_profile": "amd",
+                         "gpu_profile": "amd", "form_factor": form_factor},
+                    capture_output=True, text=True, check=True,
+                )
+                packages = result.stdout.splitlines()
+                self.assertEqual("power-profiles-daemon" in packages, form_factor == "laptop")
+                self.assertEqual("tuned" in packages, form_factor == "desktop")
+                self.assertNotIn("tlp", packages)
 
     def test_initial_arch_transaction_defers_managed_packages(self):
         backend = (INSTALLER / "spectrum-installer-backend").read_text()
         function = backend.split("collect_packages() {", 1)[1].split("\ninstall_spectrum_repository()", 1)[0]
         for form_factor in ("laptop", "desktop"):
-            for lean in ("true", "false"):
-                for gpu in ("amd", "intel", "nvidia", "nvidia-intel", "nvidia-amd", "vm"):
-                    with self.subTest(form_factor=form_factor, lean=lean, gpu=gpu):
-                        result = subprocess.run(
-                            ("bash", "-c", "set -euo pipefail\ncollect_packages() {" + function + "\ncollect_packages"),
-                            env={**os.environ, "project_root": str(ROOT), "cpu_profile": "amd",
-                                 "gpu_profile": gpu, "form_factor": form_factor, "lean": lean},
-                            capture_output=True, text=True, check=True,
-                        )
-                        packages = result.stdout.splitlines()
-                        for package in ("ukvm", "igor-xdg-desktop-portal-hyprland", "igor-companion", "igor-magnet"):
-                            self.assertNotIn(package, packages)
-                        self.assertIn("hyprland", packages)
-                        self.assertIn("xdg-desktop-portal-gtk", packages)
-                        self.assertIn("lib32-nvidia-utils" if gpu == "nvidia" else "lib32-mesa", packages)
+            for gpu in ("amd", "intel", "nvidia", "nvidia-intel", "nvidia-amd", "vm"):
+                with self.subTest(form_factor=form_factor, gpu=gpu):
+                    result = subprocess.run(
+                        ("bash", "-c", "set -euo pipefail\ncollect_packages() {" + function + "\ncollect_packages"),
+                        env={**os.environ, "project_root": str(ROOT), "cpu_profile": "amd",
+                             "gpu_profile": gpu, "form_factor": form_factor},
+                        capture_output=True, text=True, check=True,
+                    )
+                    packages = result.stdout.splitlines()
+                    for package in ("ukvm", "igor-xdg-desktop-portal-hyprland", "igor-companion", "igor-magnet"):
+                        self.assertNotIn(package, packages)
+                    self.assertIn("hyprland", packages)
+                    self.assertIn("xdg-desktop-portal-gtk", packages)
+                    self.assertIn("lib32-nvidia-utils" if gpu == "nvidia" else "lib32-mesa", packages)
 
     def test_deferred_packages_install_after_repository_trust_in_both_modes(self):
         backend = (INSTALLER / "spectrum-installer-backend").read_text()
@@ -191,7 +189,8 @@ class LiveInstallerTests(unittest.TestCase):
             "sgdisk --zap-all",
             "mkfs.btrfs",
             'btrfs subvolume create "$target/@"',
-            'pacstrap -K "$target" \'linux-zen>=7.3\'',
+            'pacstrap -K "$target" "${kernels[@]}"',
+            "kernels=('linux-zen>=7.3' linux-lts)",
             "genfstab -U",
             "BOOTX64.EFI",
             "limine bios-install",
@@ -206,7 +205,9 @@ class LiveInstallerTests(unittest.TestCase):
         self.assertNotIn("--exclude='packages/*/src'", content)
         self.assertIn("vmlinuz-linux-zen", content)
         self.assertIn("initramfs-linux-zen.img", content)
-        self.assertIn("initramfs-linux-zen-fallback.img", content)
+        self.assertIn("initramfs-linux-lts.img", content)
+        # mkinitcpio ya no genera la imagen fallback; una entrada hacia ella nunca arrancaría.
+        self.assertNotIn("initramfs-linux-zen-fallback.img", content)
 
     def test_rescue_uki_directory_exists_before_spectrum_packages_are_installed(self):
         content = (INSTALLER / "spectrum-installer-backend").read_text(encoding="utf-8")
@@ -217,7 +218,7 @@ class LiveInstallerTests(unittest.TestCase):
     def test_graphical_frontend_uses_spectrum_branding_and_root_boundary(self):
         frontend = (INSTALLER / "spectrum-installer").read_text(encoding="utf-8")
         self.assertIn('gi.require_version("Gtk", "4.0")', frontend)
-        self.assertIn('"logo.svg"', frontend)
+        self.assertIn('"logo.png"', frontend)
         self.assertNotIn("logo.set_size_request(48, 48)", frontend)
         self.assertIn('"pkexec", BACKEND', frontend)
         self.assertIn("Everything on the selected disk will be permanently erased", frontend)
@@ -331,7 +332,6 @@ class LiveInstallerTests(unittest.TestCase):
         self.assertIn("spectrum-installer-backend", builder)
         self.assertIn('"$project_root/installer/live-shell.qml"', builder)
         self.assertIn('"$project_root/scripts/network-adapter"', builder)
-        self.assertIn('chmod 0755 "$staging/airootfs$source_path/scripts/check-lean-package"', builder)
         self.assertIn("appearance/logo.svg", builder)
         self.assertIn('s/width="512" height="512"/width="16" height="16"/', builder)
         self.assertNotIn('"$staging/airootfs$source_path/vendor/eww"', builder)
@@ -352,7 +352,6 @@ class LiveInstallerTests(unittest.TestCase):
         self.assertIn('"--browsers", options["browsers"]', frontend)
         self.assertIn("browser_packages=([chrome]=google-chrome [brave]=brave-bin [zen]=zen-browser-bin)", backend)
         self.assertIn("aur_packages=(gowall-bin vesktop-bin)", backend)
-        self.assertIn("if [[ $lean == false ]]; then", backend)
         for value in ("google-chrome", "brave-bin", "zen-browser-bin"):
             self.assertIn(value, backend)
         # A failure here is best-effort, not fatal to the whole install.

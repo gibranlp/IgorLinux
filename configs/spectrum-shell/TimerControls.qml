@@ -58,15 +58,15 @@ ColumnLayout {
                     color: timer.theme.colors.muted
                     font { family: timer.theme.fontFamily; pixelSize: timer.theme.fontSize }
                 }
-                Controls.SpinBox {
+                NumberField {
                     id: duration
+                    objectName: "timer-duration-" + parent.modelData.factor
                     implicitWidth: 110
                     implicitHeight: 44
                     from: 0
                     to: parent.modelData.max
                     value: Math.floor(timer.controller.durationSeconds / parent.modelData.factor) % (parent.modelData.factor === 3600 ? 100 : 60)
                     enabled: !timer.controller.countdownRunning
-                    editable: true
                     Accessible.name: parent.modelData.label
                     font { family: timer.theme.fontFamily; pixelSize: timer.theme.fontSize + 6; bold: true }
                     palette.base: timer.theme.colors.surface_alt
@@ -76,10 +76,10 @@ ColumnLayout {
                     palette.highlight: timer.featureAccent
                     palette.highlightedText: timer.theme.colors.background
                     background: Rectangle { radius: 6; color: timer.theme.colors.surface_alt; border.color: duration.activeFocus ? timer.featureAccent : timer.theme.colors.muted }
-                    onValueModified: {
+                    onNumberEntered: number => {
                         const factor = parent.modelData.factor;
                         const old = Math.floor(timer.controller.durationSeconds / factor) % (factor === 3600 ? 100 : 60);
-                        timer.controller.setDuration(timer.controller.durationSeconds + (value - old) * factor);
+                        timer.controller.setDuration(timer.controller.durationSeconds + (number - old) * factor);
                     }
                 }
             }

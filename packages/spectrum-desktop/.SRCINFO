@@ -1,7 +1,7 @@
 pkgbase = igor-desktop
 	pkgdesc = Integrated Igor Linux desktop frontends and visual defaults
-	pkgver = 1.1.64
-	pkgrel = 8
+	pkgver = 1.1.65
+	pkgrel = 5
 	url = https://igor.gibranlp.dev
 	arch = x86_64
 	license = MIT
@@ -84,8 +84,8 @@ pkgbase = igor-desktop
 	depends = satty>=0.21
 	depends = sddm
 	depends = slurp
-	depends = igor-base
-	depends = igor-hyprland>=1.0.14-2
+	depends = igor-base>=1.0.6
+	depends = igor-hyprland>=1.0.15
 	depends = igor-plymouth
 	depends = igor-sddm
 	depends = igor-theme>=1.0.1
@@ -186,7 +186,7 @@ pkgbase = igor-desktop
 	optdepends = transmission-cli: Background transfers (full install)
 	optdepends = cups: Printing (full install)
 	optdepends = tuned: Performance profiles on desktops (full install)
-	provides = spectrum-desktop=1.1.64-8
+	provides = spectrum-desktop=1.1.65-5
 	provides = notification-daemon
 	conflicts = spectrum-desktop
 	conflicts = eww
@@ -207,11 +207,11 @@ pkgbase = igor-desktop
 	backup = etc/xdg/mimeapps.list
 	backup = etc/xdg/xdg-terminals.list
 	backup = etc/xdg/fastfetch/config.jsonc
-	source = spectrumos-source-1.0.0-763876050dd422de.tar.zst
+	source = spectrumos-source-1.0.0-50c0e5f1dfd5e426.tar.zst
 	source = questline-2.0.4-spectrum-fellowship-65abfae46cd1fbd0.tar.zst::https://spectrum.gibranlp.dev/sources/questline-2.0.4-spectrum-fellowship-65abfae46cd1fbd0.tar.zst
 	source = questline.LICENSE
 	source = stash-1.0.7-linux-x86_64::https://github.com/gibranlp/stash/releases/download/v1.0.7/stash-linux-x86_64
-	sha256sums = 6ff7d0528cfa47808f89d11c187d8ec6f0f1ab62eee8de5b568d0eb0eb14e507
+	sha256sums = 8cbff2c8eede3f697e6327580a949beffc2917c43325868dd263f1a79a9b2c53
 	sha256sums = 65abfae46cd1fbd0b3f853b5e9dcd6436f81841a582dc94d4baf77b5fec3ac00
 	sha256sums = 3efed6b0e985fae8682a49dce6785d829e37ce858a799e4b201e59fc14df1daa
 	sha256sums = da6d036ce30a09176f3acd1df14b84252c3c1044e5d78569b840308dd6ffd8b4

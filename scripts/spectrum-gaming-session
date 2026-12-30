@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import signal
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -126,11 +127,115 @@ class CompositorEffects:
             self.previous = {}
 
 
+DISPLAY_OPTIONS = {
+    # 2 en ambos: solo pantalla completa, y paso directo solo cuando Hyprland reconoce un juego.
+    "misc:vrr": ("misc", "vrr", 2, 0),
+    "render:direct_scanout": ("render", "direct_scanout", 2, 0),
+    "general:allow_tearing": ("general", "allow_tearing", True, False),
+}
+
+
+def display_state():
+    result = run("hyprctl", "-j", "--batch", "; ".join("getoption " + name for name in DISPLAY_OPTIONS))
+    if result.returncode:
+        raise RuntimeError("Could not read Hyprland display settings.")
+    state = {}
+    decoder = json.JSONDecoder()
+    remaining = result.stdout.strip()
+    try:
+        while remaining:
+            item, end = decoder.raw_decode(remaining)
+            state[item["option"]] = item["bool"] if "bool" in item else item["int"]
+            remaining = remaining[end:].lstrip()
+    except (ValueError, KeyError, TypeError) as error:
+        raise RuntimeError("Could not read valid Hyprland display settings.") from error
+    return state
+
+
+def set_display(changes):
+    fields = []
+    for name, value in changes.items():
+        section, key, _, _ = DISPLAY_OPTIONS[name]
+        fields.append(section + " = { " + key + " = " + str(value).lower() + " }")
+    result = run("hyprctl", "eval", "hl.config({ " + ", ".join(fields) + " })")
+    if result.returncode or "error" in result.stdout.lower():
+        raise RuntimeError("Could not change Hyprland display settings.")
+
+
+class DisplaySettings:
+    """Adaptive sync, direct scanout and opt-in tearing for fullscreen games."""
+
+    def __init__(self):
+        self.previous = {}
+        self.applied = None
+        self.check_at = 0
+
+    def maintain(self, options):
+        display, tearing = options.get("display") is not False, options.get("tearing") is True
+        if self.applied == (display, tearing) and time.monotonic() < self.check_at:
+            return
+        desired = {name for name in DISPLAY_OPTIONS if (tearing if name == "general:allow_tearing" else display)}
+        # Son extras de imagen: un Hyprland sin alguna opción no debe impedir el modo de juego.
+        try:
+            if desired or self.previous:
+                current = display_state()
+                changes = {name: value for name, value in self.previous.items() if name not in desired}
+                previous = {name: value for name, value in self.previous.items() if name in desired}
+                for name in desired & current.keys():
+                    _, _, wanted, default = DISPLAY_OPTIONS[name]
+                    # Si la persona ya eligió otro valor, se respeta.
+                    if current[name] == default:
+                        previous.setdefault(name, default)
+                        changes[name] = wanted
+                if changes:
+                    set_display(changes)
+                self.previous = previous
+            self.applied = (display, tearing)
+        except RuntimeError as error:
+            print(error, file=sys.stderr, flush=True)
+        self.check_at = time.monotonic() + 5
+
+    def stop(self):
+        if self.previous:
+            set_display(self.previous)
+            self.previous = {}
+        self.applied = None
+
+
+class GamePriority:
+    """Give the game's own scope more CPU time than other desktop apps."""
+
+    WEIGHT = "500"
+
+    def __init__(self):
+        self.scopes = {}
+
+    def maintain(self, scopes):
+        for scope in scopes - self.scopes.keys():
+            result = run("systemctl", "--user", "show", scope, "-p", "CPUWeight", "--value")
+            old = result.stdout.strip()
+            if result.returncode or run("systemctl", "--user", "set-property", "--runtime", scope,
+                                        "CPUWeight=" + self.WEIGHT).returncode:
+                continue
+            self.scopes[scope] = old if old.isdigit() else ""
+        for scope in self.scopes.keys() - scopes:
+            self.release(scope)
+
+    def release(self, scope):
+        # El ámbito desaparece al cerrar el juego; que ya no exista no es un error.
+        run("systemctl", "--user", "set-property", "--runtime", scope, "CPUWeight=" + self.scopes.pop(scope))
+
+    def stop(self):
+        for scope in tuple(self.scopes):
+            self.release(scope)
+
+
 class AutomaticGamingSession:
     def __init__(self):
         self.previous_animations = None
         self.options = {}
         self.effects = CompositorEffects()
+        self.display = DisplaySettings()
 
     def start(self):
         try:
@@ -152,12 +257,17 @@ class AutomaticGamingSession:
             self.previous_animations = None
         self.effects.options = self.options
         self.effects.maintain()
+        self.display.maintain(self.options)
 
     def maintain(self):
         self.maintain_desktop()
 
     def stop(self):
         errors = []
+        try:
+            self.display.stop()
+        except RuntimeError as error:
+            errors.append(str(error))
         if self.previous_animations is not None:
             try:
                 set_animations(self.previous_animations)
@@ -251,8 +361,7 @@ def game_active():
     return bool(_external_clients)
 
 
-def game_window_pids(clients):
-    pids = set(clients)
+def game_scopes(clients):
     scopes = set()
     for pid in clients:
         try:
@@ -263,6 +372,12 @@ def game_window_pids(clients):
                         scopes.add(name)
         except OSError:
             continue
+    return scopes
+
+
+def game_window_pids(clients, scopes=None):
+    pids = set(clients)
+    scopes = game_scopes(clients) if scopes is None else scopes
     # El lanzador y el ejecutable del juego pueden compartir un ámbito aunque solo se registre el lanzador.
     for scope in scopes:
         try:
@@ -330,6 +445,7 @@ class GamingController:
         self.power_enabled = None
         self.reconcile_at = 0
         self.window_pids = []
+        self.priority = GamePriority()
 
     def update(self, wanted):
         status = {"active": False, "automatic": False, "detected": False, "error": ""}
@@ -382,13 +498,17 @@ class GamingController:
                 status["active"] = True
                 status["automatic"] = self.automatic is not None
                 status["desktopOverrides"] = {key: options.get(key) is not False
-                                              for key in ("animations", "blur", "transparency")}
+                                              for key in ("animations", "blur", "transparency", "display")}
+                status["desktopOverrides"]["tearing"] = options.get("tearing") is True
                 candidates = list(_external_clients) if external else []
                 if steam_detected and _steam_candidate is not None:
                     candidates.append(int(_steam_candidate.name))
-                self.window_pids = game_window_pids(candidates)
+                scopes = game_scopes(candidates)
+                self.window_pids = game_window_pids(candidates, scopes)
+                self.priority.maintain({Path(scope).name for scope in scopes} if options.get("power") is not False else set())
             else:
                 self.window_pids = []
+                self.priority.stop()
             requests = 2 if self.manual is not None or self.automatic is not None and self.steam_owned else int(detected)
             power_enabled = options.get("power") is not False
             power_changed = power_enabled != self.power_enabled
@@ -406,10 +526,12 @@ class GamingController:
             # Una falla temporal del bus no debe alternar los perfiles de los monitores.
             status["active"] = self.manual is not None or self.automatic is not None
             status["automatic"] = self.automatic is not None
+        status["toolsInstalled"] = all(shutil.which(name) for name in ("steam", "mangohud"))
         status["windowPids"] = self.window_pids if status["active"] else []
         return status
 
     def stop(self):
+        self.priority.stop()
         errors = [session.stop() for session in (self.manual, self.automatic) if session is not None]
         self.manual = self.automatic = None
         return " ".join(error for error in errors if error)

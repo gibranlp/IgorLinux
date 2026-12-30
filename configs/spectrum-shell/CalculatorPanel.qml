@@ -41,7 +41,9 @@ PanelWindow {
     WlrLayershell.keyboardFocus: panelFocus.mode
     ShellFocus { id: panelFocus; window: panel; enabled: panel.expanded && panel.keyboardEnabled }
     anchors { top: true; bottom: true; left: true; right: true }
-    mask: Region { item: panel.paired ? frame : backdrop }
+    // La máscara necesita un elemento quieto; no se entera cuando la animación mueve el marco.
+    mask: Region { item: panel.paired ? inputArea : backdrop }
+    Item { id: inputArea; x: frame.x; y: frame.y; width: frame.width; height: frame.height }
 
     MouseArea {
         id: backdrop

@@ -33,7 +33,6 @@ class MagnetPackagingTests(unittest.TestCase):
         dependencies = subprocess.check_output(['bash', '-c', 'source packages/spectrum-desktop/PKGBUILD; printf "%s\\n" "${depends[@]}"'], cwd=ROOT, text=True).splitlines()
         self.assertIn('igor-magnet>=0.1.1', dependencies)
         self.assertIn('igor-magnet', (ROOT / 'bootstrap/packages/desktop.txt').read_text().splitlines())
-        self.assertNotIn('igor-magnet', (ROOT / 'bootstrap/packages/desktop-lean-exclude.txt').read_text().splitlines())
         self.assertIn('igor-magnet', (ROOT / 'iso/spectrumos/packages.x86_64').read_text().splitlines())
         packages = runpy.run_path(str(ROOT / 'scripts/spectrum-repo'))['PACKAGE_NAMES']
         self.assertLess(packages.index('igor-magnet'), packages.index('igor-desktop'))

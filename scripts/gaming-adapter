@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Read-only state for the Game Mode widget: game, displays, tools and FPS results."""
+from __future__ import annotations
+
+import fcntl
+from importlib.machinery import SourceFileLoader
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+
+HERE = Path(__file__).resolve().parent
+LISTS = Path(os.environ.get("IGOR_GAMING_LISTS", "/usr/share/spectrumos/gaming"))
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "spectrumos"
+# Las bibliotecas de 32 bits se muestran junto con la herramienta que las necesita.
+TOOLS = {
+    "Steam": ("steam",),
+    "Lutris": ("lutris",),
+    "Proton-GE": ("proton-ge-custom-bin",),
+    "Wine": ("wine-staging", "lib32-gnutls", "lib32-libcurl-compat", "lib32-libcurl-gnutls"),
+    "Winetricks": ("winetricks",),
+    "GameMode": ("gamemode", "lib32-gamemode"),
+    "Gamescope": ("gamescope",),
+    "MangoHud": ("mangohud", "lib32-mangohud"),
+    "GOverlay": ("goverlay",),
+    "vkBasalt": ("vkbasalt",),
+}
+RESULTS = 6
+
+
+def run(*command: str) -> str:
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=5, check=False).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def read_json(text: str, fallback):
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return fallback
+    return value if isinstance(value, type(fallback)) else fallback
+
+
+def benchmark():
+    loader = SourceFileLoader("gaming_benchmark", str(HERE / "gaming-benchmark"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+def packages() -> list[str]:
+    names = []
+    for path in (LISTS / "gaming.txt", LISTS / "gaming.aur.txt"):
+        lines = (line.partition("#")[0].strip() for line in path.read_text().splitlines())
+        names.extend(line for line in lines if line)
+    return names
+
+
+def tools() -> list[dict]:
+    names = packages()
+    # pacman -T responde solo lo que falta y entiende los paquetes que se sustituyen entre sí.
+    missing = set(run("pacman", "-T", *names).split())
+    groups = {label: [name for name in members if name in names] for label, members in TOOLS.items()}
+    grouped = {name for members in groups.values() for name in members}
+    groups.update({name: [name] for name in names if name not in grouped})
+    return [{"name": label, "installed": not missing.intersection(members)}
+            for label, members in groups.items() if members]
+
+
+def current_game() -> dict:
+    try:
+        status = read_json((RUNTIME / "gaming-status.json").read_text(), {})
+    except OSError:
+        return {"game": "", "fullscreen": False}
+    pids = set(status.get("windowPids") or [])
+    windows = [window for window in read_json(run("hyprctl", "clients", "-j"), []) if window.get("pid") in pids]
+    windows.sort(key=lambda window: (not window.get("fullscreen"), window.get("focusHistoryID", 0)))
+    if not windows:
+        return {"game": "", "fullscreen": False}
+    return {"game": windows[0].get("title") or windows[0].get("class") or "", "fullscreen": bool(windows[0].get("fullscreen"))}
+
+
+def monitors() -> list[dict]:
+    return [{"name": item.get("name", ""), "adaptiveSync": item.get("vrr") is True}
+            for item in read_json(run("hyprctl", "monitors", "-j"), [])]
+
+
+def results(module) -> list[dict]:
+    shown = []
+    previous: dict[str, dict] = {}
+    for item in module.history():
+        before = previous.get(item["game"])
+        shown.append({**item, "change": round(item["average"] - before["average"], 1) if before else None})
+        previous[item["game"]] = item
+    return shown[::-1][:RESULTS]
+
+
+def progress(module) -> dict | None:
+    try:
+        with module.LOCK.open() as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                data = read_json(module.PROGRESS.read_text(), {})
+                return {"phase": data.get("phase", "starting"),
+                        "remaining": max(0, round(data.get("ends", 0) - time.time()))}
+    except OSError:
+        pass
+    return None
+
+
+def main() -> int:
+    action = sys.argv[1] if len(sys.argv) > 1 else ""
+    if action not in ("status", "live"):
+        print(json.dumps({"ok": False, "error": "Unknown action"}))
+        return 2
+    module = benchmark()
+    state = {"ok": True, **current_game(), "ready": bool(module.games()), "monitors": monitors(),
+             "benchmark": progress(module), "results": results(module)}
+    if action == "status":
+        state["tools"] = tools()
+    print(json.dumps(state))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

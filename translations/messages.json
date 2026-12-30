@@ -354,5 +354,14 @@
   "Saving a safety backup and pruning the confirmed tasks…",
   "Canceling; keeping the current profile…",
   "Could not detect the time zone. Check your connection or choose it manually.",
-  "The location service did not return a valid time zone. Choose it manually."
+  "The location service did not return a valid time zone. Choose it manually.",
+  "This disk has no GPT partition table. Erase the disk, or create a GPT table in the partition editor",
+  "Start the installer in UEFI mode to keep other systems or choose partitions",
+  "Turn off Secure Boot in the firmware settings first. If you use Windows with BitLocker, have its recovery key at hand",
+  "The firmware does not allow adding Igor Linux to its boot menu",
+  "Two unused GPT partition slots are required",
+  "Could not read the disk layout",
+  "A chosen partition no longer exists; read the disk again",
+  "Choose an unallocated extent with at least 34 GiB (2 GiB EFI + 32 GiB root)",
+  "That partition starts Windows or macOS and will not be erased. Create another one of at least 1 GiB for the Igor Linux boot files"
 ]

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Conserva las tres versiones más recientes para poder volver atrás a mano.
+set -euo pipefail
+
+printf 'Igor Linux package cache\n\n'
+printf 'Downloaded packages older than the last three versions of each one:\n\n'
+paccache --dryrun --keep 3 --verbose
+printf '\nInstalled programs and your files are not touched.\n'
+read -r -p 'Delete these old downloads? [y/N] ' answer
+case $answer in
+    y|Y|yes|YES) sudo paccache --remove --keep 3 ;;
+    *) printf 'Cancelled; nothing was deleted.\n' ;;
+esac

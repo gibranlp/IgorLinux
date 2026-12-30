@@ -16,3 +16,12 @@ progressbar progress { min-height: 12px; border-radius: 8px; background: #__ACCE
 .install-tip-card { background: alpha(#__ACCENT__, 0.07); padding: 18px 20px; border-radius: 16px; }
 .install-tip-context { color: #__MUTED__; font-size: 0.8em; letter-spacing: 1px; }
 .install-tip-title { color: #__ACCENT_ALT__; font-weight: 700; }
+.section-title { font-size: 17px; font-weight: 700; margin-top: 6px; }
+.method-card { background: alpha(#__SURFACE__, 0.6); border-radius: 12px; padding: 8px 12px; }
+.method-title { font-weight: 700; }
+.map-part { padding: 7px 8px; font-size: 0.85em; border-radius: 6px; margin-right: 2px; }
+.map-keep { background: alpha(#__FOREGROUND__, 0.22); }
+.map-free { background: alpha(#__MUTED__, 0.10); color: #__MUTED__; }
+.map-igor { background: #__ACCENT__; color: #__BACKGROUND__; font-weight: 700; }
+.map-boot { background: #__ACCENT_ALT__; color: #__BACKGROUND__; }
+.map-home { background: alpha(#__ACCENT__, 0.45); }

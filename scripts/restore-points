@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""List restore points in the Limine menu and start a restore with one restart.
+
+`sync` publishes the restore points for the desktop and rewrites their submenu.
+`go-back ID` checks one point, asks for confirmation, and requests a single boot
+into it. The restore itself always runs in the initramfs of the rescue image.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+from importlib.machinery import SourceFileLoader
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+
+INDEX = Path("/run/spectrumos/restore-points.json")
+BOOT = Path("/boot")
+CONFIG_CANDIDATES = ("EFI/BOOT/limine.conf", "limine/limine.conf", "limine.conf")
+RESCUE_UKI = "EFI/Linux/spectrumos-rescue.efi"
+MENU_TITLE = "/Igor Linux restore points"
+EFI_VARIABLES = Path("/sys/firmware/efi/efivars")
+LOADER_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+ONE_SHOT_FEATURE = 1 << 3
+SNAPSHOT_TOOL = Path("/usr/bin/spectrum-snapshot")
+
+
+class RestoreError(RuntimeError):
+    pass
+
+
+def snapshots():
+    path = SNAPSHOT_TOOL if SNAPSHOT_TOOL.is_file() else Path(__file__).resolve().parent / "snapshot"
+    loader = SourceFileLoader("spectrum_snapshot", str(path))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+def atomic_write(path: Path, content: str, mode: int) -> None:
+    descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as target:
+            target.write(content)
+            target.flush()
+            os.fsync(target.fileno())
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def usable_points(module) -> list[dict]:
+    def read(top: Path, _mount) -> list[dict]:
+        base = top / module.SNAPSHOT_ROOT
+        return [item for item in module.entries(top)
+                if (base / str(item["id"]) / "root").is_dir() and (base / str(item["id"]) / "boot.tar").is_file()]
+    return module.with_top_level(read)
+
+
+def point_title(item: dict) -> str:
+    created = dt.datetime.fromisoformat(str(item["created_utc"])).astimezone()
+    reason = "before update" if str(item["id"]).endswith("-pre-upgrade") else "manual"
+    # Los segundos distinguen dos respaldos creados en el mismo minuto.
+    return f"{created:%Y-%m-%d %H:%M:%S} {reason}"
+
+
+def entry_identifier(title: str) -> str:
+    """Boot Loader Interface identifier Limine gives to an entry of this submenu."""
+    return ".".join(re.sub(r"[^A-Za-z0-9]", "-", part) for part in (MENU_TITLE[1:], title))
+
+
+def split_entries(content: str) -> tuple[list[str], list[list[str]]]:
+    header: list[str] = []
+    entries: list[list[str]] = []
+    for line in content.splitlines():
+        # Los subniveles (//) viajan con su directorio.
+        if line.startswith("/") and not line.startswith("//"):
+            entries.append([line])
+        else:
+            (entries[-1] if entries else header).append(line)
+    return header, entries
+
+
+def source_cmdline(entries: list[list[str]]) -> str:
+    for entry in entries:
+        if entry[0].rstrip() == "/Igor Linux" or entry[0].startswith("/Igor Linux (") or entry[0].startswith("/SpectrumOS"):
+            for line in entry[1:]:
+                key, separator, value = line.strip().partition(":")
+                if separator and key == "cmdline":
+                    return " ".join(word for word in value.split() if not word.startswith("spectrumos.restore="))
+    return ""
+
+
+def render_menu(content: str, points: list[dict]) -> str:
+    header, entries = split_entries(content)
+    kept = [entry for entry in entries if entry[0].rstrip() != MENU_TITLE]
+    cmdline = source_cmdline(kept)
+    lines = header + [line for entry in kept for line in entry]
+    text = "\n".join(lines).rstrip() + "\n"
+    if not points or not cmdline:
+        return text
+    menu = [MENU_TITLE, "    comment: Put the system back as it was on a date. Personal files are not touched."]
+    for item in points:
+        menu += [f"//{point_title(item)}", "    protocol: efi", f"    path: boot():/{RESCUE_UKI}",
+                 f"    cmdline: {cmdline} spectrumos.restore={item['id']}"]
+    return text + "\n" + "\n".join(menu) + "\n"
+
+
+def bootable() -> bool:
+    return Path("/sys/firmware/efi").is_dir() and (BOOT / RESCUE_UKI).is_file()
+
+
+def limine_config() -> Path | None:
+    return next((BOOT / name for name in CONFIG_CANDIDATES if (BOOT / name).is_file()), None)
+
+
+def sync(module) -> list[dict]:
+    try:
+        points = usable_points(module)
+    except module.SnapshotError as error:
+        print(f"restore-points: {error}", file=sys.stderr)
+        points = []
+    config = limine_config()
+    available = bootable() and config is not None
+    if config is not None:
+        original = config.read_text(encoding="utf-8")
+        updated = render_menu(original, points if available else [])
+        if updated.rstrip() != original.rstrip():
+            atomic_write(config, updated, config.stat().st_mode & 0o777)
+    INDEX.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    atomic_write(INDEX, json.dumps({
+        "schema": 1, "bootable": available,
+        "points": [{"id": item["id"], "created_utc": item["created_utc"], "title": point_title(item),
+                    "packages": item["packages"]} for item in points],
+    }), 0o644)
+    return points
+
+
+def package_changes(before: list[str], now: list[str]) -> list[str]:
+    """Changes that going back would make, newest state first."""
+    old = dict(line.split(maxsplit=1) for line in before)
+    new = dict(line.split(maxsplit=1) for line in now)
+    changes = [f"{name} {new[name]} -> {old[name]}" for name in sorted(old.keys() & new.keys()) if old[name] != new[name]]
+    changes += [f"{name} {new[name]} (will be removed)" for name in sorted(new.keys() - old.keys())]
+    changes += [f"{name} {old[name]} (will return)" for name in sorted(old.keys() - new.keys())]
+    return changes
+
+
+def loader_variable(name: str) -> bytes:
+    try:
+        return (EFI_VARIABLES / f"{name}-{LOADER_GUID}").read_bytes()[4:]
+    except OSError:
+        return b""
+
+
+def one_shot_supported() -> bool:
+    info = loader_variable("LoaderInfo").decode("utf-16-le", "replace")
+    features = int.from_bytes(loader_variable("LoaderFeatures")[:8], "little")
+    return info.startswith("Limine") and bool(features & ONE_SHOT_FEATURE)
+
+
+def request_boot(identifier: str) -> None:
+    subprocess.run(["bootctl", "set-oneshot", identifier], check=True)
+    stored = loader_variable("LoaderEntryOneShot").decode("utf-16-le", "replace").rstrip("\0")
+    if stored != identifier:
+        subprocess.run(["bootctl", "set-oneshot", ""], check=False)
+        raise RestoreError("The firmware did not save the restart request. Choose the restore point in the boot menu instead.")
+
+
+def separate_home() -> bool:
+    return subprocess.run(["findmnt", "--noheadings", "/home"], capture_output=True, check=False).returncode == 0
+
+
+def go_back(module, identifier: str) -> int:
+    identifier = module.require_snapshot_id(identifier)
+    if Path("/var/lib/pacman/db.lck").exists():
+        raise RestoreError("A package update is running. Wait for it to finish and try again.")
+    if not separate_home():
+        raise RestoreError("Your personal files are stored together with the system, so going back would also undo them. "
+                           "Use recovery media instead.")
+    points = {str(item["id"]): item for item in sync(module)}
+    if identifier not in points:
+        raise RestoreError("That restore point no longer exists or is incomplete.")
+    if not bootable():
+        raise RestoreError("This computer cannot restore from the boot menu. Use the Igor Linux USB instead.")
+    # Mejor descubrir aquí un respaldo dañado que después de reiniciar.
+    print("Checking the restore point...")
+    module.with_top_level(lambda top, _mount: module.validate(top, identifier))
+    module.validate_boot_ownership(Path("/"), BOOT, module.root_mount()["source"], module.device_for("/boot"))
+
+    item = points[identifier]
+    changes = package_changes(item["packages"], module.run(["pacman", "-Q"]).splitlines())
+    title = point_title(item)
+    print(f"\nGo back to: {title}\n")
+    print(f"Packages that change: {len(changes)}")
+    for line in changes[:20]:
+        print(f"  {line}")
+    if len(changes) > 20:
+        print(f"  ...and {len(changes) - 20} more")
+    print("\nStays as it is: everything in your home folder, including app settings.")
+    print("Goes back: installed programs, system settings, system-wide Flatpak apps, containers and databases "
+          "stored outside your home folder.")
+    print("The current system is kept on the disk under @failed/spectrumos.\n")
+    supported = one_shot_supported()
+    if not supported:
+        print("This computer cannot start the restore by itself. After restarting, open "
+              f"'{MENU_TITLE[1:]}' in the boot menu and choose '{title}'.\n")
+        return 0
+    if input("Save your work first. Restart now and go back? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Cancelled; nothing was changed.")
+        return 0
+    request_boot(entry_identifier(title))
+    subprocess.run(["systemctl", "reboot"], check=True)
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Boot menu and one-restart access to Igor Linux restore points")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("sync", help="refresh the boot menu and the list shown on the desktop")
+    back = commands.add_parser("go-back", help="restart into one restore point after confirmation")
+    back.add_argument("id")
+    options = parser.parse_args()
+    if os.geteuid() != 0:
+        os.execvp("sudo", ["sudo", str(Path(__file__).resolve()), *sys.argv[1:]])
+    module = snapshots()
+    try:
+        if options.command == "go-back":
+            return go_back(module, options.id)
+        sync(module)
+    except (RestoreError, module.SnapshotError, subprocess.CalledProcessError, OSError, ValueError) as error:
+        print(f"restore-points: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

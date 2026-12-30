@@ -25,14 +25,12 @@ PanelWindow {
     signal toggleDoNotDisturb()
     signal toggleSounds()
     signal focusTimerRequested()
-    signal questlineDrinkRequested(var notification)
-    signal updatesRequested(var notification)
 
     readonly property var visibleItems: {
-        const accepted = new Set(history.map(item => item.notificationId));
+        const accepted = new Map(history.map(item => [item.notificationId, item]));
         const active = Array.from(notificationModel.values).filter(item =>
             item.appName !== "Spectrum Volume" && (NotificationStyle.kind(item) !== "hydration" || accepted.has(item.id)))
-            .map(item => NotificationStyle.snapshot(item));
+            .map(item => accepted.get(item.id) || NotificationStyle.snapshot(item));
         const ids = new Set(active.map(item => item.notificationId));
         return active.concat(history.filter(item => item.appName !== "Spectrum Volume" && !ids.has(item.notificationId)));
     }
@@ -228,26 +226,6 @@ PanelWindow {
                             color: noticeEntry.palette.muted
                             font { family: center.theme.fontFamily; pixelSize: center.theme.fontSize - 1 }
                         }
-                        ShellButton {
-                            objectName:"notification-center-drink"
-                            visible:noticeEntry.palette.kind==="hydration" && center.isActive(modelData.notificationId)
-                            label:qsTranslate("Spectrum", "Drink")
-                            fontFamily:center.theme.fontFamily
-                            fontSize:center.theme.fontSize
-                            backgroundColor:noticeEntry.palette.accent
-                            foregroundColor:noticeEntry.palette.background
-                            onClicked:center.questlineDrinkRequested(modelData)
-                        }
-                        ShellButton {
-                            objectName: "notification-center-open-updates"
-                            visible: NotificationStyle.isStableUpdate(modelData)
-                            label: qsTranslate("Spectrum", "Open Updates")
-                            fontFamily: center.theme.fontFamily
-                            fontSize: center.theme.fontSize
-                            backgroundColor: noticeEntry.palette.accent
-                            foregroundColor: noticeEntry.palette.background
-                            onClicked: center.updatesRequested(modelData)
-                        }
                         Flow {
                             Layout.fillWidth: true
                             spacing: 5
@@ -255,7 +233,14 @@ PanelWindow {
                                 model: JSON.parse(noticeEntry.modelData.actionsJson || "[]")
                                 ShellButton {
                                     required property var modelData
-                                    label: ["spectrum-open-updates", "questline-drink"].includes(modelData.identifier) ? qsTranslate("Spectrum", modelData.text) : modelData.text
+                                    objectName: modelData.identifier === "questline-drink" ? "notification-center-drink"
+                                        : modelData.identifier === "spectrum-open-updates" ? "notification-center-open-updates"
+                                        : "notification-center-action-" + modelData.identifier
+                                    label: ["spectrum-open-updates", "questline-drink", "spectrum-open-android-mirror"].includes(modelData.identifier)
+                                        ? qsTranslate("Spectrum", modelData.text) : modelData.text
+                                    width: Math.min(implicitWidth, parent.width)
+                                    enabled: NotificationStyle.historyActionEnabled(noticeEntry.modelData, modelData.identifier,
+                                                                                   center.isActive(noticeEntry.modelData.notificationId))
                                     fontFamily: center.theme.fontFamily
                                     fontSize: center.theme.fontSize - 2
                                     backgroundColor: noticeEntry.palette.accent

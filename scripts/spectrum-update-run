@@ -35,6 +35,13 @@ if [ "$plan_status" -ne 0 ]; then
     exit 1
 fi
 
+risk_helper=${BASH_SOURCE[0]%/*}/update-risk
+if [ -x "$risk_helper" ]; then
+    printf '\n== Known problems in this update ==\n'
+    # Es solo información: si la revisión falla, la persona sigue decidiendo.
+    "$risk_helper" --refresh || printf 'The check could not run.\n'
+fi
+
 printf '\nA pre-upgrade restore point is created automatically before any package changes.\n'
 read -r -p 'Continue with the update? [y/N] ' confirm
 case $confirm in
@@ -124,6 +131,7 @@ fi
 
 if [ "$update_status" -ne 0 ]; then
     printf '\nThe update did not complete successfully (exit %s).\n' "$update_status"
+    printf 'To undo it, open System Health (Super+Ctrl+H) or choose "Igor Linux restore points" when the computer starts.\n'
 elif [ "$migration_status" -ne 0 ]; then
     printf '\nThe package update completed, but ordered migrations failed (exit %s).\n' "$migration_status"
 elif [ "$flatpak_status" -ne 0 ]; then

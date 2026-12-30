@@ -80,7 +80,7 @@ class IsoProfileTests(unittest.TestCase):
             fixture = Path(directory) / "source"
             fixture.mkdir()
             (fixture / ".gitignore").write_text((ROOT / ".gitignore").read_text())
-            for relative in ("scripts/check-lean-package", "repo/keys/public.asc",
+            for relative in ("scripts/check-bundled-apps", "repo/keys/public.asc",
                              "repo/state/gnupg/private-keys-v1.d/example.key", "secrets/credential",
                              "personal/settings", "spectrumos-personal/settings", "state/runtime",
                              "generated/private-cache", "private.pem",
@@ -93,7 +93,7 @@ class IsoProfileTests(unittest.TestCase):
                             "-cf", str(archive), "."], check=True)
             with tarfile.open(archive) as exported:
                 names = set(exported.getnames())
-            self.assertIn("./scripts/check-lean-package", names)
+            self.assertIn("./scripts/check-bundled-apps", names)
             self.assertIn("./repo/keys/public.asc", names)
             for prefix in ("./repo/state", "./secrets", "./personal", "./spectrumos-personal",
                            "./state", "./generated", "./private.pem", "./.comem"):
@@ -418,6 +418,14 @@ class IsoProfileTests(unittest.TestCase):
             check=True,
         )
         self.assertEqual(result.stdout, "SPEC_20260903")
+
+    def test_font_index_is_rebuilt_last_and_its_hook_leaves_the_image(self):
+        hooks = ROOT / "iso/spectrumos/airootfs/etc/pacman.d/hooks"
+        hook = (hooks / "zz-rebuild-font-index.hook").read_text(encoding="utf-8")
+        self.assertIn("Exec = /usr/bin/fc-cache -r -s", hook)
+        self.assertIn("remove from airootfs", hook)
+        names = sorted(path.name for path in hooks.glob("*.hook"))
+        self.assertEqual(names[-2:], ["zz-rebuild-font-index.hook", "zzzz99-remove-custom-hooks-from-airootfs.hook"])
 
 
 if __name__ == "__main__":

@@ -8,6 +8,8 @@ Rectangle {
     required property var colors
     required property string effect
     property bool running: false
+    property int bookmark: 0
+    signal chapterReached(int stop)
     readonly property bool animating: running && visible
     property real elapsed: 0
     property real startedAt: 0
@@ -18,11 +20,14 @@ Rectangle {
     function renderFrame(seconds): void {
         elapsed = Math.max(0, seconds);
         planes = Ascii.render(effect, elapsed);
+        if (effect === "questline" && igorScene.fallback && running)
+            chapterReached(Ascii.chapterStart(Ascii.moment(elapsed).stop));
     }
 
     onAnimatingChanged: if (animating) {
-        startedAt = Date.now();
-        renderFrame(0);
+        const start = effect === "questline" ? Ascii.arrivals[Ascii.chapterStart(bookmark)] : 0;
+        startedAt = Date.now() - start * 1000;
+        renderFrame(start);
     }
     onEffectChanged: renderFrame(0)
 
@@ -36,6 +41,8 @@ Rectangle {
         anchors.fill: parent
         colors: scene.colors
         mode: scene.effect === "questline" ? "atlas" : scene.effect
+        bookmark: scene.bookmark
+        onChapterReached: stop => scene.chapterReached(stop)
         running: scene.running
     }
 

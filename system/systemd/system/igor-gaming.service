@@ -1,0 +1,14 @@
+[Unit]
+Description=Igor Linux gaming memory and background priority settings
+Documentation=file:/usr/lib/spectrumos/gaming-system-tune
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=igor-gaming
+ExecStart=/usr/lib/spectrumos/gaming-system-tune start
+ExecStop=/usr/lib/spectrumos/gaming-system-tune stop
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes

@@ -1,0 +1,4 @@
+# Wi-Fi BCM43224: el controlador libre brcmsmac apenas navega en estos equipos.
+broadcom-wl-dkms
+linux-zen-headers
+linux-lts-headers

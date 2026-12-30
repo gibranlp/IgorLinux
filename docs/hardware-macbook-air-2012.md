@@ -12,6 +12,10 @@ Igor Linux detects these models by their DMI name. Other computers are not chang
 - Automatic game detection is off. The Game mode switch still works by hand.
 - After 2 idle minutes on battery the display dims, and after 10 it sleeps, unless
   Keep awake is on.
+- New installs use Broadcom's `wl` Wi-Fi driver (`broadcom-wl-dkms`). On an existing
+  install, run `sudo pacman -S --needed broadcom-wl-dkms linux-zen-headers linux-lts-headers`
+  and restart. The card is then named `wlp2s0`; if a saved network does not connect, forget it
+  and join again. 2.4 GHz was faster than 5 GHz in testing.
 - Previous values return when the charger is connected.
 - F1/F2 change the display and F5/F6 the keyboard light. The lowest
   display level turns the screen light off; press F2 to turn it back on.

@@ -232,6 +232,9 @@ collect_packages() {
     # the pacstrap invocation below instead of here for that reason.
     local -a optional_lists=()
     [[ ${gaming:-false} == false ]] || optional_lists+=("$project_root/bootstrap/packages/gaming.txt")
+    if grep -qsx 'MacBookAir5,[12]' "${SPECTRUM_PRODUCT_NAME_FILE:-/sys/class/dmi/id/product_name}"; then
+        optional_lists+=("$project_root/bootstrap/packages/form-factor/macbook-air-2012.txt")
+    fi
     sed -e 's/[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d' \
         "${optional_lists[@]}" \
         "$project_root/bootstrap/packages/base.txt" \

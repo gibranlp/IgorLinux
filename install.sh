@@ -184,6 +184,11 @@ collect_packages() {
             packages+=("$package")
         done < <(read_manifest "$PROJECT_ROOT/bootstrap/packages/form-factor/$FORM_FACTOR_PROFILE.txt")
     fi
+    if grep -qsx 'MacBookAir5,[12]' "${SPECTRUM_PRODUCT_NAME_FILE:-/sys/class/dmi/id/product_name}"; then
+        while IFS= read -r package; do
+            packages+=("$package")
+        done < <(read_manifest "$PROJECT_ROOT/bootstrap/packages/form-factor/macbook-air-2012.txt")
+    fi
     printf '%s\n' "${packages[@]}" | sort -u
 }
 

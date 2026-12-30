@@ -33,7 +33,6 @@ optdepends=(
     'power-profiles-daemon: Performance/Balanced toggle on laptop form factors'
     'paru: AUR packages in App Store and Updates'
     'base-devel: Building AUR applications in App Store'
-    'transmission-cli: Background transfers (full install)'
     'cups: Printing (full install)'
     'tuned: Performance profiles on desktops (full install)'
 )

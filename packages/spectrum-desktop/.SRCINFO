@@ -183,7 +183,6 @@ pkgbase = igor-desktop
 	optdepends = power-profiles-daemon: Performance/Balanced toggle on laptop form factors
 	optdepends = paru: AUR packages in App Store and Updates
 	optdepends = base-devel: Building AUR applications in App Store
-	optdepends = transmission-cli: Background transfers (full install)
 	optdepends = cups: Printing (full install)
 	optdepends = tuned: Performance profiles on desktops (full install)
 	provides = spectrum-desktop=1.1.65-5

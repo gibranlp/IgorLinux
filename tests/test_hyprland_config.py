@@ -158,6 +158,8 @@ class HyprlandConfigTests(unittest.TestCase):
         self.assertIn("/usr/lib/spectrumos/volume up", bindings)
         self.assertIn("/usr/lib/spectrumos/volume down", bindings)
         self.assertIn("/usr/lib/spectrumos/volume mute", bindings)
+        self.assertIn('"XF86KbdBrightnessUp", hl.dsp.exec_cmd("/usr/lib/spectrumos/brightness up --keyboard")', bindings)
+        self.assertIn('"XF86KbdBrightnessDown", hl.dsp.exec_cmd("/usr/lib/spectrumos/brightness down --keyboard")', bindings)
         self.assertNotIn("pamixer", bindings)
 
     def test_launch_tracking_allows_slow_startup_without_pinning_children(self):

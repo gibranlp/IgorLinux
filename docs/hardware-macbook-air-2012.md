@@ -1,0 +1,21 @@
+# MacBook Air 2012 (MacBookAir5,1 and MacBookAir5,2)
+
+Igor Linux detects these models by their DMI name. Other computers are not changed.
+
+- `igor-macbook-power.service` runs at boot, when the charger is connected or
+  removed, and when the power mode changes. On battery it lets the audio and
+  management controllers sleep, groups disk writes every 15 seconds, and turns
+  off the NMI watchdog. Unsaved system data can be up to 15 seconds old after a
+  sudden power loss.
+- power-profiles-daemon has no driver for this processor. On battery, Power
+  saving therefore turns Turbo Boost off (1.7 GHz maximum) and Balanced keeps it.
+- Automatic game detection is off. The Game mode switch still works by hand.
+- After 2 idle minutes on battery the display dims, and after 10 it sleeps, unless
+  Keep awake is on.
+- Previous values return when the charger is connected.
+- F1/F2 change the display and F5/F6 the keyboard light. The lowest
+  display level turns the screen light off; press F2 to turn it back on.
+
+Undo the current changes with `sudo /usr/lib/spectrumos/macbook-power restore`.
+Turn the profile off permanently with
+`sudo systemctl mask igor-macbook-power.service igor-macbook-power.path`.

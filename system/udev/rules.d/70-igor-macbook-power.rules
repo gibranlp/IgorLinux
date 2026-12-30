@@ -1,0 +1,1 @@
+ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains", ATTR{[dmi/id]product_name}=="MacBookAir5,[12]", RUN+="/usr/bin/systemctl --no-block start igor-macbook-power.service"

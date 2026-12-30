@@ -14,6 +14,7 @@ import sys
 
 BACKLIGHT = Path('/sys/class/backlight')
 DRM = Path('/sys/class/drm')
+LEDS = Path('/sys/class/leds')
 
 
 def run(arguments: list[str]) -> str:
@@ -68,7 +69,7 @@ def targets() -> list[dict]:
 def measure(device: dict) -> dict:
     result = dict(id=device['id'], name=device['name'], backend=device['backend'], available=False, percent=None, error='')
     try:
-        if device['backend'] == 'backlight':
+        if device['backend'] in ('backlight', 'keyboard'):
             current = int((Path(device['path']) / 'brightness').read_text())
             maximum = device['maximum']
         else:
@@ -115,7 +116,24 @@ def select(devices: list[dict], identifier: str | None) -> dict:
     raise ValueError('Select a display in the Displays widget to change its brightness.')
 
 
-def change(operation: str, identifier: str | None) -> dict:
+def keyboard() -> dict:
+    for path in sorted(LEDS.glob('*kbd_backlight*')):
+        try:
+            maximum = int((path / 'max_brightness').read_text())
+        except (OSError, ValueError):
+            continue
+        if maximum > 0:
+            return dict(id='keyboard:' + path.name, name=path.name, backend='keyboard', path=str(path), maximum=maximum)
+    raise ValueError('No keyboard light detected.')
+
+
+def raw_level(device: dict, current: int, operation: str) -> int:
+    # Con pocos niveles se avanza de uno en uno; el cero apaga la luz y subir la vuelve a encender.
+    step = max(1, round(device['maximum'] * (0.1 if device['backend'] == 'keyboard' else 0.05)))
+    return min(device['maximum'], max(0, current + (step if operation == 'up' else -step)))
+
+
+def change(operation: str, identifier: str | None, keyboard_light: bool = False) -> dict:
     runtime = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 'spectrumos'
     runtime.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (runtime / 'brightness.lock').open('a') as lock:
@@ -123,13 +141,17 @@ def change(operation: str, identifier: str | None) -> dict:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise ValueError('Brightness is still changing; try again in a moment.') from error
-        device = select(targets(), identifier)
+        device = keyboard() if keyboard_light else select(targets(), identifier)
         before = measure(device)
         if not before['available']:
             raise ValueError(before['error'])
         percent = min(100, max(1, before['percent'] + (5 if operation == 'up' else -5)))
-        if device['backend'] == 'backlight':
-            run(['brightnessctl', '--quiet', '--class=backlight', '--device', device['name'], 'set', f'{percent}%'])
+        if device['backend'] == 'keyboard':
+            value = raw_level(device, before['current'], operation)
+            run(['brightnessctl', '--quiet', '--class=leds', '--device', device['name'], 'set', str(value)])
+        elif device['backend'] == 'backlight':
+            value = f'{percent}%' if device['maximum'] >= 100 else str(raw_level(device, before['current'], operation))
+            run(['brightnessctl', '--quiet', '--class=backlight', '--device', device['name'], 'set', value])
         else:
             value = max(1, math.floor(percent * before['maximum'] / 100 + 0.5))
             run(['ddcutil', '--bus', device['bus'], 'setvcp', '10', str(value)])
@@ -141,11 +163,12 @@ def change(operation: str, identifier: str | None) -> dict:
 
 
 def show_indicator(device: dict) -> None:
+    label = {'ddc': device['name'], 'keyboard': 'Keyboard'}.get(device['backend'], '')
     source = Path(__file__).resolve().parent.parent / 'configs/spectrum-shell'
     config = source if (source / 'shell.qml').is_file() else Path('/usr/share/spectrumos/spectrum-shell')
     try:
         subprocess.run(['qs', 'ipc', '-p', str(config), 'call', 'spectrum-shell', 'showBrightnessIndicator',
-                        str(device['percent']), device['name'] if device['backend'] == 'ddc' else '',
+                        str(device['percent']), label,
                         'true' if device['backend'] == 'backlight' else 'false'], capture_output=True, timeout=1, check=False)
     except (OSError, subprocess.TimeoutExpired):
         pass
@@ -155,10 +178,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description='Read and change hardware display brightness.')
     parser.add_argument('operation', nargs='?', choices=('up', 'down', 'status'), default='status')
     parser.add_argument('--device')
+    parser.add_argument('--keyboard', action='store_true', help='Change the keyboard light instead of a display.')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()
     try:
-        payload = state() if args.operation == 'status' else change(args.operation, args.device)
+        payload = state() if args.operation == 'status' else change(args.operation, args.device, args.keyboard)
     except (OSError, ValueError) as error:
         payload = dict(ok=False, error=str(error)[:240])
         if args.json:

@@ -66,6 +66,33 @@ class ResourceMonitorTests(unittest.TestCase):
         self.assertIn("RAM-backed /tmp files: 5.0 GiB across RAM and swap", body)
         self.assertIn("Largest resident processes: Wow.exe 3.0 GiB", body)
 
+    def test_game_scan_slows_only_when_idle_on_battery(self):
+        idle = {"active": False, "detected": False}
+        self.assertEqual(monitor.game_poll_seconds(idle, True), 5)
+        self.assertEqual(monitor.game_poll_seconds(idle, False), 1)
+        self.assertEqual(monitor.game_poll_seconds({"active": False, "detected": True}, True), 1)
+        self.assertEqual(monitor.game_poll_seconds({"active": True, "detected": True}, True), 1)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertFalse(monitor.on_battery(root))
+            (root / "ADP1").mkdir()
+            (root / "ADP1/type").write_text("Mains\n")
+            for online, expected in (("0\n", True), ("1\n", False)):
+                (root / "ADP1/online").write_text(online)
+                self.assertEqual(monitor.on_battery(root), expected)
+
+    def test_macbook_air_2012_only_follows_manual_game_mode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            product = Path(directory) / "product_name"
+            self.assertTrue(monitor.game_detection(product))
+            for name, expected in (("MacBookAir5,1", False), ("MacBookAir5,2", False), ("83F5", True)):
+                product.write_text(name + "\n")
+                self.assertEqual(monitor.game_detection(product), expected)
+        idle, active = {"active": False}, {"active": True}
+        self.assertFalse(monitor.game_update_needed(idle, False, False))
+        for status, detection, manual in ((None, False, False), (idle, False, True), (active, False, False), (idle, True, False)):
+            self.assertTrue(monitor.game_update_needed(status, detection, manual))
+
     def test_cpu_percent_uses_busy_delta(self):
         self.assertEqual(monitor.cpu_percent((1_000, 400), (1_200, 450)), 75)
 

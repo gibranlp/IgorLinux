@@ -34,7 +34,9 @@ class BrightnessTests(unittest.TestCase):
         self.drm = self.root / 'drm'
         self.backlight.mkdir()
         self.drm.mkdir()
-        for name, value in [('BACKLIGHT', self.backlight), ('DRM', self.drm)]:
+        self.leds = self.root / 'leds'
+        self.leds.mkdir()
+        for name, value in [('BACKLIGHT', self.backlight), ('DRM', self.drm), ('LEDS', self.leds)]:
             patcher = patch.object(backend, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -103,6 +105,36 @@ class BrightnessTests(unittest.TestCase):
             (path / 'brightness').write_text('100')
             backend.change('up', 'backlight:intel_backlight')
             self.assertEqual(command.call_args.args[0][-1], '100%')
+
+    def raw_writes(self, path, operation, count, **options):
+        levels = []
+        def command(arguments):
+            (path / 'brightness').write_text(arguments[-1])
+            levels.append(int(arguments[-1]))
+            return ''
+        with patch.object(backend, 'run', side_effect=command):
+            for _ in range(count):
+                backend.change(operation, None, **options)
+        return levels
+
+    def test_coarse_panel_moves_every_press_and_returns_from_zero(self):
+        path = self.internal('acpi_video0', 3, 15, 'firmware')
+        self.assertEqual(self.raw_writes(path, 'down', 4), [2, 1, 0, 0])
+        self.assertEqual(self.raw_writes(path, 'up', 16), [*range(1, 16), 15])
+
+    def test_keyboard_light_steps_and_can_turn_off(self):
+        path = self.leds / 'smc::kbd_backlight'
+        path.mkdir()
+        (path / 'brightness').write_text('30')
+        (path / 'max_brightness').write_text('255')
+        self.assertEqual(self.raw_writes(path, 'down', 2, keyboard_light=True), [4, 0])
+        self.assertEqual(self.raw_writes(path, 'up', 11, keyboard_light=True)[-2:], [255, 255])
+
+    def test_missing_keyboard_light_does_not_change_the_display(self):
+        self.internal()
+        with patch.object(backend, 'run') as command, self.assertRaisesRegex(ValueError, 'keyboard light'):
+            backend.change('up', None, keyboard_light=True)
+        command.assert_not_called()
 
     def test_hotplug_unavailable_and_permission_error(self):
         self.external()

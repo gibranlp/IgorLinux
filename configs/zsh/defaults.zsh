@@ -28,8 +28,3 @@ eval "$(thefuck --alias)"
 
 alias ..='cd ..'
 alias ...='cd ../..'
-
-transmission-cli() {
-    mkdir -p -- "$HOME/Downloads"
-    command transmission-cli -w "$HOME/Downloads" "$@"
-}

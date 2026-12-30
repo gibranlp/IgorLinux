@@ -1,0 +1,19 @@
+[Unit]
+Description=Igor Linux battery settings for the 2012 MacBook Air
+Documentation=file:/usr/share/doc/spectrumos/hardware-macbook-air-2012.md
+ConditionPathExists=/sys/devices/platform/applesmc.768
+After=power-profiles-daemon.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RuntimeDirectory=igor-macbook-power
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/lib/spectrumos/macbook-power apply
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+
+[Install]
+WantedBy=multi-user.target

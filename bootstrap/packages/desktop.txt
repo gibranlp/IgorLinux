@@ -129,7 +129,6 @@ wl-clipboard
 gnome-disk-utility
 ntfs-3g
 python-pysmbc
-transmission-cli
 acl
 vlc
 xdg-desktop-portal-gtk

@@ -26,6 +26,7 @@ class IdleAdapterTests(unittest.TestCase):
         self.addCleanup(self.tempdir.cleanup)
         self.module.STATE_DIR = Path(self.tempdir.name) / "spectrumos"
         self.module.PID_FILE = self.module.STATE_DIR / "idle-inhibitor.pid"
+        self.module.DIM_FILE = self.module.STATE_DIR / "idle-dim.json"
 
     def test_script_compiles(self):
         compile(SCRIPT.read_text(encoding="utf-8"), str(SCRIPT), "exec")
@@ -114,6 +115,38 @@ class IdleAdapterTests(unittest.TestCase):
             self.assertEqual(self.module.main(), 0)
         enable.assert_called_once_with()
         disable.assert_not_called()
+
+
+    def test_battery_idle_needs_the_model_battery_and_no_keep_awake(self):
+        root = self.module.SYS = Path(self.tempdir.name) / "class"
+        (root / "dmi/id").mkdir(parents=True)
+        (root / "power_supply/ADP1").mkdir(parents=True)
+        (root / "power_supply/ADP1/type").write_text("Mains\n")
+        cases = [("MacBookAir5,1", "0", None, True), ("MacBookAir5,1", "1", None, False),
+                 ("MacBookAir5,1", "0", 1234, False), ("83F5", "0", None, False)]
+        for model, online, inhibitor, expected in cases:
+            (root / "dmi/id/product_name").write_text(model + "\n")
+            (root / "power_supply/ADP1/online").write_text(online + "\n")
+            with mock.patch.object(self.module, "inhibitor_pid", return_value=inhibitor):
+                self.assertEqual(self.module.battery_idle(), expected)
+
+    def test_dim_restores_only_what_it_changed(self):
+        level = [15]
+        with mock.patch.object(self.module, "backlight", side_effect=lambda: (level[0], 15)), \
+             mock.patch.object(self.module, "set_backlight", side_effect=lambda value: level.__setitem__(0, value)):
+            self.module.dim()
+            self.assertEqual(level, [2])
+            self.module.undim()
+            self.assertEqual(level, [15])
+            self.module.dim()
+            level[0] = 7
+            self.module.undim()
+            self.assertEqual(level, [7])
+            for low in (0, 1, 2):
+                level[0] = low
+                self.module.dim()
+                self.module.undim()
+                self.assertEqual(level, [low])
 
 
 if __name__ == "__main__":

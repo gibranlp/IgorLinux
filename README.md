@@ -145,7 +145,7 @@ Fair compensation, according to Igor.
 
 Both versions include **Thunar, File Roller, VLC, Swayimg, Evolution, KDE Connect, Kitty, Alacritty, Blueman, GNOME Disks, Pavucontrol**, system utilities, and the three homegrown apps. Thunar handles archives, removable drives, Android MTP, image conversions, and merging multiple PDFs into a new file.
 
-Printing, network sharing, Transmission CLI, Vesktop, and Gowall come with both. **Light** starts without blur, shadows, or file indexing, and the installer suggests it on older PCs. **Google Chrome, Brave, and Zen Browser are optional installer selections**. The developer profile adds tools such as Git, Neovim, Rust tooling, CMake, Python, and ripgrep; choose profiles to suit your workflow.
+Printing, network sharing, Vesktop, and Gowall come with both. **Light** starts without blur, shadows, or file indexing, and the installer suggests it on older PCs. **Google Chrome, Brave, and Zen Browser are optional installer selections**. The developer profile adds tools such as Git, Neovim, Rust tooling, CMake, Python, and ripgrep; choose profiles to suit your workflow.
 
 ### Flatpak and AppImages belong here too
 

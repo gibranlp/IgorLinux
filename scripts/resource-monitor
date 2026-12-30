@@ -17,6 +17,10 @@ import time
 KIB = 1024
 GIB = 1024 * 1024 * 1024
 DEFAULT_INTERVAL = 5.0
+POWER_SUPPLY = Path("/sys/class/power_supply")
+PRODUCT_NAME = Path("/sys/class/dmi/id/product_name")
+# Equipos que no son para jugar: solo cuenta el interruptor manual del modo de juego.
+NO_GAME_DETECTION = {"MacBookAir5,1", "MacBookAir5,2"}
 MEMORY_WARNING_PERCENT = 15.0
 MEMORY_CRITICAL_PERCENT = 8.0
 SWAP_WARNING_PERCENT = 85.0
@@ -32,6 +36,34 @@ DISK_WARNING_BYTES = 10 * GIB
 DISK_CRITICAL_BYTES = 2 * GIB
 WARNING_COOLDOWN = 15 * 60.0
 CRITICAL_COOLDOWN = 5 * 60.0
+
+
+def on_battery(root: Path = POWER_SUPPLY) -> bool:
+    online = []
+    for supply in root.glob("*"):
+        try:
+            if (supply / "type").read_text().strip() == "Mains":
+                online.append((supply / "online").read_text().strip())
+        except OSError:
+            continue
+    return bool(online) and "1" not in online
+
+
+def game_detection(path: Path = PRODUCT_NAME) -> bool:
+    try:
+        return path.read_text().strip() not in NO_GAME_DETECTION
+    except OSError:
+        return True
+
+
+def game_update_needed(status: dict | None, detection: bool, manual: bool) -> bool:
+    # La primera pasada publica el estado; después, sin detección, solo importa el modo manual.
+    return detection or manual or status is None or status["active"]
+
+
+def game_poll_seconds(status: dict | None, battery: bool) -> float:
+    # Buscar juegos lee el entorno de cada proceso; sin juego y con batería no hace falta cada segundo.
+    return 5.0 if battery and not (status and (status["active"] or status["detected"])) else 1.0
 
 
 def read_key_values(path: Path) -> dict[str, int]:
@@ -275,6 +307,9 @@ def main() -> int:
     spec = importlib.util.spec_from_loader(loader.name, loader)
     gaming = importlib.util.module_from_spec(spec)
     loader.exec_module(gaming)
+    detection = game_detection()
+    if not detection:
+        gaming.steam_game_active = lambda: False
     controller = None
     gaming_owner = None
     last_status = None
@@ -292,12 +327,13 @@ def main() -> int:
                     except BlockingIOError:
                         gaming_owner.close()
                         gaming_owner = None
-                if controller is not None:
-                    status = controller.update(gaming.enabled())
+                manual = gaming.enabled()
+                if controller is not None and game_update_needed(last_status, detection, manual):
+                    status = controller.update(manual)
                     if status != last_status:
                         gaming.publish_status(status)
                         last_status = status
-                next_game = time.monotonic() + 1
+                next_game = time.monotonic() + game_poll_seconds(last_status, on_battery())
             if now >= next_check:
                 monitor.check(gaming=bool(last_status and last_status["active"]))
                 session.telemetry = {"cpu_percent": monitor.cpu_usage, "updated": time.time()}

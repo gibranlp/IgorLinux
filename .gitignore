@@ -76,6 +76,7 @@ iso/spectrumos/airootfs/root/.gnupg/*
 /AGENTS.md
 /docs/*
 !/docs/hardware-legion-audio.md
+!/docs/hardware-macbook-air-2012.md
 !/docs/sleep.md
 !/docs/spectrumdrop.md
 !/docs/stash-updates.md

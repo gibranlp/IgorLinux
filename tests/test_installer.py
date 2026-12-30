@@ -629,7 +629,7 @@ pacman() { printf '%s\\n' "$TEST_OWNER"; }
     def test_desktop_manifest_includes_transfer_printing_and_samba_support(self):
         desktop = (ROOT / "bootstrap/packages/desktop.txt").read_text(encoding="utf-8")
         for package in (
-            "transmission-cli", "cups", "cups-browsed", "cups-filters", "cups-pk-helper",
+            "cups", "cups-browsed", "cups-filters", "cups-pk-helper",
             "system-config-printer", "ipp-usb", "gutenprint", "avahi",
             "ghostscript", "python-pysmbc", "nss-mdns", "samba", "gvfs-smb",
         ):
@@ -720,23 +720,9 @@ pacman() { printf '%s\\n' "$TEST_OWNER"; }
 
         self.assertIn("--set-default-shell", installer)
         self.assertIn('if [[ ! -e $zshrc ]]', installer)
-        self.assertIn('command transmission-cli -w "$HOME/Downloads" "$@"', defaults)
-        self.assertIn('"download-dir": "%s"', installer)
-        self.assertIn('$TARGET_HOME/.config/transmission', installer)
-        self.assertIn('setfacl -m "u:transmission:--x" "$TARGET_HOME"', installer)
-        self.assertIn('setfacl -m "u:transmission:rwx,d:u:transmission:rwx,d:u:$TARGET_USER:rwx" "$transmission_download_dir"', installer)
-        self.assertIn('-user transmission -type d', installer)
-        self.assertIn('setfacl -m "u:$TARGET_USER:rwx,d:u:$TARGET_USER:rwx,d:u:transmission:rwx"', installer)
-        self.assertIn('-user transmission -type f', installer)
-        self.assertIn('setfacl -m "u:$TARGET_USER:rw"', installer)
-        self.assertIn('/etc/systemd/system/transmission-daemon.service.d', installer)
-        self.assertIn('10-spectrumos-download-dir.conf', installer)
-        self.assertIn('20-spectrumos-start-timeout.conf', installer)
-        self.assertIn('ExecStart=/usr/bin/transmission-daemon -f --log-level=error -w', installer)
-        self.assertIn('ExecStartPre=+/usr/bin/setfacl', installer)
-        self.assertIn('systemctl daemon-reload', installer)
-        self.assertIn('systemctl enable --now transmission-daemon.service', installer)
-        self.assertIn('transmission-remote --download-dir "$transmission_download_dir"', installer)
+        for text in (installer, defaults, (ROOT / "bootstrap/packages/desktop.txt").read_text(encoding="utf-8")):
+            self.assertNotIn("transmission", text.lower())
+        self.assertIn('"$TARGET_HOME/Downloads"', installer)
         self.assertNotIn('/usr/share/spectrumos/eww', installer)
         service_loop = next(line for line in installer.splitlines() if 'for user_service in ' in line)
         for service in ('spectrum-resource-monitor.service', 'spectrum-shell.service',

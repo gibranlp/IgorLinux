@@ -35,6 +35,7 @@ check() {
     python -m unittest discover -s "$_project/tests" -p 'test_spectrum_doctor.py' -v
     python -m unittest discover -s "$_project/tests" -p 'test_update_plan.py' -v
     python -m unittest discover -s "$_project/tests" -p 'test_legion_audio.py' -v
+    python -m unittest discover -s "$_project/tests" -p 'test_macbook_power.py' -v
 }
 
 package() {
@@ -99,6 +100,17 @@ package() {
         "$pkgdir/usr/lib/systemd/system/spectrumos-legion-audio.service"
     install -m 0644 "$_project/system/pacman-hooks/85-spectrumos-legion-audio.hook" \
         "$pkgdir/usr/share/libalpm/hooks/85-spectrumos-legion-audio.hook"
+    install -m 0755 "$_project/scripts/macbook-power" "$pkgdir/usr/lib/spectrumos/macbook-power"
+    install -Dm644 "$_project/system/udev/rules.d/70-igor-macbook-power.rules" \
+        "$pkgdir/usr/lib/udev/rules.d/70-igor-macbook-power.rules"
+    install -Dm644 "$_project/docs/hardware-macbook-air-2012.md" \
+        "$pkgdir/usr/share/doc/spectrumos/hardware-macbook-air-2012.md"
+    install -d -m 0755 "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+    local macbook_unit
+    for macbook_unit in igor-macbook-power.{service,path}; do
+        install -m 0644 "$_project/system/systemd/system/$macbook_unit" "$pkgdir/usr/lib/systemd/system/$macbook_unit"
+        ln -s "../$macbook_unit" "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/$macbook_unit"
+    done
     install -m 0644 "$_project/system/release/release.toml" \
         "$pkgdir/usr/share/spectrumos/release.toml"
     install -m 0644 "$_project/migrations/manifest.toml" \

@@ -9,6 +9,10 @@ import sys
 
 STATE_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "spectrumos"
 PID_FILE = STATE_DIR / "idle-inhibitor.pid"
+DIM_FILE = STATE_DIR / "idle-dim.json"
+SYS = Path("/sys/class")
+# Solo estos modelos se atenúan y suspenden solos; el resto conserva su comportamiento.
+BATTERY_IDLE_MODELS = {"MacBookAir5,1", "MacBookAir5,2"}
 
 
 def inhibitor_pid() -> int | None:
@@ -66,10 +70,57 @@ def disable() -> None:
     PID_FILE.unlink(missing_ok=True)
 
 
+def battery_idle() -> bool:
+    try:
+        if (SYS / "dmi/id/product_name").read_text().strip() not in BATTERY_IDLE_MODELS:
+            return False
+        mains = [(supply / "online").read_text().strip() for supply in (SYS / "power_supply").glob("*")
+                 if (supply / "type").read_text().strip() == "Mains"]
+    except OSError:
+        return False
+    return bool(mains) and "1" not in mains and inhibitor_pid() is None
+
+
+def backlight() -> tuple[int, int]:
+    output = subprocess.run(["brightnessctl", "--machine-readable", "--class=backlight", "info"],
+                            capture_output=True, text=True, timeout=4, check=True).stdout
+    fields = output.splitlines()[0].split(",")
+    return int(fields[2]), int(fields[4])
+
+
+def set_backlight(value: int) -> None:
+    subprocess.run(["brightnessctl", "--quiet", "--class=backlight", "set", str(value)], timeout=4, check=True)
+
+
+def dim() -> None:
+    current, maximum = backlight()
+    level = max(1, round(maximum * 0.1))
+    if current > level:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        DIM_FILE.write_text(json.dumps({"previous": current, "dimmed": level}), encoding="utf-8")
+        set_backlight(level)
+
+
+def undim() -> None:
+    try:
+        saved = json.loads(DIM_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    DIM_FILE.unlink(missing_ok=True)
+    # Si el brillo cambió mientras tanto, se respeta.
+    if backlight()[0] == saved["dimmed"]:
+        set_backlight(saved["previous"])
+
+
 def main() -> int:
     action = sys.argv[1] if len(sys.argv) == 2 else ""
     if action == "check":
         return 1 if inhibitor_pid() is not None else 0
+    if action == "battery-check":
+        return 0 if battery_idle() else 1
+    if action in ("dim", "undim"):
+        dim() if action == "dim" else undim()
+        return 0
     if action == "--json":
         active = inhibitor_pid() is not None
         print(json.dumps({"active": active, "label": "Keep awake" if active else "Allow sleep"}, separators=(",", ":")))

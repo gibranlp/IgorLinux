@@ -1,0 +1,9 @@
+[Unit]
+Description=Follow the selected power mode on the 2012 MacBook Air
+ConditionPathExists=/sys/devices/platform/applesmc.768
+
+[Path]
+PathChanged=/var/lib/power-profiles-daemon/state.ini
+
+[Install]
+WantedBy=multi-user.target

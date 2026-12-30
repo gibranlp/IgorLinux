@@ -109,6 +109,8 @@ hl.bind("SHIFT + XF86AudioNext", hl.dsp.exec_cmd("playerctl --player=stash posit
 hl.bind("SHIFT + XF86AudioPrev", hl.dsp.exec_cmd("playerctl --player=stash position 5-"), { locked = true, repeating = true })
 hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("/usr/lib/spectrumos/brightness up"), { locked = true, repeating = true })
 hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("/usr/lib/spectrumos/brightness down"), { locked = true, repeating = true })
+hl.bind("XF86KbdBrightnessUp", hl.dsp.exec_cmd("/usr/lib/spectrumos/brightness up --keyboard"), { locked = true, repeating = true })
+hl.bind("XF86KbdBrightnessDown", hl.dsp.exec_cmd("/usr/lib/spectrumos/brightness down --keyboard"), { locked = true, repeating = true })
 
 for _, direction in ipairs({ "left", "right", "up", "down" }) do
     hl.bind(mainMod .. " + " .. direction, function() windowActions.focus(direction) end)

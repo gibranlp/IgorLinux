@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Battery settings for the 2012 MacBook Air, run as root by igor-macbook-power.service.
+
+power-profiles-daemon has no real driver for this Ivy Bridge processor, so its
+modes change nothing here. On battery this lets idle devices sleep, and turns
+Turbo Boost off while Power saving is selected. Previous values return on AC,
+unless something else changed them meanwhile.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import sys
+
+
+MODELS = {"MacBookAir5,1", "MacBookAir5,2"}
+SYS = Path("/sys")
+PROC_SYS = Path("/proc/sys")
+STATE = Path("/run/igor-macbook-power/state.json")
+PROFILE = Path("/var/lib/power-profiles-daemon/state.ini")
+# Solo audio y MEI: los controladores USB llevan el teclado interno y no vale la pena arriesgarlos.
+PCI_DRIVERS = {"snd_hda_intel", "mei_me"}
+
+
+def read(path: Path) -> str | None:
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return None
+
+
+def write(path: Path, value: str) -> bool:
+    try:
+        path.write_text(value)
+        return True
+    except OSError as error:
+        print(f"macbook-power: {path}: {error}", file=sys.stderr)
+        return False
+
+
+def supported() -> bool:
+    dmi = SYS / "class/dmi/id"
+    return read(dmi / "sys_vendor") == "Apple Inc." and read(dmi / "product_name") in MODELS
+
+
+def on_battery() -> bool:
+    mains = [read(path / "online") for path in (SYS / "class/power_supply").glob("*") if read(path / "type") == "Mains"]
+    return bool(mains) and all(value == "0" for value in mains)
+
+
+def power_saving() -> bool:
+    return "Profile=power-saver" in (read(PROFILE) or "").splitlines()
+
+
+def wanted() -> dict[str, str]:
+    if not on_battery():
+        return {}
+    values = {
+        str(PROC_SYS / "vm/dirty_writeback_centisecs"): "1500",
+        str(PROC_SYS / "kernel/nmi_watchdog"): "0",
+    }
+    for device in (SYS / "bus/pci/devices").glob("*"):
+        if (device / "driver").exists() and (device / "driver").resolve().name in PCI_DRIVERS:
+            values[str(device / "power/control")] = "auto"
+    if power_saving():
+        values[str(SYS / "devices/system/cpu/intel_pstate/no_turbo")] = "1"
+    return values
+
+
+def load() -> dict[str, dict[str, str]]:
+    try:
+        return json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def apply(values: dict[str, str]) -> None:
+    state = load()
+    for name in [name for name in state if name not in values]:
+        change = state.pop(name)
+        if read(Path(name)) == change["new"]:
+            write(Path(name), change["old"])
+    for name, new in values.items():
+        old = read(Path(name))
+        if old is None or old == new:
+            continue
+        if write(Path(name), new):
+            state[name] = {"old": state.get(name, {}).get("old", old), "new": new}
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    temporary = STATE.with_suffix(".tmp")
+    temporary.write_text(json.dumps(state))
+    os.replace(temporary, STATE)
+
+
+def main() -> int:
+    if sys.argv[1:] not in (["apply"], ["restore"]):
+        print("Usage: macbook-power apply|restore", file=sys.stderr)
+        return 2
+    if supported():
+        apply(wanted() if sys.argv[1] == "apply" else {})
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

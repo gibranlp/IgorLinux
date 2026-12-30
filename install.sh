@@ -644,10 +644,6 @@ phase_user() {
     local kitty_dir="$TARGET_HOME/.config/kitty"
     local alacritty_dir="$TARGET_HOME/.config/alacritty"
     local nvim_dir="$TARGET_HOME/.config/nvim"
-    local transmission_dir="$TARGET_HOME/.config/transmission"
-    local transmission_download_dir="$TARGET_HOME/Downloads"
-    local transmission_override_dir=/etc/systemd/system/transmission-daemon.service.d
-    local transmission_override="$transmission_override_dir/10-spectrumos-download-dir.conf"
     local projects_dir="$TARGET_HOME/Projects"
     local environment_dir="$TARGET_HOME/.config/environment.d"
     local wallpaper_dir="$TARGET_HOME/Pictures/Wallpapers"
@@ -657,55 +653,9 @@ phase_user() {
     run_as_target xdg-user-dirs-update
     run_as_target /usr/lib/spectrumos/spectrum-user-avatar \
         /usr/lib/qt6/qml/Spectrum/Igor/igor/face.svg "$TARGET_HOME/$TARGET_USER.png"
-    run_as_target mkdir -p -- "$projects_dir" "$hypr_dir" "$spectrum_dir" "$kitty_dir" "$alacritty_dir" "$environment_dir" "$wallpaper_dir" "$vlc_dir" "$transmission_download_dir"
+    run_as_target mkdir -p -- "$projects_dir" "$hypr_dir" "$spectrum_dir" "$kitty_dir" "$alacritty_dir" "$environment_dir" "$wallpaper_dir" "$vlc_dir" "$TARGET_HOME/Downloads"
     run_as_target /usr/lib/spectrumos/spectrum-session-profile seed --home "$TARGET_HOME" \
         --profile "$([[ $LIGHT == true ]] && printf light || printf full)"
-    run_as_target mkdir -p -- "$transmission_dir"
-    if [[ ! -e $transmission_dir/settings.json ]]; then
-        if [[ $APPLY == true ]]; then
-            printf '{\n    "download-dir": "%s"\n}\n' "$transmission_download_dir" | \
-                sudo -u "$TARGET_USER" tee "$transmission_dir/settings.json" >/dev/null
-        else
-            printf '+ configure Transmission downloads in %q\n' "$transmission_dir/settings.json"
-        fi
-    else
-        log "Preserving existing Transmission settings: $transmission_dir/settings.json"
-    fi
-    run sudo setfacl -m "u:transmission:--x" "$TARGET_HOME"
-    run sudo setfacl -m "u:transmission:rwx,d:u:transmission:rwx,d:u:$TARGET_USER:rwx" "$transmission_download_dir"
-    run sudo find "$transmission_download_dir" -xdev -user transmission -type d \
-        -exec setfacl -m "u:$TARGET_USER:rwx,d:u:$TARGET_USER:rwx,d:u:transmission:rwx" {} +
-    run sudo find "$transmission_download_dir" -xdev -user transmission -type f \
-        -exec setfacl -m "u:$TARGET_USER:rw" {} +
-    run sudo install -d -m 0755 "$transmission_override_dir"
-    if [[ $APPLY == true ]]; then
-        local escaped_transmission_home=${TARGET_HOME//%/%%}
-        local escaped_transmission_download_dir=${transmission_download_dir//%/%%}
-        escaped_transmission_home=${escaped_transmission_home//\\/\\\\}
-        escaped_transmission_home=${escaped_transmission_home//\"/\\\"}
-        escaped_transmission_download_dir=${escaped_transmission_download_dir//\\/\\\\}
-        escaped_transmission_download_dir=${escaped_transmission_download_dir//\"/\\\"}
-        printf '[Service]\nExecStart=\nExecStart=/usr/bin/transmission-daemon -f --log-level=error -w "%s"\nExecStartPre=+/usr/bin/setfacl -m "u:transmission:--x" "%s"\nExecStartPre=+/usr/bin/setfacl -m "u:transmission:rwx,d:u:transmission:rwx,d:u:%s:rwx" "%s"\n' \
-            "$escaped_transmission_download_dir" "$escaped_transmission_home" "$TARGET_USER" "$escaped_transmission_download_dir" | \
-            sudo tee "$transmission_override" >/dev/null
-    else
-        printf '+ configure persistent Transmission service override in %q\n' "$transmission_override"
-    fi
-    run sudo install -m 0644 "$PROJECT_ROOT/system/systemd/system/transmission-daemon.service.d/20-spectrumos-start-timeout.conf" \
-        "$transmission_override_dir/20-spectrumos-start-timeout.conf"
-    run sudo systemctl daemon-reload
-    run sudo systemctl enable --now transmission-daemon.service
-    # Best-effort only: settings.json above already carries the right
-    # download-dir for the daemon's first real boot, and this is purely a
-    # redundant nudge to a transmission-daemon that might already be running
-    # (the retrofit-onto-an-existing-system case this file was originally
-    # written for). Inside spectrum-installer-backend's from-scratch
-    # pacstrap install, phase_system/user/theme all run under a plain
-    # arch-chroot with no init of any kind actually running, so `--now`
-    # above can never really start the daemon there -- this RPC client call
-    # would fail to connect and, unguarded under `set -e`, take the whole
-    # installation down with it for something purely cosmetic.
-    run transmission-remote --download-dir "$transmission_download_dir" || true
     run_as_target mkdir -p -- "$personal_dir/aliases" "$personal_dir/zsh" "$personal_dir/work" "$personal_dir/ssh"
     local source system_wallpaper target_wallpaper
     for source in "$PROJECT_ROOT"/assets/wallpapers/default/*.png "$PROJECT_ROOT"/IgorLinux/Wallpapers/*.png; do

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# NetworkManager dispatcher: prefer 2.4 GHz on the 2012 MacBook Air.
+#
+# Its BCM43224 card is faster and steadier there than on 5 GHz. The preference is
+# saved only when the joined network also has a good 2.4 GHz signal, so networks
+# that exist only on 5 GHz keep working. A band chosen by hand is never changed.
+set -uo pipefail
+
+interface=${1:-}
+action=${2:-}
+minimum_signal=45
+
+[[ $action == up && -n $interface && -n ${CONNECTION_UUID:-} ]] || exit 0
+grep -qsx 'MacBookAir5,[12]' "${SPECTRUM_PRODUCT_NAME_FILE:-/sys/class/dmi/id/product_name}" || exit 0
+
+field() { nmcli -e no -g "$1" connection show uuid "$CONNECTION_UUID" 2>/dev/null; }
+
+[[ $(field connection.type) == 802-11-wireless ]] || exit 0
+[[ $(field 802-11-wireless.mode) =~ ^(infrastructure)?$ ]] || exit 0
+[[ -z $(field 802-11-wireless.band) && -z $(field 802-11-wireless.bssid) ]] || exit 0
+ssid=$(field 802-11-wireless.ssid)
+[[ -n $ssid ]] || exit 0
+
+current='' best=0
+while IFS=: read -r used frequency signal name; do
+    frequency=${frequency%% *}
+    [[ $frequency =~ ^[0-9]+$ && $signal =~ ^[0-9]+$ ]] || continue
+    [[ $used != '*' ]] || current=$frequency
+    if [[ $name == "$ssid" ]] && ((frequency < 3000 && signal > best)); then
+        best=$signal
+    fi
+done < <(nmcli -t -e no -f IN-USE,FREQ,SIGNAL,SSID device wifi list ifname "$interface" --rescan yes 2>/dev/null)
+
+((best >= minimum_signal)) || exit 0
+nmcli connection modify uuid "$CONNECTION_UUID" 802-11-wireless.band bg || exit 0
+logger -t macbook-wifi-band "Saved the 2.4 GHz preference for this network" 2>/dev/null || true
+# Solo se reconecta si entró por 5 GHz; el siguiente evento "up" ya encuentra la banda guardada.
+if [[ -n $current ]] && ((current >= 3000)); then
+    nmcli --wait 0 connection up uuid "$CONNECTION_UUID" ifname "$interface" >/dev/null || true
+fi

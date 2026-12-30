@@ -15,7 +15,11 @@ Igor Linux detects these models by their DMI name. Other computers are not chang
 - New installs use Broadcom's `wl` Wi-Fi driver (`broadcom-wl-dkms`). On an existing
   install, run `sudo pacman -S --needed broadcom-wl-dkms linux-zen-headers linux-lts-headers`
   and restart. The card is then named `wlp2s0`; if a saved network does not connect, forget it
-  and join again. 2.4 GHz was faster than 5 GHz in testing.
+  and join again.
+- 2.4 GHz was faster than 5 GHz in testing, so joining a network that has both saves
+  2.4 GHz for it. The first join may reconnect once. Networks with only 5 GHz or a weak
+  2.4 GHz signal are left alone, and so is a band you set yourself. To choose 5 GHz, run
+  `nmcli connection modify "NETWORK" 802-11-wireless.band a`.
 - Previous values return when the charger is connected.
 - F1/F2 change the display and F5/F6 the keyboard light. The lowest
   display level turns the screen light off; press F2 to turn it back on.

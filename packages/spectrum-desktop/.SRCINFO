@@ -209,10 +209,10 @@ pkgbase = igor-desktop
 	source = spectrumos-source-1.0.0-50c0e5f1dfd5e426.tar.zst
 	source = questline-2.0.4-spectrum-fellowship-65abfae46cd1fbd0.tar.zst::https://spectrum.gibranlp.dev/sources/questline-2.0.4-spectrum-fellowship-65abfae46cd1fbd0.tar.zst
 	source = questline.LICENSE
-	source = stash-1.0.7-linux-x86_64::https://github.com/gibranlp/stash/releases/download/v1.0.7/stash-linux-x86_64
+	source = stash-1.0.8-linux-x86_64::https://github.com/gibranlp/stash/releases/download/v1.0.8/stash-linux-x86_64
 	sha256sums = 8cbff2c8eede3f697e6327580a949beffc2917c43325868dd263f1a79a9b2c53
 	sha256sums = 65abfae46cd1fbd0b3f853b5e9dcd6436f81841a582dc94d4baf77b5fec3ac00
 	sha256sums = 3efed6b0e985fae8682a49dce6785d829e37ce858a799e4b201e59fc14df1daa
-	sha256sums = da6d036ce30a09176f3acd1df14b84252c3c1044e5d78569b840308dd6ffd8b4
+	sha256sums = d3c32b45a506de75884cc3a817f71b0ecb901269c320543f8c009ace57ca7644
 
 pkgname = igor-desktop

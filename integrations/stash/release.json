@@ -1,6 +1,6 @@
 {
-  "version": "1.0.7",
-  "sha256": "da6d036ce30a09176f3acd1df14b84252c3c1044e5d78569b840308dd6ffd8b4",
+  "version": "1.0.8",
+  "sha256": "d3c32b45a506de75884cc3a817f71b0ecb901269c320543f8c009ace57ca7644",
   "asset": "stash-linux-x86_64",
-  "source": "https://github.com/gibranlp/stash/releases/tag/v1.0.7"
+  "source": "https://github.com/gibranlp/stash/releases/tag/v1.0.8"
 }

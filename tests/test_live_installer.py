@@ -1,10 +1,13 @@
+import ast
 import json
 import os
 from pathlib import Path
 import stat
 import subprocess
+import re
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,6 +49,26 @@ class LaptopPackageTests(unittest.TestCase):
                 for packages in (live, local):
                     for package in ("broadcom-wl-dkms", "linux-zen-headers", "linux-lts-headers", "vlc-plugin-ffmpeg", "libva-intel-driver"):
                         self.assertEqual(package in packages, expected, (name, package))
+
+    def test_gpu_detection_reads_vendors_as_whole_words(self):
+        tree = ast.parse((INSTALLER / "spectrum-installer").read_text())
+        function = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == "detect_gpu")
+        function.decorator_list = []
+        namespace = {"re": re, "subprocess": subprocess}
+        exec(compile(ast.Module([function], []), "detect_gpu", "exec"), namespace)
+        profiles = ["amd", "intel", "nvidia", "nvidia-intel", "nvidia-amd", "vm"]
+        intel = "00:02.0 VGA compatible controller: Intel Corporation Ivy Bridge mobile GT2 [HD Graphics 4000] (rev 09)"
+        nvidia = "01:00.0 3D controller: NVIDIA Corporation GA107M [GeForce RTX 3050 Mobile] (rev a1)"
+        amd = "06:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Cezanne (rev c6)"
+        old_ati = "01:00.0 VGA compatible controller: ATI Technologies Inc RV350 [Radeon 9550]"
+        virtual = "00:01.0 VGA compatible controller: Red Hat, Inc. Virtio 1.0 GPU (rev 01)"
+        amd_audio = "06:00.1 Audio device: Advanced Micro Devices, Inc. [AMD/ATI] Renoir Radeon High Definition Audio"
+        for lines, expected in (([intel], "intel"), ([nvidia], "nvidia"), ([amd], "amd"), ([old_ati], "amd"),
+                                ([intel, nvidia], "nvidia-intel"), ([nvidia, amd], "nvidia-amd"),
+                                ([virtual], "vm"), ([intel, amd_audio], "intel")):
+            with self.subTest(expected=expected, lines=lines), \
+                    mock.patch.object(subprocess, "check_output", return_value="\n".join(lines)):
+                self.assertEqual(profiles[namespace["detect_gpu"]()], expected)
 
     def test_initial_arch_transaction_defers_managed_packages(self):
         backend = (INSTALLER / "spectrum-installer-backend").read_text()

@@ -1164,7 +1164,8 @@ class SpectrumInstaller(Gtk.Application):
             return 5
         has_nvidia = "nvidia" in controllers
         has_intel = "intel" in controllers
-        has_amd = "amd" in controllers or "ati" in controllers
+        # "ati" suelto también aparece en "compatible" y "corporation".
+        has_amd = re.search(r"\b(amd|ati)\b", controllers) is not None
         if has_nvidia and has_intel:
             return 3
         if has_nvidia and has_amd:

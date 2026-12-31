@@ -20,6 +20,10 @@ Igor Linux detects these models by their DMI name. Other computers are not chang
   2.4 GHz for it. The first join may reconnect once. Networks with only 5 GHz or a weak
   2.4 GHz signal are left alone, and so is a band you set yourself. To choose 5 GHz, run
   `nmcli connection modify "NETWORK" 802-11-wireless.band a`.
+- New installs include `libva-intel-driver`, which decodes H.264 video on the graphics chip,
+  and `vlc-plugin-ffmpeg`, which VLC needs to play H.264. On an existing install, run
+  `sudo pacman -S --needed libva-intel-driver vlc-plugin-ffmpeg` and restart Brave and VLC.
+  This chip cannot decode VP9 or AV1.
 - Previous values return when the charger is connected.
 - F1/F2 change the display and F5/F6 the keyboard light. The lowest
   display level turns the screen light off; press F2 to turn it back on.

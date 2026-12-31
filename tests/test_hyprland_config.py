@@ -1,6 +1,8 @@
 from pathlib import Path
-import unittest
 import re
+import shutil
+import subprocess
+import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -331,6 +333,20 @@ class HyprlandConfigTests(unittest.TestCase):
         self.assertIn("local origin = hl.get_active_workspace()", move_binding)
         self.assertIn("hl.dispatch(hl.dsp.window.move({ workspace = workspace }))", move_binding)
         self.assertIn("hl.dispatch(hl.dsp.focus({ workspace = origin.id }))", move_binding)
+
+    def test_four_finger_swipe_switches_between_existing_workspaces(self):
+        source = (CONFIG_DIR / "input.lua").read_text(encoding="utf-8")
+        self.assertIn('hl.gesture({ fingers = 4, direction = "horizontal", action = "workspace" })', source)
+        self.assertIn("workspace_swipe_create_new = false", source)
+
+    def test_three_finger_swipe_moves_through_scrolling_windows(self):
+        source = (CONFIG_DIR / "input.lua").read_text(encoding="utf-8")
+        self.assertIn('hl.gesture({ fingers = 3, direction = "horizontal", action = "scroll_move" })', source)
+
+    @unittest.skipUnless(shutil.which("lua"), "Lua is required")
+    def test_scrolling_windows_fill_small_screens(self):
+        result = subprocess.run(["lua", "tests/test_scrolling_width.lua"], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_pin_shares_a_key_with_float_toggle(self):
         bindings = (CONFIG_DIR / "keybindings.lua").read_text(encoding="utf-8")

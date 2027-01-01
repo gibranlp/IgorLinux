@@ -71,12 +71,14 @@ class QuestlineLibraryTests(unittest.TestCase):
                     ('archived','Old expedition','Finished work',1,1,1,'Ravi');
                 CREATE TABLE project_members (project_id TEXT, user_identity TEXT, user_username TEXT, role TEXT);
                 INSERT INTO project_members VALUES
-                    ('shared','key-1','Ravi','editor'),
+                    ('shared','key-1','Ravi','editor'), ('shared','key-3','Sol','Observer'),
                     ('private','key-2','Private member','editor');
                 CREATE TABLE settings (key TEXT, value TEXT);
                 INSERT INTO settings VALUES ('_profile_identity','{"public_key":"key-1"}');
-                CREATE TABLE invitations (status TEXT, invitee_identity TEXT);
-                INSERT INTO invitations VALUES ('Pending','key-1'), ('Accepted','key-1'), ('Pending','key-2');
+                CREATE TABLE invitations (id TEXT, project_name TEXT, inviter_username TEXT, role TEXT, created_at TEXT, status TEXT, invitee_identity TEXT);
+                INSERT INTO invitations VALUES ('new','Voyage','Elena','Companion','2027','Pending','key-1'),
+                    ('old','Voyage','Elena','Companion','2026','Accepted','key-1'), ('other','Voyage','Elena','Companion','2027','Pending','key-2');
+                INSERT INTO settings VALUES ('shell_fellowship_waiting','{"shared":["key-3"]}');
                 CREATE TABLE tasks (id TEXT, project_id TEXT, parent_task_id TEXT);
                 INSERT INTO tasks VALUES ('team-task','shared',NULL), ('private-task','private',NULL);
                 CREATE TABLE task_assignments (task_id TEXT, user_username TEXT, user_identity TEXT);
@@ -95,13 +97,16 @@ class QuestlineLibraryTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in result["class_quests"]], ["Sage:10"])
         self.assertEqual([row["id"] for row in result["shared_projects"]], ["shared", "archived"])
         self.assertEqual(result["shared_projects"][0]["owner_username"], "Elena")
-        self.assertEqual(result["shared_projects"][0]["members"], [{"name": "Ravi", "role": "editor"}])
+        self.assertEqual(result["shared_projects"][0]["members"], [
+            {"name": "Ravi", "role": "editor", "identity": "key-1", "me": True, "waiting": False},
+            {"name": "Sol", "role": "Observer", "identity": "key-3", "me": False, "waiting": True}])
         self.assertEqual(result["shared_projects"][1]["members"], [])
         project = result["shared_projects"][0]
         self.assertEqual((project["role"], project["open_tasks"], project["completed_tasks"], project["scroll_count"]), ("editor", 1, 1, 1))
-        self.assertEqual(result["fellowship_pending_invites"], 1)
+        self.assertEqual(result["fellowship_invitations"], [{"id": "new", "title": "Voyage", "inviter": "Elena", "role": "Companion"}])
+        self.assertEqual(result["companion_key"], "key-1")
         self.assertEqual(result["shared_task_details"]["team-task"], {
-            "assignees": ["Ravi"], "stance": "Review", "assigned_to_me": True,
+            "assignees": ["Ravi"], "bearers": ["key-1"], "stance": "Review", "assigned_to_me": True,
         })
         self.assertNotIn("private-task", result["shared_task_details"])
 

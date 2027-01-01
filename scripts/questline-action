@@ -67,7 +67,8 @@ def main():
         if request.get("action") == "configure_settings":
             print(json.dumps(configure_settings(request)))
             return 0
-        timeout = 120 if request.get("action") == "invite_campaign" else 20
+        network = {"invite_campaign", "refresh_fellowship", "accept_invitation", "decline_invitation", "remove_member"}
+        timeout = 120 if request.get("action") in network else 20
         result = subprocess.run([binary, "shell-action", json.dumps(request)], capture_output=True, text=True, timeout=timeout)
         if result.returncode:
             message = result.stderr.strip().removeprefix("Error: ") or "Questline action failed"

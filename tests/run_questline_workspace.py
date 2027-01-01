@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
       'lore':[{'id':'story','title':'The First Chapter','category':'World','description':'The complete story.'}],
       'class_quests':[{'id':'quest','title':'First Trial','status':'Active','unlock_level':10,'progress':2,'target':5}],
       'achievements':[{'id':'award','title':'Explorer','description':'Unlocked through exploration.','unlocked_at':'2026-12-06T00:00:00Z'}],
-      'fellowship_pending_invites':1,
+      'fellowship_invitations':[{'id':'letter','title':'Voyage','inviter':'Elena','role':'Companion'}],'companion_key':'b'*64,
       'shared_task_details':{'shared-task':{'assignees':['Ravi'],'stance':'Review','assigned_to_me':True},
                              'shared-complete':{'assignees':[],'stance':'Done','assigned_to_me':False}},
       'shared_projects':[{'id':'shared','title':'Shared','owner_username':'Elena','description':'An expedition together.',
@@ -94,6 +94,14 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
               {'action':'create_account','name':'Cash box','kind':'Spending','project_id':'campaign-a'},
               {'action':'delete_account','id':'bank'},
               {'action':'choose_specialization','specialization':'Bug Hunter'}]
+    team=[{key:value for key,value in p.items() if key!='profile_key'} for p in payloads
+          if p['action'] in ('refresh_fellowship','accept_invitation','decline_invitation','remove_member','assign_task','set_stance')]
+    assert team==[{'action':'refresh_fellowship'},{'action':'decline_invitation','invitation_id':'letter'},{'action':'accept_invitation','invitation_id':'letter'},
+                  {'action':'remove_member','project_id':'shared','identity':'key-ravi'},
+                  {'action':'set_stance','id':'shared-task','stance':'Blocked'},
+                  {'action':'assign_task','id':'shared-task','identity':'key-elena','assigned':True}],team
+    shared=[p for p in payloads if p['action']=='update_scroll' and p['id']=='shared-scroll']
+    assert shared and shared[0]['base_title']=='Team notes' and shared[0]['base_content']=='Team decisions' and shared[0]['content']=='Team decisions, revised',shared
     order=lambda item: json.dumps(item,sort_keys=True)
     assert sorted(managed,key=order)==sorted(expected,key=order),managed
     state=json.loads((directory/'state/spectrumos/questline-widget.json').read_text())

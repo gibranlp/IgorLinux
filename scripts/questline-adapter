@@ -178,11 +178,15 @@ def chronicles(connection):
     if not columns:
         return []
     author = "journal_entries.author_username" if "author_username" in columns else "''"
+    # Las crónicas marcadas como privadas por otra persona también llegan al perfil: no se muestran.
+    others_private = """WHERE NOT (COALESCE(projects.is_shared, 0) = 1 AND journal_entries.visibility = 'Private'
+        AND journal_entries.author_username != (SELECT username FROM users LIMIT 1))""" if {"visibility", "author_username"} <= columns else ""
     return rows(connection, f"""
         SELECT journal_entries.id, journal_entries.project_id,
                journal_entries.entry_date AS title, journal_entries.content AS description,
                {author} AS author_username, COALESCE(projects.name, 'Unfiled') AS campaign
         FROM journal_entries LEFT JOIN projects ON projects.id = journal_entries.project_id
+        {others_private}
         ORDER BY journal_entries.created_at DESC, journal_entries.id
     """)
 
@@ -242,6 +246,13 @@ def fellowship(connection, tables, tasks, scrolls):
             FROM settings WHERE key = '_profile_identity'
         """).fetchone()
         identity = profile[0] if profile else None
+    waiting = {}
+    if "settings" in tables:
+        row = connection.execute("SELECT value FROM settings WHERE key = 'shell_fellowship_waiting'").fetchone()
+        try:
+            waiting = json.loads(row[0]) if row else {}
+        except ValueError:
+            pass
     if projects and "project_members" in tables:
         for member in rows(connection, """
             SELECT m.project_id, m.user_identity, m.user_username AS name, m.role
@@ -250,7 +261,9 @@ def fellowship(connection, tables, tasks, scrolls):
             ORDER BY m.user_username COLLATE NOCASE, m.role
         """):
             project = by_id[member["project_id"]]
-            project["members"].append({"name": member["name"], "role": member["role"]})
+            project["members"].append({"name": member["name"], "role": member["role"], "identity": member["user_identity"],
+                                       "me": bool(identity) and member["user_identity"] == identity,
+                                       "waiting": member["user_identity"] in waiting.get(project["id"], [])})
             if identity and member["user_identity"] == identity:
                 project["role"] = member["role"]
 
@@ -273,6 +286,7 @@ def fellowship(connection, tables, tasks, scrolls):
             if details is None:
                 continue
             details["assignees"].append(row["user_username"])
+            details.setdefault("bearers", []).append(row["user_identity"])
             if identity and row["user_identity"] == identity:
                 details["assigned_to_me"] = True
     if task_details and "task_statuses" in tables:
@@ -282,11 +296,12 @@ def fellowship(connection, tables, tasks, scrolls):
     for scroll in scrolls:
         if scroll["project_id"] in by_id:
             by_id[scroll["project_id"]]["scroll_count"] += 1
-    invites = connection.execute("""
-        SELECT COUNT(*) FROM invitations WHERE status = 'Pending' AND invitee_identity = ?
-    """, (identity,)).fetchone()[0] if identity and "invitations" in tables else 0
+    invites = [dict(row) for row in connection.execute("""
+        SELECT id, project_name AS title, inviter_username AS inviter, role FROM invitations
+        WHERE status = 'Pending' AND invitee_identity = ? ORDER BY created_at DESC
+    """, (identity,))] if identity and "invitations" in tables else []
     return {"shared_projects": list(by_id.values()), "shared_task_details": task_details,
-            "fellowship_pending_invites": invites}
+            "fellowship_invitations": invites, "companion_key": identity or ""}
 
 
 def library_and_fellowship(connection, tasks, scrolls):
@@ -323,8 +338,9 @@ def snapshot(connection):
     archived_campaigns = rows(connection, """
         SELECT id, name, completed,
                (SELECT COUNT(*) FROM tasks WHERE project_id = projects.id AND parent_task_id IS NULL) AS task_count,
-               (SELECT COUNT(*) FROM notes WHERE project_id = projects.id) AS scroll_count
-        FROM projects WHERE (archived = 1 OR completed = 1) AND COALESCE(is_shared, 0) = 0
+               (SELECT COUNT(*) FROM notes WHERE project_id = projects.id) AS scroll_count,
+               COALESCE(is_shared, 0) AS is_shared
+        FROM projects WHERE (archived = 1 OR completed = 1)
         ORDER BY name COLLATE NOCASE
     """)
     scrolls = rows(connection, """
@@ -380,6 +396,18 @@ def snapshot(connection):
         WHERE tasks.parent_task_id IS NULL
         ORDER BY tasks.created_at DESC
     """)
+    team = library_and_fellowship(connection, search_tasks, scrolls)
+    roles = {project["id"]: project["role"] for project in team["shared_projects"]}
+    identity = team["companion_key"]
+    locked = {row[0] for row in connection.execute("""
+        SELECT id FROM notes WHERE sharing_permission = 'read_only' AND COALESCE(owner_identity, '') != ?
+    """, (identity,))} if {"sharing_permission", "owner_identity"} <= {row[1] for row in connection.execute("PRAGMA table_info(notes)")} else set()
+    for scroll in scrolls:
+        scroll["sealed"] = scroll["project_id"] in roles and scroll["id"] in locked
+    authored = {row[0] for row in connection.execute("SELECT id FROM ledger_entries WHERE created_by_identity = ?", (identity,))} if "created_by_identity" in entry_columns else set()
+    for entry in entries:
+        entry["mine"] = entry["id"] in authored
+    archived_campaigns = [item for item in archived_campaigns if not item["is_shared"] or roles.get(item["id"]) == "Owner"]
     return {
         "available": True,
         "profile_key": profile_key(connection),
@@ -398,7 +426,7 @@ def snapshot(connection):
         "tree": tree,
         "hero": hero_profile(connection),
         "sidequests": sidequests(connection),
-        **library_and_fellowship(connection, search_tasks, scrolls),
+        **team,
     }
 
 
@@ -475,6 +503,7 @@ def main():
             result["widget_campaign_invite"] = capabilities.get("widget_campaign_invite") is True
             result["treasury_fields_available"] = capabilities.get("treasury_fields") is True
             result["savings_accounts_available"] = capabilities.get("savings_accounts") is True
+            result["fellowship_management"] = capabilities.get("fellowship_management") is True
             result["profile_management"] = capabilities.get("profile_management") is True
             result["classes"] = capabilities.get("classes", [])
             result["task_recurrence_available"] = capabilities.get("task_recurrence") is True

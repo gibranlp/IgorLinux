@@ -71,6 +71,9 @@ PanelWindow {
     readonly property bool questlineArchiveTab: questlineTab === "Lore Library" || questlineTab === "Fellowship"
     readonly property bool questlineSharedView: ["Tasks", "Scrolls", "Treasury", "Chronicles"].includes(questlineTab)
         && questlineIsShared(questlineCampaignId)
+    readonly property bool questlineReadOnly: questlineSharedView && !questlineCanEdit(questlineCampaignId)
+    readonly property bool questlineGoverns: !!questline.fellowship_management && ["Owner", "Steward"].includes(questlineRole(questlineCampaignId))
+    readonly property bool questlineItemEditable: !questlineReadOnly && questlineSelected !== null && questlineCanChange(questlineTab, questlineSelected)
     readonly property var questlineSharedTask: questlineTab === "Tasks" && questlineSelected
         ? (questline.shared_task_details || {})[questlineSelected.id] || null : null
     property bool questlineAssignedOnly: false
@@ -522,7 +525,7 @@ PanelWindow {
         questlinePendingNewScroll = false;
         questlineRestorePending = false;
         const projectId = questlineWorkspace.selectedProjectId;
-        const campaigns = (questline.campaigns || []).filter(c => !c.is_shared);
+        const campaigns = questlineEditableCampaigns();
         if (projectId && campaigns.some(campaign => campaign.id === projectId)) {
             beginQuestlineQuickScroll(projectId);
         } else {
@@ -539,7 +542,7 @@ PanelWindow {
         }
     }
     function beginQuestlineQuickScroll(projectId): void {
-        const campaigns = (questline.campaigns || []).filter(c => !c.is_shared);
+        const campaigns = questlineEditableCampaigns();
         if (!campaigns.some(campaign => campaign.id === projectId)) return;
         switchQuestlineTab("Scrolls");
         questlineQuickScrollPicker = false;
@@ -565,15 +568,6 @@ PanelWindow {
         }
         expanded = false;
         ApplicationLaunch.start([backendDir + "/questline-open", "invite-to-campaign", questlineOverviewCampaign.id]);
-    }
-
-    function openQuestlineFellowship(id = ""): void {
-        if (!questline.fellowship_launch_available) {
-            openQuestlineFullApp();
-            return;
-        }
-        expanded = false;
-        ApplicationLaunch.start([backendDir + "/questline-open", "open-fellowship"].concat(id ? [id] : []));
     }
 
     function beginColorPick(): void {
@@ -682,6 +676,29 @@ PanelWindow {
         return Array.from(projects.values()).sort((a,b)=>a.name.localeCompare(b.name));
     }
 
+    readonly property var questlineStances: [
+        {key:"Backlog", name:qsTranslate("Spectrum", "Not started")}, {key:"Ready", name:qsTranslate("Spectrum", "Ready")},
+        {key:"InProgress", name:qsTranslate("Spectrum", "In progress")}, {key:"Blocked", name:qsTranslate("Spectrum", "Blocked")},
+        {key:"Review", name:qsTranslate("Spectrum", "In review")}]
+    function questlineRole(id): string {
+        const project = (questline.shared_projects || []).find(campaign => campaign.id === id);
+        return project ? project.role || "" : "";
+    }
+    function questlineCanEdit(id): bool {
+        return !questlineIsShared(id) || (!!questline.fellowship_management && ["Owner", "Steward", "Companion"].includes(questlineRole(id)));
+    }
+    function questlineEditableCampaigns() {
+        return (questline.campaigns || []).filter(campaign => questlineCanEdit(campaign.id));
+    }
+    function questlineCanChange(tab, item): bool {
+        const id = item.project_id || item.campaign_id || "";
+        if (!questlineIsShared(id)) return true;
+        if (!questlineCanEdit(id)) return false;
+        if (tab === "Scrolls") return !item.sealed;
+        if (tab === "Chronicles") return !!questline.hero && item.author_username === questline.hero.username;
+        if (tab === "Treasury") return questlineRole(id) !== "Companion" || (!!item.mine && item.status === "Planned");
+        return true;
+    }
     function questlineIsShared(id): bool {
         return !!id && ((questline.shared_projects || []).some(campaign => campaign.id === id)
             || (questline.campaigns || []).some(campaign => campaign.id === id && campaign.is_shared));
@@ -726,7 +743,7 @@ PanelWindow {
     }
 
     function beginQuestlineEdit(item): void {
-        if (item && questlineIsShared(item.project_id || item.campaign_id)) return;
+        if (item ? !questlineCanChange(questlineTab, item) : questlineReadOnly) return;
         questlineContent.ensureLoaded();
         const draft = item ? questlineWorkspace.drafts[questlineTab + ":" + item.id] : null;
         if (draft && draft.view && (!draft.valid || draft.error || draft.saved !== JSON.stringify(draft.payload))) {
@@ -754,7 +771,7 @@ PanelWindow {
         questlineEntryType = item && item.entry_type ? item.entry_type : "Expense";
         questlineEntryStatus = item && item.status ? item.status : "Planned";
         questlineEntryFields = loadQuestlineEntryFields(item);
-        const campaigns = (questline.campaigns || []).filter(c => !c.is_shared);
+        const campaigns = questlineEditableCampaigns();
         const campaignId = item ? (item.project_id || item.campaign_id) : questlineTab === "Scrolls" ? questlineScrollProjectId : questlineTab === "Treasury" ? questlineTreasuryCampaignId : questlineCampaignId;
         questlineCampaignIndex = Math.max(0, campaigns.findIndex(c => c.id === campaignId));
         questlineEditCampaignId = campaigns.length ? campaigns[questlineCampaignIndex].id : "";
@@ -766,7 +783,7 @@ PanelWindow {
 
     function beginQuestlineStepEdit(step): void {
         questlineContent.ensureLoaded();
-        if (!questlineSelected || questlineSharedView)
+        if (!questlineSelected || questlineReadOnly)
             return;
         rememberQuestline();
         questlineRestoring = true;
@@ -863,7 +880,7 @@ PanelWindow {
     }
 
     function selectQuestlineCampaign(id = ""): void {
-        const campaigns = (questline.campaigns || []).filter(c => !c.is_shared);
+        const campaigns = questlineEditableCampaigns();
         if (!campaigns.length) return;
         const index = id ? campaigns.findIndex(c => c.id === id) : (questlineCampaignIndex + 1) % campaigns.length;
         if (index < 0) return;
@@ -884,7 +901,7 @@ PanelWindow {
         if (selected) payload.id = selected.id;
         else if (kind === "step") payload.parent_id = questlineStepParent.id;
         else if (kind !== "sidequest") {
-            const campaigns = (questline.campaigns || []).filter(c => !c.is_shared);
+            const campaigns = questlineEditableCampaigns();
             const campaign = campaigns.find(item => item.id === questlineEditCampaignId);
             if (!campaign) reason = "Choose an active campaign.";
             else payload.project_id = campaign.id;
@@ -990,7 +1007,7 @@ PanelWindow {
         }
         questlineDeleteTarget = null;
         questlineEditCampaignId = (draft && draft.payload.project_id) || view.editCampaignId || "";
-        const campaigns = (questline.campaigns || []).filter(c => !c.is_shared);
+        const campaigns = questlineEditableCampaigns();
         questlineCampaignIndex = Math.max(0,campaigns.findIndex(item => item.id === questlineEditCampaignId));
         questlineView.questlineTitle.text = view.title || "";
         questlineView.questlineBody.text = view.body || "";
@@ -1117,7 +1134,7 @@ PanelWindow {
     }
 
     function askQuestlineDelete(kind, item): void {
-        if (!item || questlineIsShared(item.project_id || item.campaign_id) || questlineActionProcess.running)
+        if (!item || !questlineCanChange(questlineTab, item) || questlineActionProcess.running)
             return;
         questlineDeleteTarget = {
             kind: kind,
@@ -1139,7 +1156,7 @@ PanelWindow {
             if (!panel.questlineCampaignId && saved) {
                 panel.syncQuestlineCampaign(saved);
                 if (panel.questlineEditing && !panel.questlineSelected && panel.questlineTab === "Tasks") {
-                    const campaigns = (panel.questline.campaigns || []).filter(c => !c.is_shared);
+                    const campaigns = panel.questlineEditableCampaigns();
                     panel.questlineCampaignIndex = Math.max(0, campaigns.findIndex(c => c.id === saved));
                 }
             }
@@ -2037,7 +2054,7 @@ PanelWindow {
                         visible:panel.page==="questline" && panel.questline.available && !panel.questlineQuickScrollPicker
                         enabled:!choosingNewTaskCampaign || !panel.questlineWorkspace.busy
                         theme:panel.theme
-                        campaigns:choosingNewTaskCampaign ? (panel.questline.campaigns || []).filter(c=>!c.is_shared).slice().sort((a,b)=>a.name.localeCompare(b.name)) : panel.questlineProjects()
+                        campaigns:choosingNewTaskCampaign ? panel.questlineEditableCampaigns().slice().sort((a,b)=>a.name.localeCompare(b.name)) : panel.questlineProjects()
                         selectedId:choosingNewTaskCampaign ? panel.questlineEditCampaignId : panel.questlineCampaignId
                         onChosen:campaignId=> {
                             if (choosingNewTaskCampaign) panel.selectQuestlineCampaign(campaignId);
@@ -2092,7 +2109,7 @@ PanelWindow {
                             Layout.fillHeight: true
                             clip: true
                             spacing: 8
-                            model: (panel.questline.campaigns || []).filter(campaign => !campaign.is_shared)
+                            model: panel.questlineEditableCampaigns()
                             Keys.onReturnPressed: if (currentIndex >= 0 && currentIndex < count) panel.beginQuestlineQuickScroll(model[currentIndex].id)
                             Keys.onEnterPressed: if (currentIndex >= 0 && currentIndex < count) panel.beginQuestlineQuickScroll(model[currentIndex].id)
                             delegate: ShellButton {
@@ -2148,10 +2165,10 @@ PanelWindow {
                         Layout.fillWidth: true
                         visible: panel.page === "questline" && panel.questline.available && !panel.questlineEditing && !panel.questlineQuickScrollPicker && panel.questlineTab !== "Tree" && panel.questlineTab !== "Overview" && panel.questlineTab !== "Focus" && panel.questlineTab !== "Hero" && !panel.questlineArchiveTab
                         Text {
-                            visible: panel.questlineSharedView
+                            visible: panel.questlineReadOnly
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            text: qsTranslate("Spectrum", "Shared campaign. Manage team changes in Questline.")
+                            text: qsTranslate("Spectrum", "Your role in this campaign is read-only.")
                             color: panel.theme.colors.muted
                             font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
                         }
@@ -2169,16 +2186,7 @@ PanelWindow {
                             }
                         }
                         ShellButton {
-                            visible: panel.questlineSharedView && !!panel.questline.installed
-                            label: qsTranslate("Spectrum", "Open in Questline")
-                            fontFamily: panel.theme.fontFamily
-                            fontSize: panel.theme.fontSize
-                            backgroundColor: panel.featureAccent
-                            foregroundColor: panel.theme.colors.background
-                            onClicked: panel.openQuestlineFellowship(panel.questlineCampaignId)
-                        }
-                        ShellButton {
-                            visible: !panel.questlineSharedView && ["Tasks", "Sidequests", "Scrolls", "Treasury", "Chronicles"].includes(panel.questlineTab)
+                            visible: !panel.questlineReadOnly && ["Tasks", "Sidequests", "Scrolls", "Treasury", "Chronicles"].includes(panel.questlineTab)
                             enabled: !!panel.questline.actions_available && (panel.questlineTab !== "Sidequests" || !!panel.questline.sidequests_available) && (panel.questlineTab !== "Chronicles" || !!panel.questline.chronicles_available)
                             objectName: "questline-new-item"
                             label: panel.questlineTab === "Chronicles" ? qsTranslate("Spectrum", "+ New chronicle") : panel.questlineTab === "Sidequests" ? qsTranslate("Spectrum", "+ New sidequest") : panel.questlineTab === "Scrolls" ? qsTranslate("Spectrum", "+ New scroll") : panel.questlineTab === "Treasury" ? qsTranslate("Spectrum", "+ New entry") : qsTranslate("Spectrum", "+ New task")
@@ -2189,7 +2197,7 @@ PanelWindow {
                             onClicked: panel.beginQuestlineEdit(null)
                         }
                         ShellButton {
-                            visible: !panel.questlineSharedView && panel.questlineSelected !== null && ["Tasks", "Scrolls", "Treasury", "Chronicles"].includes(panel.questlineTab)
+                            visible: panel.questlineItemEditable && ["Tasks", "Scrolls", "Treasury", "Chronicles"].includes(panel.questlineTab)
                             enabled: !!panel.questline.actions_available && (panel.questlineTab !== "Sidequests" || !!panel.questline.sidequests_available) && (panel.questlineTab !== "Chronicles" || !!panel.questline.chronicles_available)
                             objectName: "questline-edit-item"
                             label: qsTranslate("Spectrum", "Edit")
@@ -2200,7 +2208,7 @@ PanelWindow {
                             onClicked: panel.beginQuestlineEdit(panel.questlineSelected)
                         }
                         ShellButton {
-                            visible: !panel.questlineSharedView && panel.questlineSelected !== null && ["Tasks", "Scrolls"].includes(panel.questlineTab)
+                            visible: panel.questlineItemEditable && ["Tasks", "Scrolls"].includes(panel.questlineTab)
                             enabled: !!panel.questline.actions_available && (panel.questlineTab !== "Sidequests" || !!panel.questline.sidequests_available) && (panel.questlineTab !== "Chronicles" || !!panel.questline.chronicles_available) && !questlineActionProcess.running && !panel.questlineWorkspace.busy
                             label: qsTranslate("Spectrum", "Delete")
                             fontFamily: panel.theme.fontFamily
@@ -2211,7 +2219,7 @@ PanelWindow {
                         }
                         Item { Layout.fillWidth: true }
                         ShellButton {
-                            visible: !panel.questlineSharedView && panel.questlineSelected !== null && panel.questlineTab === "Tasks"
+                            visible: panel.questlineItemEditable && panel.questlineTab === "Tasks" && !panel.questlineSelected.completed
                             enabled: !!panel.questline.actions_available && (panel.questlineTab !== "Sidequests" || !!panel.questline.sidequests_available) && (panel.questlineTab !== "Chronicles" || !!panel.questline.chronicles_available) && !questlineActionProcess.running && !panel.questlineWorkspace.busy && (panel.questlineTab !== "Sidequests" || (!!panel.questlineSelected && panel.questlineSelected.completion_count < panel.questlineSelected.daily_target))
                             label: panel.questlineTab === "Sidequests" ? qsTranslate("Spectrum", "Complete sidequest") : qsTranslate("Spectrum", "Complete task")
                             fontFamily: panel.theme.fontFamily
@@ -2284,7 +2292,7 @@ PanelWindow {
                         ShellButton {
                             visible: panel.questlineSelected === null && panel.questlineStepParent === null && panel.questlineTab !== "Sidequests" && panel.questlineTab !== "Tasks"
                             label: {
-                                const campaigns = (panel.questline.campaigns || []).filter(c => !c.is_shared);
+                                const campaigns = panel.questlineEditableCampaigns();
                                 return campaigns.length ? qsTranslate("Spectrum", "Campaign: ") + campaigns[panel.questlineCampaignIndex % campaigns.length].name + "  ›" : qsTranslate("Spectrum", "No active campaign");
                             }
                             fontFamily: panel.theme.fontFamily
@@ -2294,7 +2302,7 @@ PanelWindow {
                             onClicked: panel.selectQuestlineCampaign()
                         }
                         Text {
-                            visible: panel.questlineTab === "Tasks" && panel.questlineSelected === null && panel.questlineStepParent === null && !(panel.questline.campaigns || []).some(c=>!c.is_shared)
+                            visible: panel.questlineTab === "Tasks" && panel.questlineSelected === null && panel.questlineStepParent === null && panel.questlineEditableCampaigns().length === 0
                             text: qsTranslate("Spectrum", "No active campaign")
                             color: panel.theme.colors.muted
                             font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
@@ -2520,6 +2528,8 @@ PanelWindow {
                                 }
                             }
                             ShellButton {
+                                objectName: "questline-entry-status"
+                                visible: !panel.questlineIsShared(panel.questlineCampaignId) || panel.questlineGoverns
                                 label: qsTranslate("Spectrum", "Status: ") + qsTranslate("Spectrum", panel.questlineEntryStatus) + "  ›"
                                 fontFamily: panel.theme.fontFamily; fontSize: panel.theme.fontSize
                                 backgroundColor: panel.theme.colors.surface_alt; foregroundColor: panel.theme.colors.foreground
@@ -2752,13 +2762,14 @@ PanelWindow {
                             }
                             ShellButton {
                                 objectName: "questline-edit-campaign"
-                                visible: !!panel.questline.profile_management && !!panel.questlineOverviewCampaign && !panel.questlineIsShared(panel.questlineCampaignId)
+                                visible: !!panel.questline.profile_management && !!panel.questlineOverviewCampaign
+                                    && (!panel.questlineIsShared(panel.questlineCampaignId) || panel.questlineGoverns)
                                 label: qsTranslate("Spectrum", "Edit campaign")
                                 fontFamily: panel.theme.fontFamily
                                 fontSize: panel.theme.fontSize
                                 backgroundColor: panel.theme.colors.surface_alt
                                 foregroundColor: panel.theme.colors.foreground
-                                onClicked: viewCampaignManager.openForm(panel.questlineOverviewCampaign)
+                                onClicked: viewCampaignManager.openForm(Object.assign({}, panel.questlineOverviewCampaign, {role:panel.questlineRole(panel.questlineCampaignId)}))
                             }
                             ShellButton {
                                 objectName: "questline-open-archived"
@@ -3096,7 +3107,7 @@ PanelWindow {
                                     model: questlineTreasury.currentAccounts
                                     header: Item {
                                         width: questlineAccountList.width
-                                        visible: !!panel.questline.profile_management && !panel.questlineSharedView
+                                        visible: !!panel.questline.profile_management && (!panel.questlineSharedView || panel.questlineGoverns)
                                             && (panel.questline.campaigns || []).some(campaign => campaign.id === panel.questlineCampaignId)
                                         implicitHeight: visible ? newAccountEditor.implicitHeight + 10 : 0
                                         QuestlineAccountEditor {
@@ -3164,7 +3175,7 @@ PanelWindow {
                                             }
                                             QuestlineAccountEditor {
                                                 Layout.fillWidth: true
-                                                visible: !!panel.questline.profile_management && !panel.questlineSharedView
+                                                visible: !!panel.questline.profile_management && (!panel.questlineSharedView || panel.questlineGoverns)
                                                 theme: panel.theme
                                                 account: modelData
                                                 viewport: questlineAccountList
@@ -3276,7 +3287,8 @@ PanelWindow {
                                     Text {
                                         Layout.fillWidth: true
                                         wrapMode: Text.Wrap
-                                        text: !panel.questlineSelected ? qsTranslate("Spectrum", "Choose a row to see its details.") : panel.questlineTab === "Chronicles" ? panel.questlineSelected.campaign + (panel.questlineSelected.author_username ? " · " + panel.questlineSelected.author_username : "") : panel.questlineTab === "Sidequests" ? qsTranslate("Spectrum", panel.questlineSelected.frequency || "") + " · " + panel.questlineSelected.completion_count + "/" + panel.questlineSelected.daily_target + qsTranslate("Spectrum", " today · ") + panel.questlineSelected.reward_xp + qsTranslate("Spectrum", " XP per completion") : panel.questlineSelected.campaign || qsTranslate("Spectrum", "Unfiled")
+                                        text: !panel.questlineSelected ? qsTranslate("Spectrum", "Choose a row to see its details.") : panel.questlineTab === "Chronicles" ? panel.questlineSelected.campaign + (panel.questlineSelected.author_username ? " · " + panel.questlineSelected.author_username : "") : panel.questlineTab === "Sidequests" ? qsTranslate("Spectrum", panel.questlineSelected.frequency || "") + " · " + panel.questlineSelected.completion_count + "/" + panel.questlineSelected.daily_target + qsTranslate("Spectrum", " today · ") + panel.questlineSelected.reward_xp + qsTranslate("Spectrum", " XP per completion") : (panel.questlineSelected.campaign || qsTranslate("Spectrum", "Unfiled"))
+                                            + (panel.questlineTab === "Tasks" ? "\n" + qsTranslate("Spectrum", "Due ") + (panel.questlineSelected.due_date || qsTranslate("Spectrum", "anytime")) + "  ·  " + qsTranslate("Spectrum", panel.questlineSelected.priority || "") + qsTranslate("Spectrum", " priority") + (panel.questlineSelected.recurrence ? "  ·  " + qsTranslate("Spectrum", panel.questlineSelected.recurrence) : "") : "")
                                         color: panel.theme.colors.muted
                                         font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
                                     }
@@ -3308,28 +3320,56 @@ PanelWindow {
                                     color: panel.theme.colors.muted
                                     font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize + 1 }
                                 }
-                                Text {
-                                    Layout.fillWidth: true
-                                    visible: panel.questlineTab === "Tasks" && panel.questlineSelected !== null
-                                    text: panel.questlineSelected ? qsTranslate("Spectrum", "Due ") + (panel.questlineSelected.due_date || qsTranslate("Spectrum", "anytime")) + "  ·  " + qsTranslate("Spectrum", panel.questlineSelected.priority || "") + qsTranslate("Spectrum", " priority") + (panel.questlineSelected.recurrence ? "  ·  " + qsTranslate("Spectrum", panel.questlineSelected.recurrence) : "") : ""
-                                    color: panel.theme.colors.muted
-                                    font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
-                                }
-                                Text {
+                                RowLayout {
                                     Layout.fillWidth: true
                                     visible: !!panel.questlineSharedTask
-                                    objectName: "questline-fellowship-task-details"
-                                    text: !panel.questlineSharedTask ? "" : [
-                                        panel.questlineSelected.completed ? qsTranslate("Spectrum", "Completed") : qsTranslate("Spectrum", panel.questlineSharedTask.stance),
-                                        panel.questlineSharedTask.assignees.length
-                                            ? qsTranslate("Spectrum", "Assigned to %1").arg(panel.questlineSharedTask.assignees.join(", "))
-                                            : qsTranslate("Spectrum", "Unassigned"),
-                                        panel.questlineSharedTask.assigned_to_me ? qsTranslate("Spectrum", "Assigned to you") : ""
-                                    ].filter(Boolean).join(" · ")
-                                    textFormat: Text.PlainText
-                                    wrapMode: Text.Wrap
-                                    color: panel.theme.colors.muted
-                                    font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
+                                    readonly property bool editable: !!panel.questlineSharedTask && !panel.questlineReadOnly && !panel.questlineSelected.completed
+                                    id: sharedTaskRow
+                                    Text {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        objectName: "questline-fellowship-task-details"
+                                        text: !panel.questlineSharedTask ? "" : [
+                                            panel.questlineSelected.completed ? qsTranslate("Spectrum", "Completed")
+                                                : stanceChoice.allowed ? "" : (panel.questlineStances.find(item => item.key === panel.questlineSharedTask.stance) || {name:""}).name,
+                                            panel.questlineSharedTask.assignees.length
+                                                ? qsTranslate("Spectrum", "Assigned to %1").arg(panel.questlineSharedTask.assignees.join(", "))
+                                                : qsTranslate("Spectrum", "Unassigned"),
+                                            panel.questlineSharedTask.assigned_to_me ? qsTranslate("Spectrum", "Assigned to you") : ""
+                                        ].filter(Boolean).join(" · ")
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.Wrap
+                                        color: panel.theme.colors.muted
+                                        font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
+                                    }
+                                    FocusChoice {
+                                        id: stanceChoice
+                                        objectName: "questline-stance"
+                                        readonly property bool allowed: sharedTaskRow.editable && (panel.questlineGoverns || panel.questlineSharedTask.assigned_to_me)
+                                        visible: allowed
+                                        enabled: !questlineActionProcess.running && !panel.questlineWorkspace.busy
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        theme: panel.theme
+                                        model: panel.questlineStances.map(item => item.name)
+                                        currentIndex: panel.questlineSharedTask ? panel.questlineStances.findIndex(item => item.key === panel.questlineSharedTask.stance) : 0
+                                        onActivated: index => panel.runQuestlineAction({action:"set_stance", id:panel.questlineSelected.id, stance:panel.questlineStances[index].key})
+                                    }
+                                    FocusChoice {
+                                        id: bearerChoice
+                                        objectName: "questline-assign"
+                                        readonly property var members: ((panel.questline.shared_projects || []).find(item => item.id === panel.questlineCampaignId) || {members:[]}).members.filter(item => !!item.identity)
+                                        readonly property var bearers: panel.questlineSharedTask ? panel.questlineSharedTask.bearers || [] : []
+                                        visible: sharedTaskRow.editable && panel.questlineGoverns && members.length > 0
+                                        enabled: !questlineActionProcess.running && !panel.questlineWorkspace.busy
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        theme: panel.theme
+                                        model: members.map(item => (bearers.includes(item.identity) ? "✓ " : "") + item.name)
+                                        displayText: qsTranslate("Spectrum", "Assign to…")
+                                        onActivated: index => panel.runQuestlineAction({action:"assign_task", id:panel.questlineSelected.id,
+                                            identity:members[index].identity, assigned:!bearers.includes(members[index].identity)})
+                                    }
                                 }
                                 Flickable {
                                     Layout.fillWidth: true
@@ -3420,7 +3460,7 @@ PanelWindow {
                                                 font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize + 2; bold: true }
                                             }
                                             ShellButton {
-                                                visible: !panel.questlineSharedView
+                                                visible: !panel.questlineReadOnly
                                                 enabled: !!panel.questline.actions_available
                                                 label: qsTranslate("Spectrum", "+ New step")
                                                 fontFamily: panel.theme.fontFamily
@@ -3433,7 +3473,7 @@ PanelWindow {
                                         Text {
                                             Layout.fillWidth: true
                                             visible: panel.questlineSteps().length === 0
-                                            text: panel.questlineSharedView ? qsTranslate("Spectrum", "No steps yet.")
+                                            text: panel.questlineReadOnly ? qsTranslate("Spectrum", "No steps yet.")
                                                 : qsTranslate("Spectrum", "No steps yet. Add one to break this task down.")
                                             wrapMode: Text.WordWrap
                                             color: panel.theme.colors.muted
@@ -3456,7 +3496,7 @@ PanelWindow {
                                                     anchors { fill: parent; margins: 7 }
                                                     spacing: 7
                                                     ShellButton {
-                                                        visible: !panel.questlineSharedView
+                                                        visible: !panel.questlineReadOnly
                                                         enabled: !!panel.questline.actions_available && !questlineActionProcess.running && !panel.questlineWorkspace.busy
                                                         label: modelData.completed ? "↺" : "✓"
                                                         fontFamily: panel.theme.fontFamily
@@ -3484,7 +3524,7 @@ PanelWindow {
                                                         }
                                                     }
                                                     ShellButton {
-                                                        visible: !panel.questlineSharedView
+                                                        visible: !panel.questlineReadOnly
                                                         enabled: !!panel.questline.actions_available
                                                         label: qsTranslate("Spectrum", "Edit")
                                                         fontFamily: panel.theme.fontFamily
@@ -3494,7 +3534,7 @@ PanelWindow {
                                                         onClicked: panel.beginQuestlineStepEdit(modelData)
                                                     }
                                                     ShellButton {
-                                                        visible: !panel.questlineSharedView
+                                                        visible: !panel.questlineReadOnly
                                                         enabled: !!panel.questline.actions_available && !questlineActionProcess.running && !panel.questlineWorkspace.busy
                                                         label: qsTranslate("Spectrum", "Delete")
                                                         fontFamily: panel.theme.fontFamily
@@ -3515,7 +3555,7 @@ PanelWindow {
                     CachedContent {
                         id: archiveContent
                         requested: panel.expanded && visible
-                        visible: panel.page === "questline" && panel.questline.available && panel.questlineArchiveTab
+                        visible: panel.page === "questline" && panel.questline.available && panel.questlineTab === "Lore Library"
                             && !panel.questlineEditing && !panel.questlineQuickScrollPicker
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -3524,13 +3564,37 @@ PanelWindow {
                             theme: panel.theme
                             accent: panel.featureAccent
                             snapshot: panel.questline
-                            fellowship: panel.questlineTab === "Fellowship"
+                        }
+                    }
+
+                    CachedContent {
+                        requested: panel.expanded && visible
+                        visible: panel.page === "questline" && panel.questline.available && panel.questlineTab === "Fellowship"
+                            && !panel.questlineEditing && !panel.questlineQuickScrollPicker
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        sourceComponent: QuestlineFellowship {
+                            id: fellowshipView
+                            objectName: "questline-fellowship"
+                            theme: panel.theme
+                            accent: panel.featureAccent
+                            snapshot: panel.questline
+                            busy: panel.questlineWorkspace.busy || panel.questlineWorkspace.externalActions > 0
                             onCampaignChosen: (id, tab) => {
                                 panel.switchQuestlineTab(tab);
                                 panel.selectQuestlineProject(id);
                             }
-                            onFellowshipRequested: id => panel.openQuestlineFellowship(id)
+                            onInviteRequested: id => {
+                                panel.switchQuestlineTab("Overview");
+                                panel.selectQuestlineProject(id);
+                                panel.shareQuestlineCampaign();
+                            }
                             onSyncRequested: panel.switchQuestlineTab("Sync")
+                            onActionRequested: payload => panel.runQuestlineAction(payload)
+                            Connections {
+                                target: panel
+                                function onQuestlineActionFinished(action) { if (action === "remove_member") fellowshipView.removing = ""; }
+                            }
                         }
                     }
 

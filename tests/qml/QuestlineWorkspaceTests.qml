@@ -400,11 +400,12 @@ Scope {
             compare(field("archive-title").text, "Explorer");
 
             panel.switchQuestlineTab("Fellowship");
-            tryCompare(field("archive-title"), "text", "Shared");
             tryVerify(() => !!field("fellowship-member"));
+            compare(field("fellowship-title").text, "Shared");
             compare(field("fellowship-member").text, "Ravi · editor");
             verify(field("fellowship-summary").text.includes("Your role: Companion"));
-            compare(field("fellowship-invitations").text, "Pending invitations: 1");
+            compare(field("fellowship-invitations").count, 1);
+            verify(!field("invitation-accept-letter").visible);
             field("fellowship-scrolls").clicked();
             compare(panel.questlineTab, "Scrolls");
             assertCampaign("shared");
@@ -417,12 +418,93 @@ Scope {
             compare(panel.questlineTab, "Tasks");
             assertCampaign("shared");
             compare(panel.questlineItems().length, 2);
-            compare(field("fellowship-task-details").text, "Review · Assigned to Ravi · Assigned to you");
+            compare(field("fellowship-task-details").text, "In review · Assigned to Ravi · Assigned to you");
             field("fellowship-my-quests").clicked();
             compare(panel.questlineItems().map(item => item.id).join(","), "shared-task");
             panel.switchQuestlineTab("Fellowship");
             field("fellowship-sync").clicked();
             compare(panel.questlineTab, "Sync");
+        }
+        function team(role, mine) {
+            const waiting = {name:"Sol",role:"Observer",identity:"key-sol",me:false,waiting:true};
+            return Object.assign({}, panel.questline, {fellowship_management:true, widget_campaign_invite:true, profile_management:true,
+                hero:{username:"Elena"},
+                chronicles:[{id:"hers",project_id:"shared",title:"Mine",content:"Mine",author_username:"Elena",campaign:"Shared"},
+                            {id:"his",project_id:"shared",title:"His",content:"His",author_username:"Ravi",campaign:"Shared"}],
+                shared_task_details:{"shared-task":{assignees:["Ravi"],bearers:["key-ravi"],stance:"Review",assigned_to_me:!!mine}},
+                shared_projects:[{id:"shared",title:"Shared",owner_username:"Elena",description:"An expedition together.",role:role,
+                    open_tasks:1,completed_tasks:1,scroll_count:1,members:[{name:"Elena",role:role,identity:"key-elena",me:true,waiting:false},
+                    {name:"Ravi",role:"Companion",identity:"key-ravi",me:false,waiting:false},waiting]}]});
+        }
+        function test_fellowship_answers_invitations_and_manages_members() {
+            panel.questline = team("Owner");
+            panel.switchQuestlineTab("Fellowship");
+            tryVerify(() => !!field("invitation-accept-letter"));
+            wait(100);
+            snapshot("fellowship");
+            press("fellowship-refresh"); finishAction();
+            panel.questline = team("Owner"); wait(50);
+            press("invitation-decline-letter"); finishAction();
+            panel.questline = team("Owner"); wait(50);
+            press("invitation-accept-letter"); finishAction();
+            panel.questline = team("Owner"); wait(50);
+            verify(!field("member-remove-key-elena").visible);
+            verify(!field("member-remove-key-sol").visible);
+            press("member-remove-key-ravi");
+            compare(workspace.externalActions, 0);
+            snapshot("fellowship-remove");
+            press("member-confirm-key-ravi"); finishAction();
+            panel.questline = team("Owner"); wait(50);
+            press("fellowship-invite");
+            compare(panel.questlineTab, "Overview");
+            compare(panel.questlineInviteCampaignId, "shared");
+            panel.questlineInviteCampaignId = "";
+        }
+        function test_shared_campaigns_follow_the_role() {
+            panel.questline = team("Owner");
+            panel.switchQuestlineTab("Tasks"); panel.selectQuestlineProject("shared");
+            panel.selectQuestlineItem(panel.questlineItems().find(item => item.id === "shared-task")); wait(100);
+            verify(field("edit-item").visible);
+            snapshot("shared-task");
+            const stance = field("stance"), assign = field("assign");
+            verify(stance.visible && assign.visible);
+            stance.activated(3); finishAction();
+            panel.questline = team("Owner");
+            panel.switchQuestlineTab("Tasks"); panel.selectQuestlineProject("shared");
+            panel.selectQuestlineItem(panel.questlineItems().find(item => item.id === "shared-task")); wait(100);
+            field("assign").activated(0); finishAction();
+
+            panel.questline = team("Companion");
+            panel.switchQuestlineTab("Tasks"); panel.selectQuestlineProject("shared");
+            panel.selectQuestlineItem(panel.questlineItems().find(item => item.id === "shared-task")); wait(100);
+            verify(field("edit-item").visible);
+            verify(!field("stance").visible && !field("assign").visible);
+            panel.questline = team("Companion", true); wait(50);
+            verify(field("stance").visible && !field("assign").visible);
+            panel.switchQuestlineTab("Chronicles");
+            verify(panel.questlineCanChange("Chronicles", panel.questline.chronicles[0]));
+            verify(!panel.questlineCanChange("Chronicles", panel.questline.chronicles[1]));
+            verify(panel.questlineCanChange("Treasury", {campaign_id:"shared",mine:true,status:"Planned"}));
+            verify(!panel.questlineCanChange("Treasury", {campaign_id:"shared",mine:true,status:"Paid"}));
+            verify(!panel.questlineCanChange("Scrolls", {project_id:"shared",sealed:true}));
+            panel.switchQuestlineTab("Overview"); panel.selectQuestlineProject("shared");
+            verify(!field("edit-campaign").visible);
+
+            panel.questline = team("Observer");
+            panel.switchQuestlineTab("Tasks"); panel.selectQuestlineProject("shared");
+            verify(panel.questlineReadOnly);
+            verify(!panel.questlineEditableCampaigns().some(campaign => campaign.id === "shared"));
+            panel.beginQuestlineEdit(null);
+            verify(!panel.questlineEditing);
+        }
+        function test_shared_scroll_saves_with_the_version_it_started_from() {
+            panel.questline = team("Companion");
+            panel.switchQuestlineTab("Scrolls"); panel.selectQuestlineProject("shared"); wait(50);
+            panel.beginQuestlineEdit(panel.questlineItems().find(item => item.id === "shared-scroll"));
+            verify(panel.questlineEditing);
+            field("body").text = "Team decisions, revised";
+            panel.rememberQuestline(); workspace.flush();
+            tryVerify(() => workspace.status(panel.questlineDraftKey) === "Autosaved", 4000);
         }
         function test_native_campaign_invite_uses_selected_campaign() {
             panel.questline = Object.assign({}, panel.questline, {

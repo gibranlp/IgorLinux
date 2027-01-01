@@ -9,6 +9,8 @@ ColumnLayout {
     property bool busy: false
     property string mode: ""
     property string campaignId: ""
+    property bool shared: false
+    property bool canClose: true
     property string confirming: ""
     signal actionRequested(var payload)
     spacing: 12
@@ -18,6 +20,8 @@ ColumnLayout {
         campaignId = campaign ? campaign.id : "";
         nameField.text = campaign ? campaign.name : "";
         descriptionField.text = campaign ? campaign.description || "" : "";
+        shared = !!campaign && !!campaign.is_shared;
+        canClose = !shared || campaign.role === "Owner";
         confirming = "";
         mode = "form";
         Qt.callLater(() => nameField.forceActiveFocus());
@@ -97,13 +101,13 @@ ColumnLayout {
             Item { Layout.fillWidth: true }
             ActionButton {
                 objectName: "questline-campaign-complete"
-                visible: !!manager.campaignId
+                visible: !!manager.campaignId && manager.canClose
                 label: qsTranslate("Spectrum", "Complete campaign")
                 onClicked: manager.confirming = "complete_campaign"
             }
             ActionButton {
                 objectName: "questline-campaign-archive"
-                visible: !!manager.campaignId
+                visible: !!manager.campaignId && manager.canClose
                 label: qsTranslate("Spectrum", "Archive campaign")
                 onClicked: manager.confirming = "archive_campaign"
             }
@@ -113,7 +117,10 @@ ColumnLayout {
             visible: manager.confirming !== ""
             Text {
                 Layout.fillWidth: true
-                text: manager.confirming === "complete_campaign"
+                text: manager.shared ? (manager.confirming === "complete_campaign"
+                        ? qsTranslate("Spectrum", "Complete this campaign for everyone? You earn 200 XP and it moves to Archived.")
+                        : qsTranslate("Spectrum", "Archive this campaign for everyone? You can restore it later."))
+                    : manager.confirming === "complete_campaign"
                     ? qsTranslate("Spectrum", "Complete this campaign? You earn 200 XP and it moves to Archived.")
                     : qsTranslate("Spectrum", "Archive this campaign? You can restore it later.")
                 wrapMode: Text.Wrap
@@ -175,7 +182,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             text: archivedRow.asking
                                 ? qsTranslate("Spectrum", "Delete this campaign and everything in it (%1)? It is also deleted on your other PCs.").arg(manager.contents(archivedRow.modelData))
-                                : (archivedRow.modelData.completed ? qsTranslate("Spectrum", "Completed") + " · " : "") + manager.contents(archivedRow.modelData)
+                                : (archivedRow.modelData.completed ? qsTranslate("Spectrum", "Completed") + " · " : "") + (archivedRow.modelData.is_shared ? qsTranslate("Spectrum", "Shared") + " · " : "") + manager.contents(archivedRow.modelData)
                             wrapMode: Text.Wrap
                             color: archivedRow.asking ? manager.theme.colors.foreground : manager.theme.colors.muted
                             font { family: manager.theme.fontFamily; pixelSize: manager.theme.fontSize }
@@ -191,6 +198,7 @@ ColumnLayout {
                     ActionButton {
                         backgroundColor: manager.theme.colors.background
                         objectName: "questline-archived-delete-" + archivedRow.modelData.id
+                        visible: !archivedRow.modelData.is_shared
                         label: archivedRow.asking ? qsTranslate("Spectrum", "Cancel") : qsTranslate("Spectrum", "Delete")
                         onClicked: manager.confirming = archivedRow.asking ? "" : archivedRow.modelData.id
                     }

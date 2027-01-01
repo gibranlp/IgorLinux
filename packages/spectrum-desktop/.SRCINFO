@@ -207,11 +207,11 @@ pkgbase = igor-desktop
 	backup = etc/xdg/xdg-terminals.list
 	backup = etc/xdg/fastfetch/config.jsonc
 	source = spectrumos-source-1.0.0-7f1fb214f062e4ab.tar.zst
-	source = questline-2.0.5-igor-ff31300cc09058a6.tar.zst::https://spectrum.gibranlp.dev/sources/questline-2.0.5-igor-ff31300cc09058a6.tar.zst
+	source = questline-2.0.5-igor-95c5ff62ea440285.tar.zst::https://spectrum.gibranlp.dev/sources/questline-2.0.5-igor-95c5ff62ea440285.tar.zst
 	source = questline.LICENSE
 	source = stash-1.0.8-linux-x86_64::https://github.com/gibranlp/stash/releases/download/v1.0.8/stash-linux-x86_64
 	sha256sums = 3a67ae1d6e98e2cd7ab170ab55259991fa885457ac4587c81d6e2869f4c3e60e
-	sha256sums = ff31300cc09058a67c6ccd24a4ac4dc1ed3d9176fd08d39536b1c5cfd707cafa
+	sha256sums = 95c5ff62ea440285beb3813b10c27d642d602bec6286fd6f76b8d4e7b4fa460a
 	sha256sums = 3efed6b0e985fae8682a49dce6785d829e37ce858a799e4b201e59fc14df1daa
 	sha256sums = d3c32b45a506de75884cc3a817f71b0ecb901269c320543f8c009ace57ca7644
 

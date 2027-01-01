@@ -53,6 +53,13 @@ QuestlineDrafts {
         persistDelay.stop();
         persist();
     }
+    // En campañas compartidas el motor compara con la última versión que se leyó antes de guardar.
+    function withBase(job) {
+        const draft = drafts[job.key];
+        if (job.payload.action !== "update_scroll" || !draft || !draft.saved) return job.payload;
+        const base = JSON.parse(draft.saved);
+        return Object.assign({}, job.payload, {base_title:base.title, base_content:base.content});
+    }
     function persist(): void {
         if (loading || stateProcess.running || !persistencePending || storageError) return;
         persistencePending = false;
@@ -83,7 +90,7 @@ QuestlineDrafts {
                         && JSON.parse(workspace.writingSnapshot).inFlight.key === workspace.awaitingSave.key
                         && JSON.parse(workspace.writingSnapshot).inFlight.revision === workspace.awaitingSave.revision) {
                         workspace.actionResponse = "";
-                        actionProcess.exec([workspace.backendDir + "/questline-action", JSON.stringify(workspace.awaitingSave.payload)]);
+                        actionProcess.exec([workspace.backendDir + "/questline-action", JSON.stringify(workspace.withBase(workspace.awaitingSave))]);
                         workspace.awaitingSave = null;
                     }
                 }

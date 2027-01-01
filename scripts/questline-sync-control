@@ -84,7 +84,7 @@ def main():
     if action=='export_profile' and not request.get('path'):
         request['path']=export_destination()
     if action=='restore_backup' and not request.get('path'):
-        progress('Choose a backup file in the file picker…')
+        emit(dict(phase='progress',message='Choose a backup file in the file picker…',picker=True))
         selected=choose_restore()
         if not selected:emit(dict(ok=True,cancelled=True,message='File selection canceled'));return
         request['path']=selected

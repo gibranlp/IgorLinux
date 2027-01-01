@@ -39,6 +39,15 @@ Scope {
         function test_progress() {
             panel.active=true;
             tryVerify(()=>!panel.busy && panel.state.account==="test");
+            const code=findChild(panel,"questline-sync-transfer-input");
+            code.text="private-code";
+            for(let i=0;i<2;i++){panel.run("status");tryVerify(()=>!panel.busy);}
+            wait(3300);
+            compare(code.text,"private-code");
+            panel.active=false;
+            compare(code.text,"");
+            panel.active=true;
+            tryVerify(()=>!panel.busy);
             panel.finished=false;panel.action="restore_cloud";panel.launchPending=true;
             panel.receive(JSON.stringify({phase:"progress",message:"Downloading profile…"}));
             compare(panel.finished,false);
@@ -55,6 +64,10 @@ Scope {
             panel.preview=null;
             panel.receive(JSON.stringify({phase:"progress",message:"Applying restore…"}));
             verify(findChild(panel,"questline-sync-progress").indeterminate);
+            panel.receive(JSON.stringify({phase:"progress",message:"Choose a file",picker:true}));
+            verify(panel.choosingFile);
+            panel.receive(JSON.stringify({phase:"progress",message:"Reading…"}));
+            verify(!panel.choosingFile);
             panel.receive(JSON.stringify({ok:false,error:"Download failed"}));
             compare(panel.finished,true);
             compare(panel.error,"Download failed");
@@ -63,12 +76,17 @@ Scope {
             compare(panel.elapsedSeconds,stopped);
             panel.launchPending=false;
             verify(!panel.operationVisible);
+            panel.setup=true;
+            verify(!findChild(panel,"questline-sync-controls").visible);
+            verify(findChild(panel,"questline-sync-transfer-input").visible);
+            verify(findChild(panel,"questline-setup-restore-file").visible);
+            compare(findChild(panel,"questline-sync-error").text,"Download failed");
             compare(panel.duration(125),"2:05");
             console.log("Questline sync progress checks passed");
             Qt.quit();
         }
     }
-    Timer {interval:10000;running:true;onTriggered:Qt.quit()}
+    Timer {interval:20000;running:true;onTriggered:Qt.quit()}
 }
 ''')
     runtime = directory / 'runtime'
@@ -76,7 +94,7 @@ Scope {
     environment = dict(os.environ, QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software',
                        XDG_RUNTIME_DIR=str(runtime), SYNC_TEST_DIR=str(directory))
     result = subprocess.run(['qs', '--path', str(directory / 'Test.qml'), '--no-color'],
-                            env=environment, capture_output=True, text=True, timeout=15)
+                            env=environment, capture_output=True, text=True, timeout=25)
     output = result.stdout + result.stderr
     print(output, end='')
     if result.returncode or 'Questline sync progress checks passed' not in output or 'FAIL!' in output:

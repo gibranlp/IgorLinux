@@ -344,9 +344,11 @@ PanelWindow {
     visible: motion.active
     color: "transparent"
     WlrLayershell.keyboardFocus: panelFocus.mode
-    ShellFocus { id: panelFocus; window: panel; enabled: expanded && panel.keyboardEnabled }
+    ShellFocus { id: panelFocus; window: panel; enabled: expanded && panel.keyboardEnabled && !panel.choosingFile }
     exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: WlrLayer.Top
+    // El selector de archivos es una ventana normal: el panel baja para no taparlo.
+    property bool choosingFile: false
+    WlrLayershell.layer: choosingFile ? WlrLayer.Bottom : WlrLayer.Top
     WlrLayershell.namespace: "spectrum-widget-utilitypanel"
     anchors { top: true; bottom: true; left: true; right: true }
     // La máscara necesita un elemento quieto; no se entera cuando la animación mueve el marco.
@@ -1915,7 +1917,8 @@ PanelWindow {
                             spacing: 14
                             Rectangle {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 280
+                                Layout.preferredWidth: 2
+                                Layout.preferredHeight: 340
                                 radius: 16
                                 color: panel.theme.colors.background
                                 ColumnLayout {
@@ -1947,7 +1950,8 @@ PanelWindow {
                             }
                             Rectangle {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 280
+                                Layout.preferredWidth: 3
+                                Layout.preferredHeight: 340
                                 radius: 16
                                 color: panel.theme.colors.background
                                 ColumnLayout {
@@ -1960,20 +1964,30 @@ PanelWindow {
                                     }
                                     Text {
                                         Layout.fillWidth: true
-                                        text: qsTranslate("Spectrum", "On the old PC, use Sync → Export Profile and wait for the backup. Here, choose Continue the Adventure in Questline and paste its Transfer Code. Keep the code private.")
+                                        text: qsTranslate("Spectrum", "On the old PC, open Questline → Sync, choose Export profile, and wait for it to finish. Paste its Transfer Code here, or choose the exported file. Keep both private.")
                                         wrapMode: Text.WordWrap
                                         color: panel.theme.colors.muted
                                         font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize + 1 }
                                     }
-                                    Item { Layout.fillHeight: true }
-                                    ShellButton {
-                                        enabled: panel.questline.installed
-                                        label: qsTranslate("Spectrum", "Enter Transfer Code")
-                                        fontFamily: panel.theme.fontFamily
-                                        fontSize: panel.theme.fontSize
-                                        backgroundColor: panel.featureAccent
-                                        foregroundColor: panel.theme.colors.background
-                                        onClicked: panel.openQuestlineFullApp()
+                                    CachedContent {
+                                        objectName: "questline-setup-content"
+                                        requested: panel.expanded && panel.page === "questline" && panel.questlineLoaded
+                                            && !!panel.questline.needs_onboarding && !!panel.questline.installed
+                                        retain: false
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        sourceComponent: QuestlineSync {
+                                            objectName: "questline-setup"
+                                            setup: true
+                                            onChoosingFileChanged: panel.choosingFile = choosingFile
+                                            Component.onDestruction: if (choosingFile) panel.choosingFile = false
+                                            active: panel.expanded && panel.page === "questline" && !!panel.questline.needs_onboarding
+                                            theme: panel.theme
+                                            backendDir: panel.backendDir
+                                            workspace: panel.questlineWorkspace
+                                            // Sync muestra que Auto Sync queda en pausa tras restaurar.
+                                            onProfileRestored: { panel.restoreQuestline("Sync"); panel.refreshQuestline(); }
+                                        }
                                     }
                                 }
                             }
@@ -2035,7 +2049,8 @@ PanelWindow {
                     }
                     Flow {
                         Layout.fillWidth: true
-                        visible: panel.page === "questline" && (panel.questline.available || panel.questline.installed)
+                        visible: panel.page === "questline" && !panel.questline.needs_onboarding
+                            && (panel.questline.available || panel.questline.installed)
                         spacing: 6
                         Repeater {
                             objectName:"questline-tabs"
@@ -3465,12 +3480,14 @@ PanelWindow {
                     }
                     CachedContent {
                         id: syncContent
-                        requested: panel.expanded && panel.page === "questline" && panel.questlineTab === "Sync" && !panel.questlineEditing
-                        visible: panel.page === "questline" && panel.questlineTab === "Sync" && !panel.questlineEditing
+                        requested: panel.expanded && panel.page === "questline" && panel.questlineTab === "Sync" && !panel.questlineEditing && !panel.questline.needs_onboarding
+                        visible: panel.page === "questline" && panel.questlineTab === "Sync" && !panel.questlineEditing && !panel.questline.needs_onboarding
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         sourceComponent: QuestlineSync {
                             objectName:"questline-sync"
+                            onChoosingFileChanged: panel.choosingFile = choosingFile
+                            Component.onDestruction: if (choosingFile) panel.choosingFile = false
                             active: syncContent.requested
                             theme:panel.theme
                             backendDir:panel.backendDir

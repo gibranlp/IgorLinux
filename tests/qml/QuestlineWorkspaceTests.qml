@@ -56,6 +56,27 @@ Scope {
             }
             return visual(panel.contentItem);
         }
+        function test_first_use_restores_a_profile_inside_the_widget() {
+            panel.open("questline");
+            tryVerify(()=>panel.questlineLoaded && workspace.ready);
+            wait(300);
+            const loaded=panel.questline;
+            panel.questline={available:false,installed:true,needs_onboarding:true};
+            tryVerify(()=>!!findChild(panel,"questline-setup") || !!field("setup"));
+            const setup=findChild(panel,"questline-setup") || field("setup");
+            verify(setup.setup);
+            verify(field("sync-transfer-input").visible);
+            verify(!field("sync-controls").visible);
+            setup.choosingFile=true;
+            verify(panel.choosingFile);
+            setup.choosingFile=false;
+            verify(!panel.choosingFile);
+            setup.profileRestored();
+            compare(panel.questlineTab,"Sync");
+            panel.questline=loaded;
+            panel.restoreQuestline("Overview");
+            tryVerify(()=>!setup.active);
+        }
         function init() {
             failOnWarning(/.*qsTranslate.*second argument.*/);
             tryCompare(workspace,"ready",true,3000);

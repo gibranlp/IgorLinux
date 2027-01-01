@@ -61,6 +61,18 @@ class SyncProgressTests(unittest.TestCase):
         self.assertEqual(json.loads(process.stdin.write.call_args_list[-1].args[0]), {'cancel': True})
         drafts.assert_not_called()
 
+    def test_file_picker_is_announced_only_while_it_is_open(self):
+        with patch.object(control, 'choose_restore', return_value='/tmp/saved.json'):
+            events, process, _ = self.run_operation(
+                {'action': 'restore_backup'}, [{'ok': False, 'error': 'Invalid backup'}])
+        self.assertIs(events[0]['picker'], True)
+        self.assertFalse(any('picker' in event for event in events[1:]))
+        self.assertEqual(json.loads(process.stdin.write.call_args_list[0].args[0])['path'], '/tmp/saved.json')
+        with patch.object(control, 'choose_restore', return_value=None):
+            events, process, _ = self.run_operation({'action': 'restore_backup'}, [])
+        self.assertTrue(events[-1]['cancelled'])
+        process.stdin.write.assert_not_called()
+
     def test_error_remains_terminal_after_progress(self):
         result = {'ok': False, 'error': 'Could not download backup'}
         events, _, _ = self.run_operation({'action': 'restore_cloud'}, [result])

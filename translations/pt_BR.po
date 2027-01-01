@@ -3064,14 +3064,8 @@ msgstr "Na bateria"
 
 #: configs/spectrum-shell/UtilityPanel.qml:1961
 msgctxt "Spectrum"
-msgid ""
-"On the old PC, use Sync → Export Profile and wait for the backup. Here, "
-"choose Continue the Adventure in Questline and paste its Transfer Code. Keep"
-" the code private."
-msgstr ""
-"No PC anterior, use Sincronizar → Exportar perfil e aguarde o backup. Aqui, "
-"escolha Continuar a aventura no Questline e cole seu código de "
-"transferência. Mantenha o código privado."
+msgid "On the old PC, open Questline → Sync, choose Export profile, and wait for it to finish. Paste its Transfer Code here, or choose the exported file. Keep both private."
+msgstr "No outro PC, abra Questline → Sincronização, escolha Exportar perfil e aguarde terminar. Cole aqui o código de transferência ou escolha o arquivo exportado. Mantenha ambos em sigilo."
 
 #: configs/spectrum-shell/HotKeyEditor.qml:66
 msgctxt "Spectrum"

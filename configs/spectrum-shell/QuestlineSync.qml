@@ -58,7 +58,7 @@ Flickable {
             const result=JSON.parse(line);
             choosingFile=result.picker===true;
             if(result.phase==="progress") {
-                progressMessage=result.message||qsTranslate("Spectrum", "Operation in progress…");
+                progressMessage=result.received>0?qsTranslate("Spectrum", "Downloading profile: %1 changes received…").arg(Number(result.received).toLocaleString(Qt.locale(),"f",0)):result.message||qsTranslate("Spectrum", "Operation in progress…");
                 return;
             }
             if(result.status) {

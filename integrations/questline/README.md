@@ -174,11 +174,22 @@ and retains their identities across refreshes. Changes to existing titles,
 notes, and dates belong to the app where they were made. Unlinking stops new
 copies and keeps the events and tasks already created.
 
-## Long profile recovery (not built yet)
+## Engine bundle
 
-`recovery-long-history.patch` applies to Questline 2.0.5, whose source matches the
-bundled engine. Transfer Code recovery stops only when the download no longer
-advances, instead of after 100 pages, and reports its progress to the widget. The
-Linux build targets baseline x86-64, because the published 2.0.5 binary crashes on
-processors without BMI1. The patch has not been compiled or tested: run the
-Questline tests before building a new engine bundle from it.
+Igor's engine changes live on the `igor-engine` branch of Questline, which starts at
+tag v2.0.5. Build a new bundle from a committed checkout:
+
+```sh
+scripts/build-questline-bundle /path/to/questline-engine
+```
+
+The script builds from a clean copy of the commit for baseline x86-64, because the
+published 2.0.5 binary crashes on processors without BMI1. It stops if SQLite contains
+newer instructions or the binary contains local paths, then writes the archive to
+`packages/spectrum-desktop` and updates `bundle.json`. Copy the archive name and
+checksum to the Desktop recipe, and upload the archive before publishing the package.
+
+Transfer Code recovery stops only when the download no longer advances, instead of
+after 100 pages. It continues from the same page after short connection failures and
+reports its progress to the widget. `scripts/check_transfer_code.py` in the engine
+branch tests a code without restoring it.

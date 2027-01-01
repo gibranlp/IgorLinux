@@ -56,7 +56,7 @@ Scope {
             verify(button && button.enabled);
             mouseClick(button);
             compare(Shell.ApplicationLaunch.commands.length, 1);
-            compare(Shell.ApplicationLaunch.commands[0], ["uwsm", "app", "-t", "scope", "--", "ghostty", "--wait-after-command=true", "-e", "/unused-test-backend/spectrum-update-run", data.mode]);
+            compare(Shell.ApplicationLaunch.commands[0], ["uwsm", "app", "-t", "scope", "--", "/unused-test-backend/spectrum-terminal", "--wait-after-command=true", "-e", "/unused-test-backend/spectrum-update-run", data.mode]);
             verify(!panel.expanded);
         }
         function test_known_problems_and_going_back() {

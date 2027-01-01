@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+checkout=$(realpath -- "${1:?Usage: build-questline-bundle /path/to/questline-engine [output-directory]}")
+project_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+output=$(realpath -- "${2:-$project_root/packages/spectrum-desktop}")
+target=x86_64-unknown-linux-gnu
+sources=(Cargo.lock Cargo.toml LICENSE assets src .cargo)
+
+if [[ -n $(git -C "$checkout" status --porcelain -- "${sources[@]}") ]]; then
+    printf 'Commit the engine changes first: the bundle is built from a commit.\n' >&2
+    exit 1
+fi
+# La carpeta fija conserva las dependencias compiladas; el código siempre se extrae de nuevo.
+work=${XDG_CACHE_HOME:-$HOME/.cache}/igor-questline-build
+mkdir -p "$work"
+exec 9>"$work/lock"
+flock -n 9 || { printf 'Another engine build is running.\n' >&2; exit 1; }
+rm -rf -- "$work/bundle" "$work/bundle.tar" "$work/bundle.tar.zst"
+tree=$work/bundle/questline-spectrum-source
+mkdir -p "$tree"
+git -C "$checkout" archive HEAD -- "${sources[@]}" | tar -xm -C "$tree"
+version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$tree/Cargo.toml" | head -1)
+commit=$(git -C "$checkout" rev-parse HEAD)
+
+# RUSTFLAGS y CFLAGS reemplazan a .cargo/config.toml; también quitan rutas personales del binario.
+cargo_home=${CARGO_HOME:-$HOME/.cargo}
+export RUSTFLAGS="-C target-cpu=x86-64 --remap-path-prefix=$HOME=/build --remap-path-prefix=$tree=/questline --remap-path-prefix=$cargo_home=/cargo"
+export CFLAGS_x86_64_unknown_linux_gnu="-march=x86-64 -mtune=generic -ffile-prefix-map=$HOME=/build -ffile-prefix-map=$tree=/questline -ffile-prefix-map=$cargo_home=/cargo"
+(cd "$tree" && CARGO_TARGET_DIR="$work/target" cargo build --locked --offline --release --bin questline --target "$target")
+binary=$work/bundle/questline-$version-linux-x86_64
+install -m0755 "$work/target/$target/release/questline" "$binary"
+
+assembly=$(objdump -d --no-show-raw-insn --disassemble=sqlite3BtreeOpen "$binary")
+if [[ $assembly != *'<sqlite3BtreeOpen>:'* ]] || grep -qE '\b(blsr|blsi|blsmsk|andn|bextr|shlx|shrx|sarx)\b' <<<"$assembly"; then
+    printf 'SQLite could not be checked or uses instructions that older processors lack.\n' >&2
+    exit 1
+fi
+if grep -aqF -e "$HOME/" -e "$work" "$binary"; then
+    printf 'The binary contains local paths:\n' >&2
+    strings -n 6 "$binary" | grep -oE -e "($HOME|$work)/[^ ]{0,100}" | sort -u | head >&2
+    exit 1
+fi
+
+tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work/bundle" -cf "$work/bundle.tar" "questline-$version-linux-x86_64" questline-spectrum-source
+zstd -q -19 -T0 "$work/bundle.tar" -o "$work/bundle.tar.zst"
+sha=$(sha256sum "$work/bundle.tar.zst" | cut -d' ' -f1)
+archive=questline-$version-igor-${sha:0:16}.tar.zst
+install -m0644 "$work/bundle.tar.zst" "$output/$archive"
+python3 - "$project_root/integrations/questline/bundle.json" "$tree" "$version" "$archive" "$sha" "$(sha256sum "$binary" | cut -d' ' -f1)" "$commit" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+path, tree, version, archive, sha, binary, commit = sys.argv[1:]
+path = Path(path)
+manifest = json.loads(path.read_text())
+if manifest['archive'] != archive:
+    manifest['base_archive'] = manifest['archive']
+manifest.update(version=version, variant='igor', archive=archive, sha256=sha, binary_sha256=binary, source_commit=commit)
+names = sorted(set(manifest['source_modules']) | {'src/sync_control.rs', 'src/services/profile_transfer.rs'})
+manifest['source_modules'] = {name: hashlib.sha256((Path(tree) / name).read_bytes()).hexdigest() for name in names}
+path.write_text(json.dumps(manifest, indent=2) + '\n')
+PY
+printf '%s\n' "$output/$archive"

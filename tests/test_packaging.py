@@ -234,7 +234,7 @@ class PackagingTests(unittest.TestCase):
             self.assertNotIn("$startdir/../..", recipe)
 
         desktop = recipes[1]
-        self.assertRegex(desktop, r'questline-[0-9.]+-spectrum-[^:\s"]+\.tar\.zst::https://spectrum\.gibranlp\.dev/sources/')
+        self.assertRegex(desktop, r'questline-[0-9.]+-(?:spectrum|igor)-[^:\s"]+\.tar\.zst::https://spectrum\.gibranlp\.dev/sources/')
         self.assertNotIn("'SKIP'", desktop)
         self.assertIn('usr/bin/questline', desktop)
 

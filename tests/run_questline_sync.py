@@ -53,6 +53,8 @@ Scope {
             compare(panel.finished,false);
             compare(panel.error,"");
             compare(panel.progressMessage,"Downloading profile…");
+            panel.receive(JSON.stringify({phase:"progress",received:600,message:"raw"}));
+            compare(panel.progressMessage,"Downloading profile: 600 changes received…");
             verify(panel.operationVisible);
             tryVerify(()=>panel.elapsedSeconds>=1,2500);
             panel.receive(JSON.stringify({phase:"preview",token:"test",message:"Review profile",incoming:{name:"Hero",tasks:1,notes:0,favorites:0}}));

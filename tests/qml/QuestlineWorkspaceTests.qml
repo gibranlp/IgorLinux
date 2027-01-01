@@ -436,6 +436,53 @@ Scope {
                     open_tasks:1,completed_tasks:1,scroll_count:1,members:[{name:"Elena",role:role,identity:"key-elena",me:true,waiting:false},
                     {name:"Ravi",role:"Companion",identity:"key-ravi",me:false,waiting:false},waiting]}]});
         }
+        function charted() {
+            const branch = (id, parent, title, extra) => Object.assign({id:id,map_id:"plan",project_id:"campaign-a",parent_id:parent,title:title,collapsed:0,marked:0,hidden:0,color:-1,campaign:"Alpha"}, extra);
+            return Object.assign({}, panel.questline, {campaign_atlas:true, maps:[{id:"plan",project_id:"campaign-a",name:"Launch plan"},{id:"other",project_id:"campaign-b",name:"Elsewhere"}],
+                branches:[branch("root", "", "Launch plan"), branch("design", "root", "★ ✓ 1. Design", {color:5}), branch("logo", "design", "Logo", {color:5}), branch("site", "design", "Site", {color:5}),
+                          branch("budget", "root", "2. Budget"), branch("team", "root", "3. Team", {collapsed:1}), branch("hire", "team", "Hire someone"), branch("secret", "root", "Surprise", {hidden:1})]});
+        }
+        function test_campaign_map() {
+            panel.questline = charted();
+            panel.switchQuestlineTab("Atlas"); panel.selectQuestlineProject("campaign-a");
+            compare(panel.questlineTab, "Atlas");
+            tryVerify(() => !!field("branch-root")); wait(80);
+            const atlas = field("atlas"), ids = () => atlas.drawing.nodes.map(node => node.branch.id).sort().join(",");
+            compare(ids(), "budget,design,logo,root,site,team");
+            press("map-hidden"); compare(ids(), "budget,design,logo,root,secret,site,team"); press("map-hidden");
+            const at = id => atlas.drawing.nodes.find(node => node.branch.id === id);
+            compare(at("design").y, (at("logo").y + at("site").y) / 2);
+            verify(at("logo").x > at("design").x + at("design").width);
+            verify(!field("branch-new").visible);
+            mouseClick(field("branch-design")); wait(50);
+            compare(atlas.branchParts.text, "Design"); compare(atlas.branchParts.stars, 1); compare(atlas.branchParts.mark, "done");
+            snapshot("atlas");
+            press("branch-edit");
+            compare(field("atlas-name").text, "Design");
+            field("atlas-name").text = "Look"; press("atlas-save"); finishAction();
+            compare(atlas.mode, "");
+            panel.questline = charted(); atlas.branchId = "design"; wait(50);
+            press("branch-mark"); finishAction();
+            panel.questline = charted(); atlas.branchId = "design"; wait(50);
+            press("branch-new"); field("atlas-name").text = "Poster"; press("atlas-save"); finishAction();
+            panel.questline = charted(); atlas.branchId = "design"; wait(50);
+            compare(new Set(atlas.tones.map(tone => tone.fill)).size, 16);
+            press("branch-color"); snapshot("atlas-color"); field("color-8").activate(); finishAction();
+            panel.questline = charted(); atlas.branchId = "design"; wait(50);
+            press("branch-down"); finishAction();
+            panel.questline = charted(); atlas.branchId = "root"; wait(50);
+            verify(!field("branch-delete").visible && !field("branch-up").visible);
+            atlas.branchId = "design"; press("branch-delete"); compare(workspace.externalActions, 0);
+            press("atlas-confirm"); finishAction();
+            panel.questline = charted(); wait(50);
+            press("map-new"); field("atlas-name").text = "Second"; press("atlas-save"); finishAction();
+            panel.questline = charted(); wait(50);
+            panel.openQuestlineSearchResult({kind:"Atlas",item:panel.questline.branches[7]}); wait(80);
+            compare(atlas.branchId, "secret"); verify(atlas.showHidden);
+            atlas.showHidden = false;
+            panel.questline = Object.assign(charted(), {campaign_atlas:false}); wait(50);
+            verify(!field("map-new").visible && !field("branch-edit").visible);
+        }
         function budgeted() {
             return Object.assign({}, panel.questline, {currencies:["USD","MXN","EUR"], budgets:{"campaign-a":{budget_minor:100000,currency_code:"USD"}},
                 categories:[{id:"food",campaign_id:"campaign-a",name:"Food",entry_type:"Expense",budget_minor:20000,spent_minor:25000},
@@ -646,7 +693,7 @@ Scope {
                 panel.switchQuestlineTab(tab);wait(30);
                 verify(field("campaign-bar").visible,tab);
                 mouseClick(campaignButton("campaign-b"));wait(30);assertCampaign("campaign-b");
-                const expectedTab = ["Overview", "Tasks", "Scrolls", "Treasury"].includes(tab) ? tab : "Tasks";
+                const expectedTab = ["Overview", "Tasks", "Scrolls", "Atlas", "Treasury"].includes(tab) ? tab : "Tasks";
                 compare(panel.questlineTab, expectedTab, tab + " campaign switch destination");
                 verify(!panel.questlineEditing);
                 mouseClick(campaignButton("campaign-a"));wait(30);assertCampaign("campaign-a");
@@ -938,7 +985,7 @@ Scope {
             compare(panel.questlineError, "");
         }
         function test_campaign_tab_order_places_sidequests_after_hero() {
-            compare(field("tabs").model,["Overview","Tasks","Scrolls","Treasury","Chronicles","Tree","Focus","Hero","Sidequests","Lore Library","Fellowship","Settings","Sync"]);
+            compare(field("tabs").model,["Overview","Tasks","Scrolls","Atlas","Treasury","Chronicles","Tree","Focus","Hero","Sidequests","Lore Library","Fellowship","Settings","Sync"]);
         }
         function test_campaign_scrolls_without_visible_scrollbar_across_tabs() {
             panel.questline=Object.assign({},panel.questline,{campaigns:panel.questline.campaigns.concat(Array.from({length:35},(_,i)=>({id:"extra-"+i,name:"Project "+String(i).padStart(2,"0"),is_shared:false})))});

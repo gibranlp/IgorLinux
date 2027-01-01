@@ -100,6 +100,14 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
                   {'action':'remove_member','project_id':'shared','identity':'key-ravi'},
                   {'action':'set_stance','id':'shared-task','stance':'Blocked'},
                   {'action':'assign_task','id':'shared-task','identity':'key-elena','assigned':True}],team
+    mapped=[{key:value for key,value in p.items() if key!='profile_key'} for p in payloads if p['action'].endswith(('_map','_branch','_branches'))]
+    assert mapped==[{'action':'update_branch','id':'design','title':'Look'},
+                    {'action':'update_branch','id':'design','mark':'failed'},
+                    {'action':'create_branch','map_id':'plan','parent_id':'design','title':'Poster'},
+                    {'action':'update_branch','id':'design','color':8},
+                    {'action':'move_branch','id':'design','delta':1},
+                    {'action':'delete_branch','id':'design'},
+                    {'action':'create_map','project_id':'campaign-a','name':'Second'}],mapped
     planned=[{key:value for key,value in p.items() if key!='profile_key'} for p in payloads if p['action'] in ('set_budget','create_category','set_currency')]
     assert planned==[{'action':'set_budget','project_id':'campaign-a','amount_minor':125050},
                      {'action':'set_budget','project_id':'campaign-a','category_id':'food','amount_minor':0},

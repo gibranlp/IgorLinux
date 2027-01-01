@@ -66,7 +66,7 @@ PanelWindow {
     property bool questlinePendingNewScroll: false
     property bool questlineQuickScrollPicker: false
     property string questlineTab: "Overview"
-    readonly property var questlineTabs: ["Overview", "Tasks", "Scrolls", "Treasury", "Chronicles", "Tree", "Focus",
+    readonly property var questlineTabs: ["Overview", "Tasks", "Scrolls", "Atlas", "Treasury", "Chronicles", "Tree", "Focus",
         "Hero", "Sidequests", "Lore Library", "Fellowship", "Settings", "Sync"]
     readonly property bool questlineArchiveTab: questlineTab === "Lore Library" || questlineTab === "Fellowship"
     readonly property bool questlineSharedView: ["Tasks", "Scrolls", "Treasury", "Chronicles"].includes(questlineTab)
@@ -615,7 +615,7 @@ PanelWindow {
         const words = questlineSearchQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
         if (!words.length) return [];
         const results = [];
-        for (const pair of [["Tasks","search_tasks"],["Steps","steps"],["Scrolls","scrolls"],["Treasury","entries"],["Accounts","accounts"],["Chronicles","chronicles"],["Sidequests","sidequests"],["Campaigns","campaigns"]]) {
+        for (const pair of [["Tasks","search_tasks"],["Steps","steps"],["Scrolls","scrolls"],["Treasury","entries"],["Accounts","accounts"],["Chronicles","chronicles"],["Sidequests","sidequests"],["Atlas","branches"],["Campaigns","campaigns"]]) {
             for (const item of (pair[1] === "search_tasks" ? questline.search_tasks || questline.tasks : questline[pair[1]]) || []) {
                 const text = Object.values(item).join(" ").toLowerCase();
                 if (words.every(word => text.includes(word))) results.push({kind:pair[0],item:item});
@@ -636,7 +636,14 @@ PanelWindow {
         questlineQuickScrollPicker = false;
         questlineBudgetOpen = false;
         if (result.kind === "Scrolls") questlineFolderId = questlineScrollFolder(item);
-        if (result.kind !== "Campaigns" && result.kind !== "Accounts") questlineSelected = task || item;
+        if (result.kind === "Atlas") {
+            questlineView.questlineAtlas.ensureLoaded();
+            const atlas = questlineView.questlineAtlas.item;
+            atlas.mapId = item.map_id;
+            atlas.showHidden = atlas.showHidden || !!item.hidden;
+            atlas.branchId = item.id;
+            Qt.callLater(() => atlas.reveal(item.id));
+        } else if (result.kind !== "Campaigns" && result.kind !== "Accounts") questlineSelected = task || item;
         if (task) beginQuestlineStepEdit(item);
         questlineSearchQuery = "";
         rememberQuestline();
@@ -644,7 +651,7 @@ PanelWindow {
             if (result.kind === "Accounts") {
                 const list = questlineView.questlineAccountList;
                 list.positionViewAtIndex(list.model.findIndex(account => account.id === item.id), ListView.Contain);
-            } else if (!task && questlineView) {
+            } else if (!task && result.kind !== "Atlas" && questlineView) {
                 questlineView.questlineItemList.positionViewAtIndex(questlineRows().findIndex(row => !row.folder && row.id === item.id), ListView.Contain);
                 questlineView.questlineDetailFlick.contentY = 0;
             }
@@ -780,7 +787,7 @@ PanelWindow {
 
     function selectQuestlineProject(id): void {
         rememberQuestline();
-        if (!["Overview", "Tasks", "Scrolls", "Treasury"].includes(questlineTab))
+        if (!["Overview", "Tasks", "Scrolls", "Atlas", "Treasury"].includes(questlineTab))
             questlineTab = "Tasks";
         questlineEditing = false;
         questlineAssignedOnly = false;
@@ -1055,7 +1062,7 @@ PanelWindow {
         questlineRestoring = true;
         questlineTab = questlineTabs.includes(tab) ? tab : "Overview";
         let view = suppliedView || questlineWorkspace.views[questlineTab] || {};
-        const campaignTab = ["Overview","Tasks","Scrolls","Treasury","Chronicles"].includes(questlineTab);
+        const campaignTab = ["Overview","Tasks","Scrolls","Atlas","Treasury","Chronicles"].includes(questlineTab);
         if (campaignTab) {
             const projects = questlineProjects();
             const requested = suppliedView ? questlineWorkspace.projectForView(questlineTab,view) : questlineWorkspace.selectedProjectId;
@@ -1184,6 +1191,7 @@ PanelWindow {
     signal questlineSettingsSaved()
     property bool questlineSettingsPending: false
     signal questlineCompleted()
+    property var questlineActionResult: ({})
     QuestlineSound { id: questlineSounds; backendDir: panel.backendDir }
     property bool questlineCompletionPending: false
 
@@ -1254,6 +1262,7 @@ PanelWindow {
                         panel.questlineWorkspace.selectedProjectId = result.campaign_id;
                         panel.syncQuestlineCampaign(result.campaign_id);
                     }
+                    panel.questlineActionResult = result;
                     panel.questlineActionFinished(panel.questlinePendingAction);
                     if (panel.questlineCompletionPending && result.id) {
                         questlineSounds.play("complete");
@@ -1925,6 +1934,7 @@ PanelWindow {
                     property alias questlineBody: viewQuestlineBody
                     property alias questlineAccountList: questlineAccountList
                     property alias questlineItemList: viewQuestlineItemList
+                    property alias questlineAtlas: atlasContent
                     property alias questlineDetailFlick: viewQuestlineDetailFlick
                     property alias questlineFocusEditor: viewQuestlineFocusEditor
                     RowLayout {
@@ -2233,7 +2243,7 @@ PanelWindow {
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        visible: panel.page === "questline" && panel.questline.available && !panel.questlineEditing && !panel.questlineQuickScrollPicker && panel.questlineTab !== "Tree" && panel.questlineTab !== "Overview" && panel.questlineTab !== "Focus" && panel.questlineTab !== "Hero" && !panel.questlineArchiveTab
+                        visible: panel.page === "questline" && panel.questline.available && !panel.questlineEditing && !panel.questlineQuickScrollPicker && panel.questlineTab !== "Tree" && panel.questlineTab !== "Atlas" && panel.questlineTab !== "Overview" && panel.questlineTab !== "Focus" && panel.questlineTab !== "Hero" && !panel.questlineArchiveTab
                         Text {
                             visible: panel.questlineReadOnly
                             Layout.fillWidth: true
@@ -3213,7 +3223,7 @@ PanelWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        visible: panel.page === "questline" && panel.questline.available && panel.questlineTab !== "Sidequests" && panel.questlineTab !== "Tree" && panel.questlineTab !== "Overview" && panel.questlineTab !== "Focus" && panel.questlineTab !== "Hero" && panel.questlineTab !== "Sync" && panel.questlineTab !== "Settings" && !panel.questlineArchiveTab && !panel.questlineBudgetShown && !panel.questlineEditing && !panel.questlineQuickScrollPicker
+                        visible: panel.page === "questline" && panel.questline.available && panel.questlineTab !== "Sidequests" && panel.questlineTab !== "Tree" && panel.questlineTab !== "Atlas" && panel.questlineTab !== "Overview" && panel.questlineTab !== "Focus" && panel.questlineTab !== "Hero" && panel.questlineTab !== "Sync" && panel.questlineTab !== "Settings" && !panel.questlineArchiveTab && !panel.questlineBudgetShown && !panel.questlineEditing && !panel.questlineQuickScrollPicker
                         spacing: 14
 
                         Rectangle {
@@ -3744,6 +3754,31 @@ PanelWindow {
                             theme: panel.theme
                             accent: panel.featureAccent
                             snapshot: panel.questline
+                        }
+                    }
+
+                    CachedContent {
+                        id: atlasContent
+                        requested: panel.expanded && visible
+                        visible: panel.page === "questline" && panel.questline.available && panel.questlineTab === "Atlas"
+                            && !panel.questlineEditing && !panel.questlineQuickScrollPicker
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        sourceComponent: QuestlineAtlas {
+                            id: atlasView
+                            objectName: "questline-atlas"
+                            theme: panel.theme
+                            accent: panel.featureAccent
+                            campaignId: panel.questlineCampaignId
+                            maps: panel.questline.maps || []
+                            branches: panel.questline.branches || []
+                            canEdit: !!panel.questline.campaign_atlas && panel.questlineEditableCampaigns().some(campaign => campaign.id === panel.questlineCampaignId)
+                            busy: panel.questlineWorkspace.busy || panel.questlineWorkspace.externalActions > 0
+                            onActionRequested: payload => panel.runQuestlineAction(payload)
+                            Connections {
+                                target: panel
+                                function onQuestlineActionFinished(action) { if (/_(map|branch|branches)$/.test(action)) atlasView.finished(action, panel.questlineActionResult); }
+                            }
                         }
                     }
 

@@ -364,5 +364,6 @@
   "Could not read the disk layout",
   "A chosen partition no longer exists; read the disk again",
   "Choose an unallocated extent with at least 34 GiB (2 GiB EFI + 32 GiB root)",
-  "That partition starts Windows or macOS and will not be erased. Create another one of at least 1 GiB for the Igor Linux boot files"
+  "That partition starts Windows or macOS and will not be erased. Create another one of at least 1 GiB for the Igor Linux boot files",
+  "Atlas"
 ]

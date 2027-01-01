@@ -396,6 +396,14 @@ def snapshot(connection):
         SELECT id, campaign_id, name, entry_type, {planned} AS budget_minor, {spent} AS spent_minor
         FROM ledger_categories ORDER BY name COLLATE NOCASE
     """) if category_columns else []
+    maps = rows(connection, "SELECT id, project_id, name FROM atlas_charts ORDER BY name COLLATE NOCASE, created_at") if "atlas_charts" in tables else []
+    branches = rows(connection, """
+        SELECT atlas_nodes.id, atlas_nodes.chart_id AS map_id, atlas_nodes.project_id, COALESCE(atlas_nodes.parent_id, '') AS parent_id,
+               atlas_nodes.title, atlas_nodes.collapsed, atlas_nodes.marked, atlas_nodes.hidden,
+               COALESCE(atlas_nodes.color, -1) AS color, COALESCE(projects.name, '') AS campaign
+        FROM atlas_nodes LEFT JOIN projects ON projects.id = atlas_nodes.project_id
+        ORDER BY atlas_nodes.position, atlas_nodes.created_at, atlas_nodes.id
+    """) if maps and {"hidden", "color"} <= {row[1] for row in connection.execute("PRAGMA table_info(atlas_nodes)")} else []
     budgets = {row["campaign_id"]: {"budget_minor": row["overall_budget_minor"], "currency_code": row["currency_code"]}
                for row in rows(connection, "SELECT campaign_id, overall_budget_minor, currency_code FROM campaign_treasury")
                } if "overall_budget_minor" in {row[1] for row in connection.execute("PRAGMA table_info(campaign_treasury)")} else {}
@@ -436,6 +444,8 @@ def snapshot(connection):
         "accounts": account_balances(connection),
         "categories": categories,
         "budgets": budgets,
+        "maps": maps,
+        "branches": branches,
         "entries": entries,
         "chronicles": chronicles(connection),
         "tree": tree,
@@ -522,6 +532,7 @@ def main():
             result["fellowship_management"] = capabilities.get("fellowship_management") is True
             result["scroll_folders"] = capabilities.get("scroll_folders") is True
             result["currencies"] = capabilities.get("currencies", [])
+            result["campaign_atlas"] = capabilities.get("campaign_atlas") is True
             result["profile_management"] = capabilities.get("profile_management") is True
             result["classes"] = capabilities.get("classes", [])
             result["task_recurrence_available"] = capabilities.get("task_recurrence") is True

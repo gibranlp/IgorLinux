@@ -62,6 +62,18 @@ class QuestlineManagementTests(unittest.TestCase):
         self.assertEqual(money['budgets'][campaign],{'budget_minor':90000,'currency_code':'MXN'})
         self.assertEqual([(item['budget_minor'],item['spent_minor']) for item in money['categories'] if item['id']==fuel],[(5000,700)])
 
+        chart=self.action(action='create_map',project_id=campaign,name='Plan')['map_id']
+        root=next(item for item in self.snapshot()['branches'] if item['map_id']==chart)
+        branch=self.action(action='create_branch',map_id=chart,parent_id=root['id'],title='First')['branch_id']
+        self.action(action='update_branch',id=branch,color=8)
+        drawn=self.snapshot()
+        self.assertTrue(drawn['campaign_atlas'])
+        self.assertIn({'id':chart,'project_id':campaign,'name':'Plan'},drawn['maps'])
+        self.assertEqual([(item['parent_id'],item['title'],item['color'],item['campaign']) for item in drawn['branches'] if item['id']==branch],[(root['id'],'First',8,'First trail')])
+        files=self.action(action='export_map',id=chart)['files']
+        self.assertEqual(len(files),4)
+        self.assertTrue(all(Path(name).is_file() and name.startswith(self.env['HOME']) for name in files))
+
         folder=self.action(action='create_folder',project_id=campaign,name='Maps',parent_id='')['folder_id']
         scroll=next(item for item in self.snapshot()['scrolls'] if item['project_id']==campaign)
         self.assertEqual(scroll['folder_id'],'')

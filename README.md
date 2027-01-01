@@ -105,9 +105,10 @@ Projects become **Campaigns**, tasks become **Quests**, and notes become **Scrol
 
 Run `questline` for the terminal adventure, or press **Super + Shift + Q** for its native shell widget:
 
-- **Overview, Tasks, Scrolls, Treasury, Chronicles, Tree, Focus, Hero, Sidequests, and Sync** in one workspace.
+- **Overview, Tasks, Scrolls, Atlas, Treasury, Chronicles, Tree, Focus, Hero, Sidequests, and Sync** in one workspace.
 - Create your character, choose a specialization at level 10, and manage campaigns and Treasury accounts without leaving the widget.
 - Set a budget and currency for each campaign, add categories, and see how much of each budget is used.
+- Draw campaign maps in **Atlas**: connected branches you can color, star, mark, number, fold, hide, and export.
 - Keep Scrolls in folders inside folders, and move them between campaigns.
 - Accept or decline Fellowship invitations, manage members, and work on shared campaigns according to your role, with quest stances and assignments.
 - Campaign buttons above the navigation stay available across tabs and editors. Switch campaigns without losing an unfinished draft.

@@ -19,6 +19,7 @@ with tempfile.TemporaryDirectory(prefix="igor-system-widgets-") as temporary:
     adapter = folder / "health-adapter"
     adapter.write_text('''#!/bin/sh
 echo "$1 $2" >> "$(dirname "$0")/calls"
+[ "$1" != report ] || { echo '{"ok":true,"text":"REPORT"}'; exit 0; }
 echo '{"ok":true,"items":[{"id":"services","status":"problem","title":"Some services stopped","detail":"","details":["x.service"],"action":"restart-services"},
 {"id":"disk","status":"ok","title":"Storage has enough space","detail":"104 GB free","details":[],"action":"clean-packages"},
 {"id":"shell-qt","status":"warn","title":"Qt","detail":"","details":[],"action":"updates"},

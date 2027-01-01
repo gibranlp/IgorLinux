@@ -67,6 +67,11 @@ def upstream(version: str) -> str:
     return version.rpartition(":")[2].rpartition("-")[0]
 
 
+def qt_series(version: str) -> str:
+    # Entre 6.12.0 y 6.12.1 Qt conserva lo que usa Quickshell; al pasar a 6.13 no lo promete.
+    return ".".join(version.split(".")[:2])
+
+
 def quickshell_qt() -> str:
     """Qt version compiled into Quickshell, or nothing when it is not certain."""
     binary = shutil.which("quickshell")
@@ -125,7 +130,7 @@ def assess(updates: dict[str, tuple[str, str]], facts: dict) -> list[dict]:
             .replace("%1", str(facts["boot_free"] // 1024 ** 2)))
     if "qt6-base" in updates and facts.get("quickshell_qt") and not any(name.startswith("quickshell") for name in updates):
         new = upstream(updates["qt6-base"][1])
-        if new != facts["quickshell_qt"]:
+        if qt_series(new) != qt_series(facts["quickshell_qt"]):
             add("quickshell-qt", "caution", translate("The desktop shell could become unstable"),
                 translate("Quickshell was built for Qt %1 and this update installs Qt %2. "
                           "Waiting for an updated Quickshell package is safer.")

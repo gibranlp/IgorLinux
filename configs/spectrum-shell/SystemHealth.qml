@@ -45,7 +45,10 @@ ThinScrollView {
     }
     onActiveChanged: {
         if (active && created) load();
-        if (!active) selectedPoint = "";
+        if (!active) {
+            selectedPoint = "";
+            reportText = "";
+        }
     }
     Component.onCompleted: {
         created = true;
@@ -60,6 +63,16 @@ ThinScrollView {
             widget.restore = result.restore;
             widget.lastRestore = result.lastRestore;
             widget.loaded = true;
+        }
+    }
+
+    property string reportText: ""
+    BackendRequest {
+        id: reporter
+        executable: widget.backendDir + "/health-adapter"
+        onCompleted: result => {
+            widget.reportText = result.text;
+            widget.theme.runAction(["wl-copy", "--", result.text]);
         }
     }
 
@@ -189,6 +202,31 @@ ThinScrollView {
                     onClicked: widget.inTerminal([widget.backendDir + "/restore-points", "go-back", point.modelData.id])
                 }
             }
+        }
+        Heading { text: qsTranslate("Spectrum", "Ask for help") }
+        Label { text: qsTranslate("Spectrum", "The report lists your hardware, Igor Linux versions and recent errors. Names, addresses and networks are removed.") }
+        Action {
+            objectName: "health-report"
+            enabled: !reporter.busy
+            label: reporter.busy ? qsTranslate("Spectrum", "Preparing the report…") : qsTranslate("Spectrum", "Copy problem report")
+            onClicked: reporter.call("report", {})
+        }
+        Label {
+            visible: text.length > 0
+            text: reporter.error
+            color: widget.alertColor
+        }
+        Label {
+            objectName: "health-report-copied"
+            visible: widget.reportText.length > 0
+            text: qsTranslate("Spectrum", "Copied. Read it before you post it:")
+            color: widget.theme.colors.foreground
+        }
+        Label {
+            objectName: "health-report-text"
+            visible: widget.reportText.length > 0
+            text: widget.reportText
+            wrapMode: Text.WrapAnywhere
         }
         Action {
             objectName: "health-refresh"

@@ -58,6 +58,24 @@ class SystemHealthTests(unittest.TestCase):
         with mock.patch.object(HEALTH, "INDEX", Path("/nonexistent")):
             self.assertEqual(HEALTH.restore_points()["points"], [])
 
+    def test_report_hides_personal_details(self):
+        text = ("igor@box: /home/igor/x /home/other/y mail me@example.org 192.168.1.20 fe80::1ff:fe23:4567:890a "
+                "aa:bb:cc:dd:ee:ff 1b4e28ba-2fa1-11d2-883f-0016d3cca427 ssid 'My Wifi' token=abc123 on box 12:34:56 mesa 1:26.3.3-1 igor-base 1.0.6-5")
+        with mock.patch.dict(HEALTH.os.environ, {"USER": "igor", "HOME": "/home/igor"}), \
+                mock.patch.object(HEALTH.os, "uname", return_value=mock.Mock(nodename="box")):
+            clean = HEALTH.redact(text)
+        for secret in ("/home/igor", "/home/other", "me@example", "192.168", "fe80", "aa:bb", "1b4e28ba", "My Wifi", "abc123", " box", "igor@"):
+            self.assertNotIn(secret, clean)
+        for kept in ("12:34:56", "1:26.3.3-1", "igor-base 1.0.6-5"):
+            self.assertIn(kept, clean)
+
+    def test_patch_releases_of_qt_do_not_alarm(self):
+        for installed, warned in (("6.12.1-2", False), ("6.13.0-1", True)):
+            risk = HEALTH.sibling("update-risk")
+            risk.quickshell_qt = lambda: "6.12.0"
+            with mock.patch.object(HEALTH, "sibling", return_value=risk), mock.patch.object(HEALTH, "run", return_value=answer(f"qt6-base {installed}\n")):
+                self.assertEqual(bool(HEALTH.shell_item()), warned)
+
     def test_missing_modules_ask_for_a_restart(self):
         with mock.patch.object(HEALTH.os, "uname", return_value=mock.Mock(release="0.0.0-missing")):
             self.assertEqual(HEALTH.restart_item()["action"], "restart")

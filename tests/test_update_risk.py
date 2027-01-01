@@ -22,8 +22,9 @@ class UpdateRiskTests(unittest.TestCase):
         self.assertEqual(identifiers({}, restore_points=False, news=[{"title": "x", "link": ""}]), [])
 
     def test_qt_mismatch_is_reported_unless_quickshell_updates_too(self):
-        updates = {"qt6-base": ("6.12.0-1", "6.12.1-2")}
+        updates = {"qt6-base": ("6.12.0-1", "6.13.0-1")}
         self.assertEqual(identifiers(updates), ["quickshell-qt"])
+        self.assertEqual(identifiers({"qt6-base": ("6.12.0-1", "6.12.1-2")}), [])
         self.assertEqual(identifiers({**updates, "quickshell": ("0.3.2-1", "0.3.2-2")}), [])
         self.assertEqual(identifiers({"qt6-base": ("6.12.0-1", "6.12.0-2")}), [])
         self.assertEqual(identifiers(updates, quickshell_qt=""), [])

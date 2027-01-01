@@ -30,6 +30,10 @@ FloatingWindow {
             function toggleIgor() { igorEnabled = !igorEnabled; }
             function setBarPosition(value) { barPosition = value; }
             function setBarStyle(value) { barStyle = value; }
+            property string barProfile: "standard"
+            property var barProfiles: ({})
+            property bool gamingActive: false
+            function setBarProfile(value, monitor) { barProfiles = {[monitor]: value}; }
             function runAction(command) { calls = calls.concat([command.join(" ")]); }
         }
         onCompletedChanged: if (completed) { console.log("System widgets UI:", qtest_results.passCount, "passed", qtest_results.failCount, "failed"); Qt.quit(); }
@@ -96,6 +100,34 @@ FloatingWindow {
                 health.active = true;
                 health.restore = Object.assign({}, health.restore, {bootable:false});
                 verify(!part(health, "restore-point-" + first).enabled);
+            });
+        }
+        function test_report_is_copied_and_shown_for_review() {
+            guarded("report", () => {
+                verify(!part(health, "health-report-text").visible);
+                part(health, "health-report").activate();
+                tryVerify(() => part(health, "health-report-text").visible, 5000);
+                compare(part(health, "health-report-text").text, "REPORT");
+                compare(shellTheme.calls[0], "wl-copy -- REPORT");
+                compare(health.attention, 3);
+                health.active = false;
+                verify(!part(health, "health-report-text").visible);
+                health.active = true;
+            });
+        }
+        function test_guide_offers_the_hybrid_bar_on_small_screens() {
+            guarded("hybrid", () => {
+                guide.step = 2; guide.monitorName = "eDP-1"; guide.screenHeight = 768;
+                verify(part(guide, "welcome-bar-tip").visible);
+                verify(guide.implicitHeight <= 520, guide.implicitHeight);
+                part(guide, "welcome-profile-hybrid").activate();
+                compare(shellTheme.barProfiles["eDP-1"], "hybrid");
+                compare(guide.barProfile, "hybrid");
+                shellTheme.barProfiles = {}; guide.screenHeight = 1080;
+                verify(!part(guide, "welcome-bar-tip").visible);
+                shellTheme.gamingActive = true;
+                verify(!part(guide, "welcome-profile-hybrid").enabled);
+                shellTheme.gamingActive = false;
             });
         }
         function test_guide_walks_through_every_step() {

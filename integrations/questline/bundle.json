@@ -1,19 +1,19 @@
 {
   "version": "2.0.5",
   "variant": "igor",
-  "archive": "questline-2.0.5-igor-d0427eb028a00737.tar.zst",
-  "sha256": "d0427eb028a0073731108659e99723a4f7b958ba2dc720763d77c3eb2af673ed",
-  "binary_sha256": "d7899a50adf2b386e09d62265ec2f3d584a4f7080e74a645cc98743e136476bf",
-  "base_archive": "questline-2.0.4-spectrum-fellowship-65abfae46cd1fbd0.tar.zst",
+  "archive": "questline-2.0.5-igor-ff31300cc09058a6.tar.zst",
+  "sha256": "ff31300cc09058a67c6ccd24a4ac4dc1ed3d9176fd08d39536b1c5cfd707cafa",
+  "binary_sha256": "6fe77414dbbc58452f774082fe9b623e3a644e60d40b2c89ea74f9731d7b1745",
+  "base_archive": "questline-2.0.5-igor-d0427eb028a00737.tar.zst",
   "source_modules": {
-    "src/app/mod.rs": "4e9d1c88d6c13acad920712e4bb890f070616b8dc9ab38e43b3eb87f7b0ddb6a",
-    "src/background_sync.rs": "55bcd932baec49f4ccf1d92235eec3aec1d027a30d22ab14571cd93339c8304e",
-    "src/database/mod.rs": "66cc87765eb2e399a68f1c1332c6d05d3a78229bc8b2b911ad391ce96ff548a5",
+    "src/app/mod.rs": "104a1a1e04594f3b7976892109169aff41a634c48281abceb4a04b5d6842b787",
+    "src/background_sync.rs": "c2b941ecf44ad8808e906e7b77197dee94c211687d00b39ef5fb5d819481ab94",
+    "src/database/mod.rs": "922b98a944df4ad0a9e049c5af0dcab815bd182905241fb88f4eb37f94bd648d",
     "src/main.rs": "71f312e1e839ea1023906a3be5cbe34fc393dec39036259aaae642d07ab4ae6d",
     "src/screens/editor.rs": "c49f0e8da1b1d126769518ff0a624024c4024969a1156a1de4a6a4b2b42f0e0e",
     "src/services/profile_transfer.rs": "fac27c385de2e613d4975374ecb771a19159c1f232e728d927bf45d76c59e806",
     "src/services/sync_engine.rs": "fada202d56c364cc976ea733412fedb9359fb3791afe40a333800b05d299433e",
-    "src/shell_api.rs": "9d48ef870bef5ff3a2a6f811cd59bc3eaca6bb9d2cd58c6002a0a9c62be23bd4",
+    "src/shell_api.rs": "b51a6419e0a5e3e1affa7c077b87bf9a88e4e92e6f5d0553d744d4d6e2668465",
     "src/sync_control.rs": "09f284cec01bc44d856d5cd2e9021ad7eec6df8c5f31c3b368356dc99cb3f5ed"
   },
   "capabilities": [
@@ -28,6 +28,6 @@
     "deleted_ritual_history_quarantine",
     "sync_warning_text"
   ],
-  "source_commit": "b4977462eab0c9c058a6d4666a707907bd438673",
+  "source_commit": "f409944452ad4be3abf54a7f263d4cafa595307b",
   "source_repository": "https://github.com/gibranlp/Questline-cli"
 }

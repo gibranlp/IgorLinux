@@ -1,0 +1,77 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT=Path(__file__).resolve().parents[1]
+BINARY=Path(os.environ.get('QUESTLINE_TEST_BINARY','/usr/bin/questline'))
+
+
+class QuestlineManagementTests(unittest.TestCase):
+    def setUp(self):
+        temporary=tempfile.TemporaryDirectory(prefix='questline-management-test-')
+        self.addCleanup(temporary.cleanup)
+        home=Path(temporary.name)
+        self.env={key:value for key,value in os.environ.items() if key not in ('WAYLAND_DISPLAY','DISPLAY','DBUS_SESSION_BUS_ADDRESS')}
+        self.env.update(HOME=str(home),QUESTLINE_STORAGE_DIR=str(home/'questline'),XDG_STATE_HOME=str(home/'state'),
+                        XDG_CONFIG_HOME=str(home/'config'),XDG_DATA_HOME=str(home/'data'),SPECTRUM_QUESTLINE_BINARY=str(BINARY))
+
+    def snapshot(self):
+        result=subprocess.run([sys.executable,ROOT/'scripts/questline-adapter','--json'],env=self.env,capture_output=True,text=True,timeout=20)
+        self.assertEqual(result.returncode,0,result.stderr)
+        return json.loads(result.stdout)
+
+    def action(self,**request):
+        snapshot=self.snapshot()
+        if snapshot.get('profile_key'):
+            request['profile_key']=snapshot['profile_key']
+        result=subprocess.run([sys.executable,ROOT/'scripts/questline-action',json.dumps(request)],env=self.env,capture_output=True,text=True,timeout=20)
+        reply=json.loads(result.stdout)
+        self.assertNotIn('error',reply)
+        return reply
+
+    def test_a_new_profile_is_fully_managed_from_the_widget(self):
+        empty=self.snapshot()
+        if not empty.get('profile_management') and 'QUESTLINE_TEST_BINARY' not in os.environ:
+            self.skipTest('the Questline engine does not manage profiles')
+        self.assertTrue(empty['needs_onboarding'])
+        self.assertEqual(len(empty['classes']),6)
+        self.assertTrue(all(item['name'] and item['description'] and item['passive'] for item in empty['classes']))
+
+        self.action(action='create_character',name='Widget Test',**{'class':'Task Paladin'})
+        created=self.snapshot()
+        self.assertTrue(created['available'])
+        self.assertFalse(created['needs_onboarding'])
+        self.assertEqual(created['archived_campaigns'],[])
+
+        campaign=self.action(action='create_campaign',name='First trail',description='Notes')['campaign_id']
+        self.assertEqual([(item['name'],item['description']) for item in self.snapshot()['campaigns'] if item['id']==campaign],[('First trail','Notes')])
+        self.action(action='create_task',project_id=campaign,title='Quest',description='',priority='Medium')
+        self.action(action='create_scroll',project_id=campaign,title='Scroll',content='Text')
+
+        self.action(action='create_account',project_id=campaign,name='Cash box',kind='Cash')
+        account=next(item for item in self.snapshot()['accounts'] if item['name']=='Cash box')
+        self.action(action='update_account',id=account['id'],version=account['version'],name='Reserve',kind='Savings',
+                    savings_status='Invested',interest_rate='3.50',interest_period='Annual')
+        account=next(item for item in self.snapshot()['accounts'] if item['id']==account['id'])
+        self.assertEqual((account['name'],account['kind'],account['interest_rate_bps']),('Reserve','Savings',350))
+        self.action(action='delete_account',id=account['id'])
+        self.assertNotIn('Reserve',[item['name'] for item in self.snapshot()['accounts']])
+
+        self.action(action='archive_campaign',project_id=campaign)
+        archived=self.snapshot()
+        self.assertNotIn(campaign,[item['id'] for item in archived['campaigns']])
+        self.assertEqual([(item['id'],item['task_count'],item['scroll_count']) for item in archived['archived_campaigns']],[(campaign,1,1)])
+        self.assertEqual(self.action(action='restore_campaign',project_id=campaign)['campaign_id'],campaign)
+        self.assertEqual(self.snapshot()['archived_campaigns'],[])
+        self.action(action='complete_campaign',project_id=campaign)
+        self.action(action='delete_campaign',project_id=campaign)
+        final=self.snapshot()
+        self.assertNotIn(campaign,[item['id'] for item in final['campaigns']+final['archived_campaigns']+final['scrolls']]+[item.get('project_id') for item in final['tasks']])
+
+
+if __name__=='__main__':
+    unittest.main()

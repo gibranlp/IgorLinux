@@ -106,6 +106,7 @@ Projects become **Campaigns**, tasks become **Quests**, and notes become **Scrol
 Run `questline` for the terminal adventure, or press **Super + Shift + Q** for its native shell widget:
 
 - **Overview, Tasks, Scrolls, Treasury, Chronicles, Tree, Focus, Hero, Sidequests, and Sync** in one workspace.
+- Create your character, choose a specialization at level 10, and manage campaigns and Treasury accounts without leaving the widget.
 - Campaign buttons above the navigation stay available across tabs and editors. Switch campaigns without losing an unfinished draft.
 - **Markdown reading and plain-text editing:** Scrolls render headings, emphasis, lists, links, quotes, code blocks, and tables in the reading view. Edit shows the original Markdown source; links open in the default application.
 - **Autosave and restored navigation:** valid edits save after a short typing pause. Incomplete or failed edits remain local drafts, with a status and a way to resume. The widget remembers your selected campaign, item, editor, cursor, and scroll position.

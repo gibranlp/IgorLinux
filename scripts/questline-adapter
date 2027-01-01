@@ -315,8 +315,16 @@ def library_and_fellowship(connection, tasks, scrolls):
 
 
 def snapshot(connection):
-    campaigns = rows(connection, """
-        SELECT id, name, is_shared FROM projects WHERE archived = 0 AND completed = 0
+    description = "description" if "description" in {row[1] for row in connection.execute("PRAGMA table_info(projects)")} else "NULL AS description"
+    campaigns = rows(connection, f"""
+        SELECT id, name, is_shared, {description} FROM projects WHERE archived = 0 AND completed = 0
+        ORDER BY name COLLATE NOCASE
+    """)
+    archived_campaigns = rows(connection, """
+        SELECT id, name, completed,
+               (SELECT COUNT(*) FROM tasks WHERE project_id = projects.id AND parent_task_id IS NULL) AS task_count,
+               (SELECT COUNT(*) FROM notes WHERE project_id = projects.id) AS scroll_count
+        FROM projects WHERE (archived = 1 OR completed = 1) AND COALESCE(is_shared, 0) = 0
         ORDER BY name COLLATE NOCASE
     """)
     scrolls = rows(connection, """
@@ -377,6 +385,7 @@ def snapshot(connection):
         "profile_key": profile_key(connection),
         "settings": settings_snapshot(connection),
         "campaigns": campaigns,
+        "archived_campaigns": archived_campaigns,
         "scrolls": scrolls,
         "tasks": tasks,
         "search_tasks": search_tasks,
@@ -466,6 +475,8 @@ def main():
             result["widget_campaign_invite"] = capabilities.get("widget_campaign_invite") is True
             result["treasury_fields_available"] = capabilities.get("treasury_fields") is True
             result["savings_accounts_available"] = capabilities.get("savings_accounts") is True
+            result["profile_management"] = capabilities.get("profile_management") is True
+            result["classes"] = capabilities.get("classes", [])
             result["task_recurrence_available"] = capabilities.get("task_recurrence") is True
             defaults = capabilities.get("treasury_defaults", {})
         except (OSError, subprocess.TimeoutExpired, ValueError):

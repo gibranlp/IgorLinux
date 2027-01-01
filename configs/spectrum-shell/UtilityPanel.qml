@@ -76,6 +76,8 @@ PanelWindow {
     property bool questlineAssignedOnly: false
     property string questlineInviteCampaignId: ""
     property bool questlineInvitePending: false
+    property string questlinePendingAction: ""
+    signal questlineActionFinished(string action)
     onQuestlineCampaignIdChanged: questlineInviteCampaignId = ""
 
     readonly property var questlineOverviewCampaign: (questline.campaigns || []).find(campaign => campaign.id === questlineCampaignId)
@@ -676,6 +678,7 @@ PanelWindow {
             const id = item.project_id || item.campaign_id || "";
             if (!projects.has(id)) projects.set(id,{id:id,name:item.campaign || "Unfiled"});
         }
+        for (const campaign of questline.archived_campaigns || []) projects.delete(campaign.id);
         return Array.from(projects.values()).sort((a,b)=>a.name.localeCompare(b.name));
     }
 
@@ -1104,6 +1107,7 @@ PanelWindow {
             questlineError = "";
             questlineSettingsPending = payload.action === "configure_settings";
             questlineInvitePending = payload.action === "invite_campaign";
+            questlinePendingAction = payload.action;
             const step = (questline.steps || []).find(item => item.id === payload.id);
             questlineCompletionPending = payload.action === "complete_task" || payload.action === "complete_sidequest"
                 || (payload.action === "toggle_step" && !!step && !step.completed);
@@ -1159,6 +1163,11 @@ PanelWindow {
                 panel.questlineError = result.error || "";
                 panel.questlineMessage = result.message || "";
                 if (!result.error) {
+                    if (result.campaign_id) {
+                        panel.questlineWorkspace.selectedProjectId = result.campaign_id;
+                        panel.syncQuestlineCampaign(result.campaign_id);
+                    }
+                    panel.questlineActionFinished(panel.questlinePendingAction);
                     if (panel.questlineCompletionPending && result.id) {
                         questlineSounds.play("complete");
                         panel.questlineCompleted();
@@ -1907,7 +1916,7 @@ PanelWindow {
                         }
                         Text {
                             Layout.fillWidth: true
-                            text: qsTranslate("Spectrum", "Choose how to begin. Your character and progress will appear here after Questline finishes setup.")
+                            text: qsTranslate("Spectrum", "Start a new adventure or bring back your character from another PC.")
                             wrapMode: Text.WordWrap
                             color: panel.theme.colors.muted
                             font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize + 2 }
@@ -1918,7 +1927,7 @@ PanelWindow {
                             Rectangle {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 2
-                                Layout.preferredHeight: 340
+                                Layout.preferredHeight: 370
                                 radius: 16
                                 color: panel.theme.colors.background
                                 ColumnLayout {
@@ -1929,29 +1938,23 @@ PanelWindow {
                                         color: panel.theme.colors.foreground
                                         font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize + 6; bold: true }
                                     }
-                                    Text {
+                                    QuestlineCreateCharacter {
+                                        objectName: "questline-create"
                                         Layout.fillWidth: true
-                                        text: qsTranslate("Spectrum", "Open the full app, choose New Adventurer, then pick a name and class.")
-                                        wrapMode: Text.WordWrap
-                                        color: panel.theme.colors.muted
-                                        font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize + 1 }
-                                    }
-                                    Item { Layout.fillHeight: true }
-                                    ShellButton {
-                                        enabled: panel.questline.installed
-                                        label: qsTranslate("Spectrum", "Create in Questline")
-                                        fontFamily: panel.theme.fontFamily
-                                        fontSize: panel.theme.fontSize
-                                        backgroundColor: panel.featureAccent
-                                        foregroundColor: panel.theme.colors.background
-                                        onClicked: panel.openQuestlineFullApp()
+                                        Layout.fillHeight: true
+                                        theme: panel.theme
+                                        classes: panel.questline.classes || []
+                                        enabled: !!panel.questline.profile_management
+                                        busy: panel.questlineWorkspace.externalActions > 0
+                                        error: panel.questlineError
+                                        onCreateRequested: payload => panel.runQuestlineAction(payload)
                                     }
                                 }
                             }
                             Rectangle {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 3
-                                Layout.preferredHeight: 340
+                                Layout.preferredHeight: 370
                                 radius: 16
                                 color: panel.theme.colors.background
                                 ColumnLayout {
@@ -1991,12 +1994,6 @@ PanelWindow {
                                     }
                                 }
                             }
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            text: qsTranslate("Spectrum", "Return here and press Refresh when setup is complete.")
-                            color: panel.theme.colors.muted
-                            font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
                         }
                         Item { Layout.fillHeight: true }
                     }
@@ -2083,7 +2080,7 @@ PanelWindow {
                         }
                         Text {
                             Layout.fillWidth: true
-                            text: viewQuickScrollProjects.count ? qsTranslate("Spectrum", "Select a project and start writing. Your note saves automatically.") : qsTranslate("Spectrum", "Create an active personal campaign in Questline first, then try the shortcut again.")
+                            text: viewQuickScrollProjects.count ? qsTranslate("Spectrum", "Select a project and start writing. Your note saves automatically.") : qsTranslate("Spectrum", "Create a campaign in Overview first, then try the shortcut again.")
                             wrapMode: Text.Wrap
                             color: panel.theme.colors.muted
                             font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
@@ -2261,7 +2258,7 @@ PanelWindow {
                     }
                     Text {
                         Layout.fillWidth: true
-                        visible: panel.page === "questline" && (!!panel.questlineError || !!panel.questlineWorkspace.storageError)
+                        visible: panel.page === "questline" && !panel.questline.needs_onboarding && (!!panel.questlineError || !!panel.questlineWorkspace.storageError)
                         text: panel.questlineError || panel.questlineWorkspace.storageError
                         wrapMode: Text.Wrap
                         color: panel.featureAccent
@@ -2713,7 +2710,26 @@ PanelWindow {
                                 }
                             }
                         }
+                        QuestlineCampaignManager {
+                            id: viewCampaignManager
+                            objectName: "questline-campaign-manager"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            theme: panel.theme
+                            archived: panel.questline.archived_campaigns || []
+                            busy: panel.questlineWorkspace.busy || panel.questlineWorkspace.externalActions > 0
+                            onActionRequested: payload => panel.runQuestlineAction(payload)
+                            onModeChanged: if (mode) { panel.questlineInviteCampaignId = ""; panel.questlineError = ""; panel.questlineMessage = ""; }
+                            Connections {
+                                target: panel
+                                function onQuestlineCampaignIdChanged() { if (viewCampaignManager.mode === "form") viewCampaignManager.close(); }
+                                function onQuestlineActionFinished(action) {
+                                    if (action.endsWith("_campaign") && action !== "invite_campaign") viewCampaignManager.close();
+                                }
+                            }
+                        }
                         RowLayout {
+                            visible: !viewCampaignManager.visible
                             Layout.fillWidth: true
                             Text {
                                 objectName: "questline-overview-campaign"
@@ -2723,6 +2739,36 @@ PanelWindow {
                                 textFormat: Text.PlainText
                                 color: panel.theme.colors.foreground
                                 font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize + 4; bold: true }
+                            }
+                            ShellButton {
+                                objectName: "questline-new-campaign"
+                                visible: !!panel.questline.profile_management
+                                label: qsTranslate("Spectrum", "New campaign")
+                                fontFamily: panel.theme.fontFamily
+                                fontSize: panel.theme.fontSize
+                                backgroundColor: panel.theme.colors.surface_alt
+                                foregroundColor: panel.theme.colors.foreground
+                                onClicked: viewCampaignManager.openForm(null)
+                            }
+                            ShellButton {
+                                objectName: "questline-edit-campaign"
+                                visible: !!panel.questline.profile_management && !!panel.questlineOverviewCampaign && !panel.questlineIsShared(panel.questlineCampaignId)
+                                label: qsTranslate("Spectrum", "Edit campaign")
+                                fontFamily: panel.theme.fontFamily
+                                fontSize: panel.theme.fontSize
+                                backgroundColor: panel.theme.colors.surface_alt
+                                foregroundColor: panel.theme.colors.foreground
+                                onClicked: viewCampaignManager.openForm(panel.questlineOverviewCampaign)
+                            }
+                            ShellButton {
+                                objectName: "questline-open-archived"
+                                visible: !!panel.questline.profile_management && (panel.questline.archived_campaigns || []).length > 0
+                                label: qsTranslate("Spectrum", "Archived (%1)").arg((panel.questline.archived_campaigns || []).length)
+                                fontFamily: panel.theme.fontFamily
+                                fontSize: panel.theme.fontSize
+                                backgroundColor: panel.theme.colors.surface_alt
+                                foregroundColor: panel.theme.colors.foreground
+                                onClicked: viewCampaignManager.openArchive()
                             }
                             ShellButton {
                                 objectName: "questline-share-campaign"
@@ -2736,6 +2782,7 @@ PanelWindow {
                             }
                         }
                         RowLayout {
+                            visible: !viewCampaignManager.visible
                             Layout.fillWidth: true
                             spacing: 12
                             Repeater {
@@ -2776,6 +2823,7 @@ PanelWindow {
                             }
                         }
                         RowLayout {
+                            visible: !viewCampaignManager.visible
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             spacing: 12
@@ -3033,7 +3081,7 @@ PanelWindow {
                                 Text {
                                     Layout.fillWidth: true
                                     visible: questlineAccountList.count === 0
-                                    text: qsTranslate("Spectrum", "Create your accounts in Questline to start recording entries.")
+                                    text: qsTranslate("Spectrum", "Add an account to start recording entries.")
                                     wrapMode: Text.Wrap
                                     color: panel.theme.colors.muted
                                     font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
@@ -3046,6 +3094,27 @@ PanelWindow {
                                     clip: true
                                     spacing: 7
                                     model: questlineTreasury.currentAccounts
+                                    header: Item {
+                                        width: questlineAccountList.width
+                                        visible: !!panel.questline.profile_management && !panel.questlineSharedView
+                                            && (panel.questline.campaigns || []).some(campaign => campaign.id === panel.questlineCampaignId)
+                                        implicitHeight: visible ? newAccountEditor.implicitHeight + 10 : 0
+                                        QuestlineAccountEditor {
+                                            id: newAccountEditor
+                                            width: parent.width
+                                            theme: panel.theme
+                                            campaignId: panel.questlineCampaignId
+                                            viewport: questlineAccountList
+                                            busy: panel.questlineWorkspace.busy || panel.questlineWorkspace.externalActions > 0
+                                            onActionRequested: payload => panel.runQuestlineAction(payload)
+                                            onImplicitHeightChanged: Qt.callLater(() => questlineAccountList.positionViewAtBeginning())
+                                            Connections {
+                                                target: panel
+                                                function onQuestlineCampaignIdChanged() { newAccountEditor.expanded = false; }
+                                                function onQuestlineActionFinished(action) { if (action === "create_account") newAccountEditor.expanded = false; }
+                                            }
+                                        }
+                                    }
                                     delegate: Rectangle {
                                         required property var modelData
                                         width: ListView.view.width
@@ -3093,14 +3162,14 @@ PanelWindow {
                                                 color: panel.theme.colors.accent_alt
                                                 font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize - 2 }
                                             }
-                                            QuestlineSavingsEditor {
+                                            QuestlineAccountEditor {
                                                 Layout.fillWidth: true
-                                                visible: modelData.kind === "Savings" && !!panel.questline.savings_accounts_available
+                                                visible: !!panel.questline.profile_management && !panel.questlineSharedView
                                                 theme: panel.theme
                                                 account: modelData
                                                 viewport: questlineAccountList
                                                 busy: panel.questlineWorkspace.busy || panel.questlineWorkspace.externalActions > 0
-                                                onSaveRequested: payload => panel.runQuestlineAction(payload)
+                                                onActionRequested: payload => panel.runQuestlineAction(payload)
                                             }
                                         }
                                     }
@@ -3202,11 +3271,28 @@ PanelWindow {
                                     selectedTextColor: panel.theme.colors.background
                                     font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize + 12; bold: true }
                                 }
-                                Text {
+                                RowLayout {
                                     Layout.fillWidth: true
-                                    text: !panel.questlineSelected ? qsTranslate("Spectrum", "Choose a row to see its details.") : panel.questlineTab === "Chronicles" ? panel.questlineSelected.campaign + (panel.questlineSelected.author_username ? " · " + panel.questlineSelected.author_username : "") : panel.questlineTab === "Sidequests" ? qsTranslate("Spectrum", panel.questlineSelected.frequency || "") + " · " + panel.questlineSelected.completion_count + "/" + panel.questlineSelected.daily_target + qsTranslate("Spectrum", " today · ") + panel.questlineSelected.reward_xp + qsTranslate("Spectrum", " XP per completion") : panel.questlineSelected.campaign || qsTranslate("Spectrum", "Unfiled")
-                                    color: panel.theme.colors.muted
-                                    font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        text: !panel.questlineSelected ? qsTranslate("Spectrum", "Choose a row to see its details.") : panel.questlineTab === "Chronicles" ? panel.questlineSelected.campaign + (panel.questlineSelected.author_username ? " · " + panel.questlineSelected.author_username : "") : panel.questlineTab === "Sidequests" ? qsTranslate("Spectrum", panel.questlineSelected.frequency || "") + " · " + panel.questlineSelected.completion_count + "/" + panel.questlineSelected.daily_target + qsTranslate("Spectrum", " today · ") + panel.questlineSelected.reward_xp + qsTranslate("Spectrum", " XP per completion") : panel.questlineSelected.campaign || qsTranslate("Spectrum", "Unfiled")
+                                        color: panel.theme.colors.muted
+                                        font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
+                                    }
+                                    ShellButton {
+                                        visible: panel.questlineSelected !== null
+                                        label: panel.questlineTab === "Scrolls" ? qsTranslate("Spectrum", "Copy scroll") : qsTranslate("Spectrum", "Copy details")
+                                        fontFamily: panel.theme.fontFamily
+                                        fontSize: panel.theme.fontSize
+                                        backgroundColor: panel.theme.colors.surface_alt
+                                        foregroundColor: panel.theme.colors.foreground
+                                        onClicked: {
+                                            detailText.selectAll();
+                                            detailText.copy();
+                                            detailText.deselect();
+                                        }
+                                    }
                                 }
                                 Text {
                                     Layout.fillWidth: true
@@ -3244,20 +3330,6 @@ PanelWindow {
                                     wrapMode: Text.Wrap
                                     color: panel.theme.colors.muted
                                     font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
-                                }
-                                ShellButton {
-                                    Layout.alignment: Qt.AlignRight
-                                    visible: panel.questlineSelected !== null
-                                    label: panel.questlineTab === "Scrolls" ? qsTranslate("Spectrum", "Copy scroll") : qsTranslate("Spectrum", "Copy details")
-                                    fontFamily: panel.theme.fontFamily
-                                    fontSize: panel.theme.fontSize
-                                    backgroundColor: panel.theme.colors.surface_alt
-                                    foregroundColor: panel.theme.colors.foreground
-                                    onClicked: {
-                                        detailText.selectAll();
-                                        detailText.copy();
-                                        detailText.deselect();
-                                    }
                                 }
                                 Flickable {
                                     Layout.fillWidth: true
@@ -3331,7 +3403,7 @@ PanelWindow {
                                 Rectangle {
                                     objectName: "questline-task-steps-preview"
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: !visible ? 0 : panel.questlineSteps().length === 0 ? stepsContent.implicitHeight + 24 : Math.min(430, frame.height * 0.43)
+                                    Layout.preferredHeight: !visible ? 0 : panel.questlineSteps().length === 0 ? stepsContent.implicitHeight + 24 : Math.min(430, frame.height * 0.43, parent.height * 0.44)
                                     visible: panel.questlineTab === "Tasks" && panel.questlineSelected !== null
                                     radius: 12
                                     color: panel.theme.colors.surface_alt
@@ -3506,6 +3578,9 @@ PanelWindow {
                         sourceComponent: QuestlineHero {
                             theme: panel.theme
                             hero: panel.questline.hero || null
+                            manageable: !!panel.questline.profile_management
+                            busy: panel.questlineWorkspace.busy || panel.questlineWorkspace.externalActions > 0
+                            onSpecializationChosen: name => panel.runQuestlineAction({action:"choose_specialization", specialization:name})
                         }
                     }
 

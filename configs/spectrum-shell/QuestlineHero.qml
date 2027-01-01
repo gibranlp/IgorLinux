@@ -6,6 +6,13 @@ ColumnLayout {
     id: heroView
     required property var theme
     property var hero: null
+    property bool manageable: false
+    property bool busy: false
+    property string choice: ""
+    property bool postponed: false
+    readonly property bool canChoose: manageable && (profile.level || 1) >= 10 && !profile.specialization
+    readonly property bool choosing: canChoose && !postponed
+    signal specializationChosen(string name)
     readonly property var profile: hero || ({})
     readonly property color classColor: ClassColors.forClass(profile.class, theme.colors)
     readonly property var powers: profile.powers || []
@@ -87,7 +94,101 @@ ColumnLayout {
             }
         }
     }
+    ShellButton {
+        objectName: "questline-open-specialization"
+        visible: heroView.canChoose && heroView.postponed
+        label: qsTranslate("Spectrum", "Choose a specialization")
+        fontFamily: heroView.theme.fontFamily
+        fontSize: heroView.theme.fontSize
+        backgroundColor: heroView.theme.colors.accent
+        foregroundColor: heroView.theme.colors.background
+        onClicked: heroView.postponed = false
+    }
+    ColumnLayout {
+        visible: heroView.choosing
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        spacing: 12
+        Text {
+            Layout.fillWidth: true
+            text: qsTranslate("Spectrum", "Choose your specialization. This is permanent.")
+            wrapMode: Text.Wrap
+            color: heroView.theme.colors.foreground
+            font { family: heroView.theme.fontFamily; pixelSize: heroView.theme.fontSize + 2; bold: true }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+            Repeater {
+                model: heroView.choosing ? heroView.profile.specializations || [] : []
+                Rectangle {
+                    id: pathCard
+                    required property var modelData
+                    readonly property bool chosen: heroView.choice === modelData.name
+                    objectName: "questline-specialization-" + modelData.name
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Layout.fillHeight: true
+                    implicitHeight: pathText.implicitHeight + 28
+                    radius: 12
+                    color: heroView.theme.colors.background
+                    border.width: chosen ? 2 : 0
+                    border.color: heroView.classColor
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: modelData.name
+                    Accessible.checked: chosen
+                    Column {
+                        id: pathText
+                        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 14 }
+                        spacing: 6
+                        Text {
+                            width: parent.width
+                            text: pathCard.modelData.name
+                            wrapMode: Text.Wrap
+                            color: heroView.classColor
+                            font { family: heroView.theme.fontFamily; pixelSize: heroView.theme.fontSize + 2; bold: true }
+                        }
+                        Text {
+                            width: parent.width
+                            text: pathCard.modelData.description
+                            wrapMode: Text.Wrap
+                            color: heroView.theme.colors.muted
+                            font { family: heroView.theme.fontFamily; pixelSize: heroView.theme.fontSize }
+                        }
+                    }
+                    KeyboardAction {
+                        anchors.fill: parent
+                        enabled: !heroView.busy
+                        cursorShape: Qt.PointingHandCursor
+                        onActivated: heroView.choice = pathCard.modelData.name
+                    }
+                }
+            }
+        }
+        RowLayout {
+            ShellButton {
+                objectName: "questline-choose-specialization"
+                enabled: !heroView.busy && !!heroView.choice
+                label: heroView.choice ? qsTranslate("Spectrum", "Choose %1").arg(heroView.choice) : qsTranslate("Spectrum", "Choose")
+                fontFamily: heroView.theme.fontFamily
+                fontSize: heroView.theme.fontSize
+                backgroundColor: heroView.theme.colors.accent
+                foregroundColor: heroView.theme.colors.background
+                onClicked: heroView.specializationChosen(heroView.choice)
+            }
+            ShellButton {
+                objectName: "questline-postpone-specialization"
+                label: qsTranslate("Spectrum", "Not now")
+                fontFamily: heroView.theme.fontFamily
+                fontSize: heroView.theme.fontSize
+                backgroundColor: heroView.theme.colors.surface_alt
+                foregroundColor: heroView.theme.colors.foreground
+                onClicked: heroView.postponed = true
+            }
+        }
+    }
     RowLayout {
+        visible: !heroView.choosing
         Layout.fillWidth: true
         Layout.fillHeight: true
         spacing: 14
@@ -108,7 +209,7 @@ ColumnLayout {
                     Repeater {
                         model: [
                             { title: qsTranslate("Spectrum", "Class passive"), body: heroView.profile.passive || qsTranslate("Spectrum", "Class details are unavailable in this Questline version.") },
-                            { title: qsTranslate("Spectrum", "Specialization"), body: heroView.profile.specialization || ((heroView.profile.level || 1) < 10 ? qsTranslate("Spectrum", "Unlocks at level 10") : qsTranslate("Spectrum", "Choose your specialization in Questline")) },
+                            { title: qsTranslate("Spectrum", "Specialization"), body: heroView.profile.specialization || ((heroView.profile.level || 1) < 10 ? qsTranslate("Spectrum", "Unlocks at level 10") : qsTranslate("Spectrum", "Not chosen yet")) },
                             { title: qsTranslate("Spectrum", "Next power"), body: heroView.nextPower ? qsTranslate("Spectrum", "Level ") + heroView.nextPower.level + " · " + heroView.nextPower.name + "\n" + heroView.nextPower.description : heroView.powers.length ? qsTranslate("Spectrum", "All class powers unlocked") : qsTranslate("Spectrum", "Class powers unavailable") },
                             { title: qsTranslate("Spectrum", "Adventure"), body: (heroView.profile.tasks_completed === undefined ? "" : heroView.profile.tasks_completed + qsTranslate("Spectrum", " tasks completed\n"))
                                 + (heroView.profile.scrolls_written === undefined ? "" : heroView.profile.scrolls_written + qsTranslate("Spectrum", " scrolls written\n"))

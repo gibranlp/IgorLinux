@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
     source=(root/'tests/qml/QuestlineWorkspaceTests.qml').read_text().replace('../../configs/','configs/')
     (directory/'Test.qml').write_text(source)
     panel=directory/'configs/spectrum-shell/UtilityPanel.qml'
-    source=panel.read_text().replace('PanelWindow {','FloatingWindow {\n    implicitWidth:1280;implicitHeight:900',1)
+    source=panel.read_text().replace('PanelWindow {','FloatingWindow {\n    implicitWidth:%s;implicitHeight:%s' % tuple(os.environ.get('SPECTRUM_QUESTLINE_SIZE','1280x900').split('x')),1)
     for line in ['    WlrLayershell.keyboardFocus: panelFocus.mode\n','    exclusionMode: ExclusionMode.Ignore\n','    WlrLayershell.layer: WlrLayer.Top\n','    WlrLayershell.namespace: "spectrum-widget-utilitypanel"\n','    anchors { top: true; bottom: true; left: true; right: true }\n']:
         source=source.replace(line,'',1)
     source=source.replace('    WlrLayershell.layer: choosingFile ? WlrLayer.Bottom : WlrLayer.Top\n','',1)
@@ -64,7 +64,9 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
         source=source.replace(line,'',1)
     dashboard.write_text(source)
     runtime=directory/'runtime';runtime.mkdir(mode=0o700)
-    environment=dict(os.environ,QT_QPA_PLATFORM='offscreen',QT_QUICK_BACKEND='software',XDG_RUNTIME_DIR=str(runtime),XDG_STATE_HOME=str(directory/'state'),SPECTRUM_QUESTLINE_TEST_DIR=str(directory))
+    width,height=map(int,os.environ.get('SPECTRUM_QUESTLINE_SIZE','800x800').split('x'))
+    (directory/'screen.json').write_text(json.dumps({'screens':[{'name':'test','x':0,'y':0,'width':width,'height':height,'logicalDpi':96,'logicalBaseDpi':96,'dpr':1}]}))
+    environment=dict(os.environ,QT_QPA_PLATFORM='offscreen:configfile='+str(directory/'screen.json'),QT_QUICK_BACKEND='software',XDG_RUNTIME_DIR=str(runtime),XDG_STATE_HOME=str(directory/'state'),SPECTRUM_QUESTLINE_TEST_DIR=str(directory))
     result=subprocess.run(['qs','--path',str(directory/'Test.qml'),'--no-color'],env=environment,capture_output=True,text=True,timeout=90)
     output=result.stdout+result.stderr
     print(output,end='')
@@ -79,11 +81,21 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
     assert invites == [{'action':'invite_campaign','project_id':'campaign-b',
                         'companion_key':'a'*64,'role':'Companion','profile_key':'invite-fixture:'}], invites
 
-    savings=[p for p in payloads if p['action']=='configure_savings']
+    savings=[p for p in payloads if p['action']=='update_account']
     assert len(savings)==1,payloads
-    assert savings[0]['id']=='investment' and savings[0]['savings_status']=='Available'
+    assert savings[0]['id']=='investment' and savings[0]['name']=='My investment' and savings[0]['version']==1 and savings[0]['savings_status']=='Available'
     assert savings[0]['interest_rate']=='1.50' and savings[0]['interest_period']=='Monthly'
 
+    managed=[{key:value for key,value in p.items() if key not in ('action','profile_key')} | {'action':p['action']} for p in payloads
+             if p['action'] in ('create_character','create_campaign','archive_campaign','delete_campaign','create_account','delete_account','choose_specialization')]
+    expected=[{'action':'create_character','name':'Tester','class':'Code Warlock'},
+              {'action':'create_campaign','name':'New trail','description':''},
+              {'action':'delete_campaign','project_id':'old'},
+              {'action':'create_account','name':'Cash box','kind':'Spending','project_id':'campaign-a'},
+              {'action':'delete_account','id':'bank'},
+              {'action':'choose_specialization','specialization':'Bug Hunter'}]
+    order=lambda item: json.dumps(item,sort_keys=True)
+    assert sorted(managed,key=order)==sorted(expected,key=order),managed
     state=json.loads((directory/'state/spectrumos/questline-widget.json').read_text())
     assert state['version']==1 and state['views']
     print('Verified one scroll creation, no incomplete treasury entries, and durable workspace state.')

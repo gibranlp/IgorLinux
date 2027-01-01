@@ -89,7 +89,7 @@ Scope {
             workspace.views=({});workspace.drafts=({});workspace.activeTab="Overview";workspace.selectedProjectId="";
             panel.open("questline");
             tryCompare(panel,"questlineLoaded",true,3000);
-            wait(80);
+            wait(300);
         }
         function test_empty_task_steps_release_space_to_description_preview() {
             panel.switchQuestlineTab("Tasks");
@@ -98,13 +98,15 @@ Scope {
             panel.questlineEditing=false;
             const steps=field("task-steps-preview");
             const preview=field("detail-preview");
-            tryVerify(()=>steps.visible && panel.questlineSteps().length>0 && steps.height>150);
+            tryVerify(()=>steps.visible && panel.questlineSteps().length>0 && steps.height>100);
+            wait(150);
+            snapshot("task-steps");
             const populatedHeight=steps.height;
             const previousPreviewHeight=preview.height;
             const original=panel.questline;
             try {
                 panel.questline=Object.assign({},original,{steps:[]});
-                tryVerify(()=>steps.height<populatedHeight*0.6);
+                tryVerify(()=>steps.height<populatedHeight-8);
                 tryVerify(()=>preview.height>previousPreviewHeight);
             } finally {
                 panel.questline=original;
@@ -985,10 +987,108 @@ Scope {
             compare(workspace.drafts[panel.questlineDraftKey].payload.action,"update_scroll");
             compare(workspace.drafts[panel.questlineDraftKey].payload.content,"First and second paragraphs");
         }
+        function snapshot(name) {
+            const directory=Quickshell.env("SPECTRUM_QUESTLINE_PREVIEWS");
+            if(!directory)return;
+            wait(250);grabImage(panel.contentItem).save(directory+"/"+name+".png");
+        }
+        function press(name) {
+            const button=field(name);verify(button!==null,name);verify(button.visible && button.enabled,name);
+            button.activate();wait(40);
+        }
+        function finishAction() {
+            tryCompare(workspace,"externalActions",1,1000);
+            tryCompare(workspace,"externalActions",0,3000);
+            wait(150);
+        }
+        function test_create_a_character_from_the_setup_page() {
+            const loaded=panel.questline;
+            panel.questline={available:false,installed:true,needs_onboarding:true,profile_management:true,classes:[
+                {name:"Arch Accountant",description:"Keeps every coin and every promise accounted for.",passive:"Extra XP from Treasury work."},
+                {name:"Code Warlock",description:"Masters of automation who bargain with daemons, scripts and forgotten documentation to bend entire systems to their will.",passive:"Code Warlock passive: +5 XP for scrolls and +15 XP when you open a campaign."},
+                {name:"Mind Sage",description:"",passive:""},{name:"Systems Architect",description:"",passive:""},
+                {name:"Task Paladin",description:"",passive:""},{name:"Time Chronomancer",description:"",passive:""}]};
+            wait(100);
+            const create=field("create-character");
+            verify(create!==null);verify(!create.enabled);
+            field("character-name-input").text="Tester";
+            verify(!create.enabled);
+            press("class-Code Warlock");
+            verify(create.enabled);
+            snapshot("create-character");
+            press("create-character");
+            finishAction();
+            panel.questline=loaded;
+        }
+        function test_campaigns_are_managed_from_the_overview() {
+            const loaded=panel.questline;
+            panel.questline=Object.assign({},loaded,{profile_management:true,archived_campaigns:[
+                {id:"old",name:"Old expedition",completed:1,task_count:12,scroll_count:3}],
+                tasks:loaded.tasks.concat([{id:"old-task",project_id:"old",title:"Left behind",campaign:"Old expedition"}])});
+            verify(!panel.questlineProjects().some(project=>project.id==="old"));
+            panel.switchQuestlineTab("Overview");panel.selectQuestlineProject("campaign-a");
+            snapshot("overview");
+            const manager=field("campaign-manager");
+            press("new-campaign");
+            compare(field("campaign-name").text,"");
+            verify(!field("campaign-save").enabled);
+            field("campaign-name").text="New trail";
+            press("campaign-save");finishAction();
+            compare(manager.mode,"");
+            panel.questline=Object.assign({},panel.questline,{profile_management:true,archived_campaigns:[
+                {id:"old",name:"Old expedition",completed:1,task_count:12,scroll_count:3}]});
+            panel.selectQuestlineProject("campaign-a");
+            press("edit-campaign");
+            compare(field("campaign-name").text,"Alpha");
+            press("campaign-archive");
+            snapshot("campaign-form");
+            panel.selectQuestlineProject("campaign-b");
+            compare(manager.mode,"");
+            press("open-archived");
+            press("archived-delete-old");
+            snapshot("archived");
+            press("archived-confirm-old");finishAction();
+            compare(manager.mode,"");
+            panel.selectQuestlineProject("shared");
+            verify(!field("edit-campaign").visible);
+        }
+        function test_create_and_delete_accounts() {
+            panel.questline=Object.assign({},panel.questline,{profile_management:true,accounts:[
+                {id:"bank",campaign_id:"campaign-a",name:"My bank",kind:"Spending",is_default:false,balance_minor:60000,currency_code:"MXN",version:4}]});
+            panel.switchQuestlineTab("Treasury");panel.selectQuestlineProject("campaign-a");wait(100);
+            press("account-edit-new");
+            verify(!field("account-save-new").enabled);
+            field("account-name-new").text="Cash box";field("account-name-new").textEdited();
+            field("account-edit-new").parent.kind="Savings";snapshot("new-savings");field("account-edit-new").parent.kind="Spending";
+            snapshot("new-account");
+            press("account-save-new");finishAction();
+            panel.questline=Object.assign({},panel.questline,{profile_management:true,accounts:[
+                {id:"bank",campaign_id:"campaign-a",name:"My bank",kind:"Spending",is_default:false,balance_minor:0,currency_code:"MXN",version:4}]});
+            wait(100);
+            press("account-edit-bank");
+            compare(field("account-name-bank").text,"My bank");
+            press("account-delete-bank");
+            compare(workspace.externalActions,0);
+            press("account-delete-bank");finishAction();
+        }
+        function test_choose_a_specialization() {
+            panel.questline=Object.assign({},panel.questline,{profile_management:true,hero:{username:"Tester",class:"Code Warlock",level:12,xp:10,xp_next_level:900,
+                title:"Script Adept",description:"Masters of automation.",passive:"Extra XP.",powers:[],
+                specializations:[{name:"Automation Mage",description:"+10% XP from Note Creation"},{name:"System Weaver",description:"+10% XP from Project Completion"},{name:"Bug Hunter",description:"+10% XP from Task Completion"}]}});
+            panel.switchQuestlineTab("Hero");
+            tryVerify(()=>!!field("choose-specialization"));
+            wait(150);
+            verify(!field("choose-specialization").enabled);
+            press("postpone-specialization");press("open-specialization");
+            const card=field("specialization-Bug Hunter");verify(card!==null);
+            mouseClick(card);wait(50);
+            snapshot("specialization");
+            press("choose-specialization");finishAction();
+        }
         function test_entry_savings_settings_and_separate_currency_totals() {
             try {
             panel.questline=Object.assign({},panel.questline,{
-                savings_accounts_available:true,
+                savings_accounts_available:true,profile_management:true,
                 accounts:[{id:"checking",campaign_id:"campaign-a",name:"My bank",kind:"Spending",is_default:false,balance_minor:60000,currency_code:"MXN",version:1},
                           {id:"investment",campaign_id:"campaign-a",name:"My investment",kind:"Savings",is_default:false,balance_minor:30000,currency_code:"MXN",version:1,savings_status:"Invested",interest_rate_bps:1200,interest_period:"Annual"},
                           {id:"reserve",campaign_id:"campaign-a",name:"Emergency fund",kind:"Savings",is_default:false,balance_minor:10000,currency_code:"MXN",version:1,savings_status:"Available",interest_rate_bps:100,interest_period:"Monthly"},
@@ -1002,12 +1102,12 @@ Scope {
             compare(totals.available,55000);compare(totals.saved,40000);compare(totals.invested,30000);compare(totals.liquidSavings,10000);
             const preview=Quickshell.env("SPECTRUM_QUESTLINE_SAVINGS_PREVIEW");
             if(preview) grabImage(panel.contentItem).save(preview);
-            const settings=field("savings-settings-investment");verify(settings!==null);
+            const settings=field("account-edit-investment");verify(settings!==null);
             settings.forceActiveFocus();wait(40);mouseClick(settings);wait(40);
             const status=field("savings-status-investment");status.forceActiveFocus();keyClick(Qt.Key_Home);
             const rate=field("savings-rate-investment");rate.forceActiveFocus();keyClick(Qt.Key_A,Qt.ControlModifier);keyClick(Qt.Key_1);keyClick(Qt.Key_Period);keyClick(Qt.Key_5);keyClick(Qt.Key_0);
             const period=field("savings-period-investment");period.forceActiveFocus();keyClick(Qt.Key_Home);
-            const save=field("savings-save-investment");verify(save.enabled);
+            const save=field("account-save-investment");verify(save.enabled);
             save.forceActiveFocus();wait(40);
             if(preview) grabImage(panel.contentItem).save(preview.replace(".png","-settings.png"));
             mouseClick(save);

@@ -47,11 +47,11 @@ _source_root="spectrumos-source-$_source_version"
 _questline_version=2.0.5
 _stash_version=1.0.8
 source=("spectrumos-source-$_source_version-$_source_revision.tar.zst"
-        "questline-2.0.5-igor-d0427eb028a00737.tar.zst::https://spectrum.gibranlp.dev/sources/questline-2.0.5-igor-d0427eb028a00737.tar.zst"
+        "questline-2.0.5-igor-ff31300cc09058a6.tar.zst::https://spectrum.gibranlp.dev/sources/questline-2.0.5-igor-ff31300cc09058a6.tar.zst"
         'questline.LICENSE'
         "stash-$_stash_version-linux-x86_64::https://github.com/gibranlp/stash/releases/download/v$_stash_version/stash-linux-x86_64")
 sha256sums=('3a67ae1d6e98e2cd7ab170ab55259991fa885457ac4587c81d6e2869f4c3e60e'
-            'd0427eb028a0073731108659e99723a4f7b958ba2dc720763d77c3eb2af673ed'
+            'ff31300cc09058a67c6ccd24a4ac4dc1ed3d9176fd08d39536b1c5cfd707cafa'
             '3efed6b0e985fae8682a49dce6785d829e37ce858a799e4b201e59fc14df1daa'
             'd3c32b45a506de75884cc3a817f71b0ecb901269c320543f8c009ace57ca7644')
 
@@ -139,7 +139,7 @@ check() {
         tests.test_stable_updates tests.test_favorites tests.test_flatpak tests.test_bar_style tests.test_gaming_profile tests.test_gaming_tools tests.test_thunar_actions tests.test_thunar_productivity tests.test_waybar tests.test_wofi tests.test_desktop_cleanup tests.test_network_menu tests.test_spectrum_shell_network tests.test_spectrum_shell_picker tests.test_panel \
         tests.test_hyprland_menu tests.test_display_menu tests.test_recorder_menu tests.test_eww tests.test_weather tests.test_installer tests.test_light_session tests.test_default_apps tests.test_rescue_shell tests.test_workspace_layout tests.test_appearance_sync tests.test_legion_rgb_sync tests.test_keychron_rgb_sync tests.test_browser_defaults tests.test_performance_mode tests.test_notifications \
         tests.test_font_size_menu tests.test_font_family_menu tests.test_theme_menu tests.test_idle_adapter tests.test_hyprland_config tests.test_calculator_menu tests.test_resource_monitor tests.test_session_monitor tests.test_session_menu tests.test_system_adapter tests.test_spectrum_update_run tests.test_stash_update tests.test_window_pin_toggle tests.test_time_region_adapter tests.test_igor tests.test_shell_idle tests.test_sleep tests.test_desktop_branding tests.test_user_avatar tests.test_questline_adapter tests.test_questline_settings tests.test_questline_bundle tests.test_questline_sound tests.test_questline_widget_state tests.test_media_adapter tests.test_media_control tests.test_fastfetch tests.test_stash tests.test_mouse_adapter tests.test_audio_recorder
-    QUESTLINE_TEST_BINARY="$srcdir/questline-$_questline_version-linux-x86_64" python -m unittest tests.test_questline_autosave tests.test_questline_notifications
+    QUESTLINE_TEST_BINARY="$srcdir/questline-$_questline_version-linux-x86_64" python -m unittest tests.test_questline_autosave tests.test_questline_management tests.test_questline_notifications
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunner -input tests/qml/tst_QuestlineTree.qml
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunner -input tests/qml/tst_QuestlineDrafts.qml
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software python tests/run_dashboard_hover.py

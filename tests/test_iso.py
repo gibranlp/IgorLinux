@@ -138,7 +138,7 @@ class IsoProfileTests(unittest.TestCase):
             text=True,
         )
         self.assertIn("Dry-run only", result.stdout)
-        self.assertIn("igorlinux-1.3-x86_64.iso (IGOR_1_3)", result.stdout)
+        self.assertIn("igorlinux-1.4-x86_64.iso (IGOR_1_4)", result.stdout)
         builder = (ROOT / "scripts/build-iso").read_text(encoding="utf-8")
         self.assertIn("/usr/local/share/spectrumos/source", builder)
         self.assertIn('ln -s "$source_path" "$staging/airootfs/root/SpectrumOS2"', builder)
@@ -189,9 +189,9 @@ class IsoProfileTests(unittest.TestCase):
             result = subprocess.run(["bash", "-ec",
                                      snippet + '\nprintf "%s\\n" "$kernel" "$initramfs" "$archiso_options"'],
                                     check=True, text=True, capture_output=True,
-                                    env={**os.environ, "limine_root": str(root), "archiso_volid": "IGOR_1_3"})
+                                    env={**os.environ, "limine_root": str(root), "archiso_volid": "IGOR_1_4"})
             self.assertEqual(result.stdout.splitlines(), [kernel, initramfs,
-                             "archisobasedir=igorlinux archisolabel=IGOR_1_3 quiet splash"])
+                             "archisobasedir=igorlinux archisolabel=IGOR_1_4 quiet splash"])
         self.assertIn('xorriso -as mkisofs -iso-level 3 -R -r -J -V "$archiso_volid"', builder)
         self.assertLess(
             builder.index("archiso_volid=$(xorriso"),

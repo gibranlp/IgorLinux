@@ -69,7 +69,7 @@ class LaptopPackageTests(unittest.TestCase):
         backend = (INSTALLER / "spectrum-installer-backend").read_text()
         function = backend.split("install_spectrum_repository() {", 1)[1].split("\nconfigure_keyboard()", 1)[0]
         result = subprocess.run(
-            ("bash", "-c", 'set -euo pipefail\nrun() { printf "%s\\n" "$*"; }\ndie() { exit 1; }\ninstall_spectrum_repository() {' + function + "\ninstall_spectrum_repository"),
+            ("bash", "-c", 'set -euo pipefail\nrun() { printf "%s\\n" "$*"; }\nretry() { run "$@"; }\ndie() { exit 1; }\ninstall_spectrum_repository() {' + function + "\ninstall_spectrum_repository"),
             env={**os.environ, "project_root": str(ROOT), "target": "/nonexistent-test-target", "mode": "plan"},
             capture_output=True, text=True, check=True,
         )
@@ -133,7 +133,7 @@ class LiveInstallerTests(unittest.TestCase):
         self.assertIn("Refusing to install on a disk with mounted filesystems", content)
         self.assertIn("/usr/local/share/spectrumos/source", content)
         self.assertIn("pacman -Sy --noconfirm", content)
-        self.assertLess(content.index("pacman -Sy --noconfirm"), content.index("wipefs --all --force"))
+        self.assertLess(content.index("\n    refresh_signing_keys\n"), content.index("wipefs --all --force"))
 
     def test_list_disks_excludes_floppy_and_ram_devices(self):
         # A machine's default legacy floppy controller (/dev/fd0) reports TYPE=disk,
@@ -198,8 +198,31 @@ class LiveInstallerTests(unittest.TestCase):
         self.assertIn("sed -i '/^#\\[multilib\\]/,+1 s/^#//' /etc/pacman.conf", content)
         self.assertLess(
             content.index("sed -i '/^#\\[multilib\\]/,+1 s/^#//' /etc/pacman.conf"),
-            content.index("pacman -Sy --noconfirm"),
+            content.index("\n    refresh_signing_keys\n"),
         )
+
+    def refresh_keys(self, behaviour):
+        backend = (INSTALLER / "spectrum-installer-backend").read_text(encoding="utf-8")
+        helpers = "fail_because() {" + backend.split("\nfail_because() {", 1)[1].split("\n# Emits a machine-readable", 1)[0]
+        script = 'set -euo pipefail\nRETRY_DELAY=0\ndie() { echo "Error: $*" >&2; exit 1; }\nrun() { echo "$*"; ' + behaviour + '; }\n'
+        return subprocess.run(("bash", "-c", script + helpers + "\nrefresh_signing_keys\necho READY"), capture_output=True, text=True)
+
+    def test_keys_are_refreshed_after_the_package_lists(self):
+        result = self.refresh_keys("true")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = result.stdout.splitlines()
+        self.assertEqual(calls[1:], ["timeout 90 systemctl start pacman-init.service", "pacman -Sy --noconfirm",
+                                     "pacman -S --needed --noconfirm archlinux-keyring", "READY"])
+
+    def test_connection_and_key_failures_are_retried_and_named(self):
+        for command, reason in (("pacman -Sy ", "network"), ("pacman -S --needed", "keys")):
+            result = self.refresh_keys(f'[[ $* != "{command}"* ]]')
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(sum(line.startswith(command) for line in result.stdout.splitlines()), 3)
+            self.assertIn(f"##FAILURE {reason}\n", result.stdout)
+            self.assertNotIn("READY", result.stdout)
+        slow = self.refresh_keys('[[ $1 != timeout ]]')
+        self.assertIn("READY", slow.stdout)
 
     def test_backend_builds_branded_btrfs_limine_system(self):
         content = (INSTALLER / "spectrum-installer-backend").read_text(encoding="utf-8")

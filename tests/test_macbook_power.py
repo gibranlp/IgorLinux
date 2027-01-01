@@ -82,5 +82,12 @@ class MacBookPowerTests(unittest.TestCase):
         self.assertFalse(self.module.STATE.exists())
 
 
+    def test_boot_order_has_no_cycle(self):
+        unit = (ROOT / "system/systemd/system/igor-macbook-power.service").read_text()
+        self.assertIn("After=power-profiles-daemon.service", unit)
+        self.assertIn("WantedBy=graphical.target", unit)
+        self.assertNotIn("WantedBy=multi-user.target", unit)
+
+
 if __name__ == "__main__":
     unittest.main()

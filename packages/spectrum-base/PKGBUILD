@@ -1,6 +1,6 @@
 pkgname=igor-base
-pkgver=1.0.6
-pkgrel=5
+pkgver=1.0.7
+pkgrel=3
 pkgdesc="Core identity and shared appearance handoff for Igor Linux"
 provides=("spectrum-base=$pkgver-$pkgrel")
 conflicts=(spectrum-base)
@@ -13,11 +13,11 @@ depends+=(kmod python-pillow curl gnupg)
 optdepends=('linux-lts: backup kernel, added to the boot menu automatically')
 install=spectrum-base.install
 options=(!strip !debug)
-_source_revision=50c0e5f1dfd5e426
+_source_revision=7f1fb214f062e4ab
 _source_version=1.0.0
 _source_root="spectrumos-source-$_source_version"
 source=("spectrumos-source-$_source_version-$_source_revision.tar.zst")
-sha256sums=('8cbff2c8eede3f697e6327580a949beffc2917c43325868dd263f1a79a9b2c53')
+sha256sums=('3a67ae1d6e98e2cd7ab170ab55259991fa885457ac4587c81d6e2869f4c3e60e')
 
 check() {
     local _project="$srcdir/$_source_root"
@@ -37,6 +37,7 @@ check() {
     python -m unittest discover -s "$_project/tests" -p 'test_legion_audio.py' -v
     python -m unittest discover -s "$_project/tests" -p 'test_macbook_power.py' -v
     python -m unittest discover -s "$_project/tests" -p 'test_macbook_wifi_band.py' -v
+    python -m unittest discover -s "$_project/tests" -p 'test_retire_transmission.py' -v
 }
 
 package() {
@@ -81,6 +82,9 @@ package() {
     install -m 0755 "$_project/scripts/restore-points" "$pkgdir/usr/lib/spectrumos/restore-points"
     install -m 0644 "$_project/system/systemd/system/igor-restore-points.service" \
         "$pkgdir/usr/lib/systemd/system/igor-restore-points.service"
+    install -m 0755 "$_project/scripts/retire-transmission" "$pkgdir/usr/lib/spectrumos/retire-transmission"
+    install -m 0644 "$_project/system/systemd/system/igor-retire-transmission.service" \
+        "$pkgdir/usr/lib/systemd/system/igor-retire-transmission.service"
     install -m 0755 "$_project/scripts/limine-recovery-entry" \
         "$pkgdir/usr/lib/spectrumos/limine-recovery-entry"
     install -m 0755 "$_project/scripts/mkinitcpio-register-hook" \
@@ -108,12 +112,10 @@ package() {
         "$pkgdir/usr/lib/udev/rules.d/70-igor-macbook-power.rules"
     install -Dm644 "$_project/docs/hardware-macbook-air-2012.md" \
         "$pkgdir/usr/share/doc/spectrumos/hardware-macbook-air-2012.md"
-    install -d -m 0755 "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
-    local macbook_unit
-    for macbook_unit in igor-macbook-power.{service,path}; do
-        install -m 0644 "$_project/system/systemd/system/$macbook_unit" "$pkgdir/usr/lib/systemd/system/$macbook_unit"
-        ln -s "../$macbook_unit" "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/$macbook_unit"
-    done
+    install -d -m 0755 "$pkgdir"/usr/lib/systemd/system/{multi-user,graphical}.target.wants
+    install -m 0644 "$_project"/system/systemd/system/igor-macbook-power.{service,path} "$pkgdir/usr/lib/systemd/system/"
+    ln -s ../igor-macbook-power.path "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/igor-macbook-power.path"
+    ln -s ../igor-macbook-power.service "$pkgdir/usr/lib/systemd/system/graphical.target.wants/igor-macbook-power.service"
     install -m 0644 "$_project/system/release/release.toml" \
         "$pkgdir/usr/share/spectrumos/release.toml"
     install -m 0644 "$_project/migrations/manifest.toml" \
@@ -128,8 +130,7 @@ package() {
         "$pkgdir/usr/share/spectrumos/nvim/"
     install -m 0644 "$_project/configs/nvim/colors/spectrum.lua" \
         "$pkgdir/usr/share/spectrumos/nvim/colors/spectrum.lua"
-    install -m 0644 "$_project"/assets/wallpapers/default/*.png \
-        "$_project"/IgorLinux/Wallpapers/*.png \
+    install -m 0644 "$_project"/IgorLinux/Wallpapers/*.png \
         "$pkgdir/usr/share/backgrounds/spectrumos/"
     install -m 0644 "$_project/system/pacman-hooks/95-spectrumos-uki-branding.hook" \
         "$pkgdir/usr/share/libalpm/hooks/95-spectrumos-uki-branding.hook"
@@ -143,7 +144,7 @@ package() {
         "$pkgdir/usr/lib/systemd/zram-generator.conf.d/60-spectrumos.conf"
     install -m 0644 "$_project"/system/systemd/system/spectrumos-limine-appearance.* \
         "$pkgdir/usr/lib/systemd/system/"
-    printf 'enable spectrumos-limine-appearance.path\nenable spectrumos-legion-audio.service\nenable igor-restore-points.service\n' > \
+    printf 'enable spectrumos-limine-appearance.path\nenable spectrumos-legion-audio.service\nenable igor-restore-points.service\nenable igor-retire-transmission.service\n' > \
         "$pkgdir/usr/lib/systemd/system-preset/60-spectrumos.preset"
     install -m 0644 "$_project/packages/spectrum-base/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

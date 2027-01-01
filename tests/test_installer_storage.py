@@ -154,6 +154,8 @@ username=fixture
 storage_plan=$TEST_STORAGE_PLAN
 progress() { :; }
 run() { printf '%s ' "$@"; printf '\\n'; }
+retry() { run "$@"; }
+refresh_signing_keys() { :; }
 collect_packages() { echo base; }
 install_spectrum_repository() { :; }
 install_aur_desktop_apps() { :; }
@@ -528,6 +530,8 @@ cpu_profile=intel gpu_profile=vm form_factor=desktop light=false keep_boot_defau
 storage_plan=$TEST_STORAGE_PLAN
 progress() { :; }
 run() { printf '%s ' "$@"; printf '\\n'; }
+retry() { run "$@"; }
+refresh_signing_keys() { :; }
 collect_packages() { echo base; }
 for name in install_spectrum_repository install_aur_desktop_apps configure_keyboard configure_locales; do eval "$name() { :; }"; done
 die() { echo "$*" >&2; exit 1; }

@@ -103,6 +103,14 @@ class InstallerUITests(unittest.TestCase):
         self.assertEqual(self.app.stack.get_visible_child_name(), "done")
         self.assertIsNone(self.app.install_log_stream)
 
+    def test_known_failures_explain_what_to_do(self):
+        for reason, expected in (("network", "Check the connection"), ("keys", "date and time"), ("other", "terminal log")):
+            self.start_fixture_install()
+            self.app.handle_line(f"##FAILURE {reason}\n")
+            self.app.finish_install(1)
+            self.assertIn(expected, self.app.install_note.get_text())
+            self.assertNotIn("##FAILURE", self.app.install_log_path.read_text())
+
     def test_failure_keeps_progress_and_replaces_tips_with_actionable_status(self):
         self.start_fixture_install()
         self.app.handle_line("##PROGRESS 70\n")

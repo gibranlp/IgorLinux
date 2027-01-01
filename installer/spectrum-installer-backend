@@ -208,6 +208,34 @@ run() {
     fi
 }
 
+# El instalador gráfico traduce la causa; el registro conserva el mensaje completo.
+fail_because() {
+    printf '##FAILURE %s\n' "$1"
+    die "$2"
+}
+
+# Repetir es seguro: pacman reanuda con lo que ya descargó.
+retry() {
+    local attempt
+    for attempt in 1 2 3; do
+        run "$@" && return 0
+        (( attempt == 3 )) || { printf 'Attempt %s failed; trying again.\n' "$attempt" >&2; sleep "${RETRY_DELAY:-10}"; }
+    done
+    return 1
+}
+
+# Las llaves de una ISO con meses de antigüedad ya no reconocen a quienes firman los paquetes nuevos.
+refresh_signing_keys() {
+    printf 'Refreshing package lists and signing keys.\n'
+    # Con Wi-Fi, este servicio termina hasta que hay conexión y la hora es correcta.
+    run timeout 90 systemctl start pacman-init.service || \
+        printf 'Warning: the package keys were still being prepared; continuing.\n' >&2
+    retry pacman -Sy --noconfirm || \
+        fail_because network "An internet connection is required to install Igor Linux"
+    retry pacman -S --needed --noconfirm archlinux-keyring || \
+        fail_because keys "The package signing keys could not be updated. Check the date and time, then try again"
+}
+
 # Emits a machine-readable marker the GUI installer's log reader recognizes
 # and strips before showing the rest of this line's output to the user --
 # see spectrum-installer's append_log(). Percentages are coarse milestones
@@ -279,7 +307,8 @@ install_spectrum_repository() {
     fi
     run arch-chroot "$target" pacman-key --add /usr/share/spectrumos/repository/spectrumos-production.asc
     run arch-chroot "$target" pacman-key --lsign-key "$fingerprint"
-    run arch-chroot "$target" pacman -Syu --needed --noconfirm igor-desktop ukvm igor-xdg-desktop-portal-hyprland
+    retry arch-chroot "$target" pacman -Syu --needed --noconfirm igor-desktop ukvm igor-xdg-desktop-portal-hyprland || \
+        fail_because download "The Igor Linux packages could not be installed"
     run arch-chroot "$target" test -x /usr/bin/stash
     run arch-chroot "$target" /usr/bin/questline --version
     if [[ $mode == apply ]]; then
@@ -478,10 +507,8 @@ install_system() {
         # the same way the target's freshly-pacstrapped pacman.conf is
         # enabled further down, before the one sync that has to see it.
         sed -i '/^#\[multilib\]/,+1 s/^#//' /etc/pacman.conf
-        pacman -Sy --noconfirm || die "An internet connection is required to install Igor Linux"
-    else
-        printf '+ pacman -Sy --noconfirm\n'
     fi
+    refresh_signing_keys
     progress 5
     printf 'Installing Igor Linux to %s (%s firmware).\n' "$disk" "$firmware"
     if mountpoint -q "$target"; then
@@ -627,7 +654,8 @@ EOF
     [[ $gpu_profile != nvidia* ]] || kernels+=(linux-lts-headers)
     printf '##PACKAGES %s %s\n' "$((${#packages[@]} + ${#kernels[@]}))" 65
     progress 20
-    run pacstrap -K "$target" "${kernels[@]}" "${packages[@]}"
+    retry pacstrap -K "$target" "${kernels[@]}" "${packages[@]}" || \
+        fail_because download "The packages could not be downloaded and installed"
     progress 65
     if [[ $mode == apply ]]; then
         genfstab -U "$target" >> "$target/etc/fstab"
@@ -676,6 +704,11 @@ EOF
     if [[ $mode == apply ]]; then
         printf '{"schema":1,"language":"system"}\n' > "$target/home/$username/.config/spectrumos/language.json"
         run arch-chroot "$target" chown "$username:$username" "/home/$username/.config/spectrumos/language.json"
+        # Una carpeta personal conservada puede traer ya su propia elección.
+        if [[ ! -e $target/home/$username/.config/spectrumos/screensaver.json ]]; then
+            printf '{"effect":"questline"}\n' > "$target/home/$username/.config/spectrumos/screensaver.json"
+            run arch-chroot "$target" chown "$username:$username" "/home/$username/.config/spectrumos/screensaver.json"
+        fi
     fi
     run arch-chroot "$target" systemctl enable NetworkManager.service sddm.service
     if [[ $gpu_profile == nvidia-intel || $gpu_profile == nvidia-amd ]]; then

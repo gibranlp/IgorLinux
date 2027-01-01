@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Igor Linux used to install transmission-cli; Magnet replaced it.
+set -euo pipefail
+
+root=${IGOR_ROOT:-}
+marker=$root/var/lib/spectrumos/transmission-retired
+drop_in=$root/etc/systemd/system/transmission-daemon.service.d
+
+if pacman -Qq transmission-cli >/dev/null 2>&1; then
+    systemctl disable --now transmission-daemon.service || true
+    # Si otro programa lo necesita o pacman está ocupado, se reintenta en el siguiente arranque.
+    pacman -Rs --noconfirm transmission-cli
+fi
+rm -f -- "$drop_in/10-spectrumos-download-dir.conf" "$drop_in/20-spectrumos-start-timeout.conf"
+rmdir -- "$drop_in" 2>/dev/null || true
+systemctl daemon-reload || true
+install -d -m 0755 -- "${marker%/*}"
+: > "$marker"

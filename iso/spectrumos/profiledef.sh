@@ -2,10 +2,10 @@
 # shellcheck disable=SC2034
 
 iso_name="igorlinux"
-iso_label="IGOR_1_3"
+iso_label="IGOR_1_4"
 iso_publisher="Igor Linux <https://igor.gibranlp.dev>"
 iso_application="Igor Linux Installer and Recovery"
-iso_version="1.3"
+iso_version="1.4"
 if [[ -n ${SPECTRUM_ISO_REVISION:-} ]]; then
     [[ $SPECTRUM_ISO_REVISION =~ ^[1-9][0-9]*$ ]] || { printf 'Invalid ISO revision\n' >&2; exit 1; }
     iso_version+="-r$SPECTRUM_ISO_REVISION"

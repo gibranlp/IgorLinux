@@ -45,6 +45,8 @@ PACMAN_STEP_RE = re.compile(r"^(?:installing|upgrading) \S+")
 # for most of pacstrap's real duration once installed count overtook it.
 PACMAN_RESOLVED_RE = re.compile(r"^Packages \((\d+)\)")
 
+FAILURE_RE = re.compile(r"^##FAILURE (\w+)")
+
 INSTALL_STAGES = (
     (0, "Getting ready"),
     (2, "Checking package mirrors"),
@@ -62,6 +64,11 @@ INSTALL_STAGES = (
     (98, "Finishing up"),
     (100, "Installation complete"),
 )
+INSTALL_FAILURES = {
+    "network": msg("Igor Linux could not reach the package servers. Nothing on the disk was changed. Check the connection and try again."),
+    "keys": msg("The package signing keys could not be updated. Nothing on the disk was changed. Check that the date and time are correct and try again."),
+    "download": msg("The packages could not be downloaded or installed after three attempts. Check the connection and start the installation again."),
+}
 INSTALL_TIPS = (
     ("Your shortcut spellbook", "Tap Super to see every shortcut. The Planning Council has approved looking things up."),
     ("Give your backlog a quest", "Super + T creates a Questline task. 'Remember to remember' has been rejected as a planning strategy."),
@@ -99,6 +106,7 @@ class SpectrumInstaller(Gtk.Application):
         self.probe_error = ""
         self.tip_timer = 0
         self.network_timer = 0
+        self.install_failure = None
         self.tip_index = 0
         self.package_total = 0
         self.package_seen = 0
@@ -1329,6 +1337,7 @@ class SpectrumInstaller(Gtk.Application):
         self.show_tip()
         self.stop_tip_timer()
         self.tip_timer = GLib.timeout_add_seconds(14, self.rotate_tip)
+        self.install_failure = None
         self.package_total = 0
         self.package_seen = 0
         self.package_floor = 0
@@ -1467,6 +1476,10 @@ class SpectrumInstaller(Gtk.Application):
                 # browsers) is never mistaken for more of it.
                 self.package_total = 0
             return
+        failure_match = FAILURE_RE.match(line)
+        if failure_match:
+            self.install_failure = INSTALL_FAILURES.get(failure_match.group(1))
+            return
         self.append_log(line)
         if self.package_total:
             if line.strip().lower().startswith(("downloading ", ":: retrieving packages")):
@@ -1501,7 +1514,8 @@ class SpectrumInstaller(Gtk.Application):
             self.stack.set_visible_child_name("done")
         else:
             tr_set(self.install_status, 'set_text', msg('Installation stopped'))
-            tr_set(self.install_note, 'set_text', msg('Open the terminal log for details. You can also use Rescue system; no restart is required.'))
+            tr_set(self.install_note, 'set_text', self.install_failure
+                or msg('Open the terminal log for details. You can also use Rescue system; no restart is required.'))
             self.tip_card.set_visible(False)
             self.append_log("\nInstallation stopped. Review the log before taking further action; no restart is required.\n")
             self.close_install_log()

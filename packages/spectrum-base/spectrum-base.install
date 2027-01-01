@@ -1,4 +1,7 @@
 post_install() {
+    # Quien instala Transmission por su cuenta en un sistema nuevo lo conserva.
+    install -d -m 0755 var/lib/spectrumos
+    : > var/lib/spectrumos/transmission-retired
     _spectrumos_install_boot_restore
     _spectrumos_enable_legion_audio
     systemctl preset igor-restore-points.service || true
@@ -7,6 +10,7 @@ post_install() {
 post_upgrade() {
     _spectrumos_prepare_boot_restore
     _spectrumos_refresh_boot_entry
+    systemctl preset igor-retire-transmission.service || true
     systemctl preset igor-restore-points.service || true
     if [ -x usr/lib/spectrumos/restore-points ]; then
         usr/lib/spectrumos/restore-points sync || true

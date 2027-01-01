@@ -435,7 +435,7 @@ phase_system() {
         /usr/share/spectrumos/environment/90-spectrumos-qt.conf
     run sudo install -m 0644 "$PROJECT_ROOT/system/spectrumos/font-families.conf" \
         /usr/share/spectrumos/font-families.conf
-    for source in "$PROJECT_ROOT"/assets/wallpapers/default/*.png "$PROJECT_ROOT"/IgorLinux/Wallpapers/*.png; do
+    for source in "$PROJECT_ROOT"/IgorLinux/Wallpapers/*.png; do
         run sudo install -m 0644 "$source" "/usr/share/backgrounds/spectrumos/$(basename "$source")"
     done
     for source in $(find "$PROJECT_ROOT/configs/sddm/themes/spectrumos" -type f | sort); do
@@ -663,7 +663,7 @@ phase_user() {
         --profile "$([[ $LIGHT == true ]] && printf light || printf full)"
     run_as_target mkdir -p -- "$personal_dir/aliases" "$personal_dir/zsh" "$personal_dir/work" "$personal_dir/ssh"
     local source system_wallpaper target_wallpaper
-    for source in "$PROJECT_ROOT"/assets/wallpapers/default/*.png "$PROJECT_ROOT"/IgorLinux/Wallpapers/*.png; do
+    for source in "$PROJECT_ROOT"/IgorLinux/Wallpapers/*.png; do
         system_wallpaper="/usr/share/backgrounds/spectrumos/${source##*/}"
         target_wallpaper="$wallpaper_dir/${source##*/}"
         if [[ ! -e $target_wallpaper ]]; then

@@ -16,4 +16,5 @@ PrivateTmp=yes
 PrivateNetwork=yes
 
 [Install]
-WantedBy=multi-user.target
+# power-profiles-daemon arranca después de multi-user.target; pedirlo ahí formaba un ciclo.
+WantedBy=graphical.target

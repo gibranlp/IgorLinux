@@ -212,7 +212,7 @@ Game compatibility depends on drivers, Proton, and anti-cheat support. Calling e
 
 ## Download, install, update
 
-Download the **Igor Linux 1.3 x86_64 ISO** and its SHA-256 checksum from the [download page](https://igor.gibranlp.dev/#download). Boot the live USB to explore the desktop before installing.
+Download the **Igor Linux 1.4 x86_64 ISO** and its SHA-256 checksum from the [download page](https://igor.gibranlp.dev/#download). Boot the live USB to explore the desktop before installing.
 
 The installer offers Normal/Light selection, hardware profiles, **Btrfs**, and the **Limine** bootloader. Both versions include the desktop, widgets, Stash, Questline, and UKVM.
 

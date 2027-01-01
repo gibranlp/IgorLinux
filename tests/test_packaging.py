@@ -146,7 +146,8 @@ class PackagingTests(unittest.TestCase):
         package_root = ROOT / "packages" / "spectrum-base"
         pkgbuild = (package_root / "PKGBUILD").read_text(encoding="utf-8")
 
-        self.assertIn("assets/wallpapers/default/*.png", pkgbuild)
+        self.assertIn('"$_project"/IgorLinux/Wallpapers/*.png', pkgbuild)
+        self.assertNotIn("assets/wallpapers", pkgbuild)
         self.assertIn("/usr/share/backgrounds/spectrumos/", pkgbuild)
 
     def test_spectrum_base_owns_the_zram_policy(self):

@@ -1,0 +1,12 @@
+[Unit]
+Description=Remove the Transmission service that Magnet replaced
+ConditionPathExists=!/var/lib/spectrumos/transmission-retired
+ConditionPathExists=!/run/archiso
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/spectrumos/retire-transmission
+
+[Install]
+WantedBy=multi-user.target

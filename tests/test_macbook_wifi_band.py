@@ -58,7 +58,9 @@ class MacBookWifiBandTests(unittest.TestCase):
                 self.assertEqual(self.run_hook(self.both, **values), [])
 
     def test_base_package_ships_the_dispatcher(self):
-        recipe = (ROOT / "packages/spectrum-base/PKGBUILD").read_text()
+        # El archivo fuente no trae las recetas; en la compilación limpia están en /startdir.
+        path = ROOT / "packages/spectrum-base/PKGBUILD"
+        recipe = (path if path.is_file() else Path("/startdir/PKGBUILD")).read_text()
         self.assertIn('"$pkgdir/usr/lib/NetworkManager/dispatcher.d/60-igor-macbook-wifi-band"', recipe)
 
 

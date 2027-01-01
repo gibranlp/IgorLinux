@@ -356,9 +356,10 @@ pacman() { printf '%s\\n' "$TEST_OWNER"; }
         installer = INSTALLER.read_text(encoding="utf-8")
         autostart = (ROOT / "configs/hyprland/autostart.lua").read_text(encoding="utf-8")
 
-        wallpapers = ROOT / "assets/wallpapers/default"
-        self.assertEqual({path.name for path in wallpapers.glob("*.png")},
-                         {f"S{number}.png" for number in range(1, 31)})
+        self.assertFalse((ROOT / "assets/wallpapers").exists())
+        self.assertNotIn("assets/wallpapers", installer)
+        self.assertEqual({path.name for path in (ROOT / "IgorLinux/Wallpapers").glob("[0-9]*.png")},
+                         {f"{number}.png" for number in range(1, 14)})
         self.assertIn("/usr/share/backgrounds/spectrumos/1.png", installer)
         self.assertIn("Pictures/Wallpapers/1.png", installer)
         self.assertIn('"$PROJECT_ROOT"/IgorLinux/Wallpapers/*.png', installer)
@@ -380,22 +381,18 @@ pacman() { printf '%s\\n' "$TEST_OWNER"; }
             target = base / "user"
             source.mkdir()
             target.mkdir()
-            for number in range(1, 31):
-                (source / f"S{number}.png").write_bytes(f"frame {number}".encode())
             for number in range(1, 14):
                 (source / f"{number}.png").write_bytes(f"Igor {number}".encode())
-            (target / "S2.png").write_bytes(b"user override")
+            (target / "2.png").write_bytes(b"user override")
             (target / "personal.jpg").write_bytes(b"personal wallpaper")
             block = block.replace("/usr/share/backgrounds/spectrumos", str(source))
             subprocess.run(
                 ["bash", "-c", 'set -e; run_as_target() { "$@"; }; log() { :; }; '
                  'wallpaper_dir=$1; PROJECT_ROOT=$2; ' + block, "adopt", str(target), str(ROOT)], check=True,
             )
-            for number in range(1, 31):
-                expected = b"user override" if number == 2 else f"frame {number}".encode()
-                self.assertEqual((target / f"S{number}.png").read_bytes(), expected)
             for number in range(1, 14):
-                self.assertEqual((target / f"{number}.png").read_bytes(), f"Igor {number}".encode())
+                expected = b"user override" if number == 2 else f"Igor {number}".encode()
+                self.assertEqual((target / f"{number}.png").read_bytes(), expected)
             self.assertEqual((target / "personal.jpg").read_bytes(), b"personal wallpaper")
 
     def test_system_phase_installs_boot_and_login_appearance(self):

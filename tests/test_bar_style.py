@@ -59,3 +59,11 @@ class BarStyleTests(unittest.TestCase):
             path.write_bytes(original)
             self.assertEqual(self.run_layout(directory, 'set-style', 'floating').returncode, 2)
             self.assertEqual(path.read_bytes(), original)
+
+    def test_hybrid_profile_is_accepted_globally_and_per_monitor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(self.run_layout(directory, 'set-profile', 'hybrid').returncode, 0)
+            self.assertEqual(self.run_layout(directory, 'set-profile', 'hybrid', 'eDP-1').returncode, 0)
+            state = json.loads(self.run_layout(directory, '--json').stdout)
+            self.assertEqual(state['bar_profile'], 'hybrid')
+            self.assertEqual(state['bar_profiles'], {'eDP-1': 'hybrid'})

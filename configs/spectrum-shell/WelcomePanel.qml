@@ -100,6 +100,8 @@ PanelWindow {
                 sourceComponent: WelcomeGuide {
                     theme: panel.theme
                     active: panel.expanded
+                    monitorName: panel.screen ? panel.screen.name : ""
+                    screenHeight: panel.screen ? panel.screen.height : 0
                     backendDir: panel.backendDir
                     onCloseRequested: panel.expanded = false
                     onWidgetRequested: action => panel.widgetRequested(action)

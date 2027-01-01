@@ -50,13 +50,13 @@ TestCase {
         theme.displays = {monitors:[firstMonitor, secondMonitor]};
         wait(20);
         const power = name => findChild(displayWidget, "display-power-" + name);
-        compare(power("HDMI-A-1").label, "Off");
+        compare(power("HDMI-A-1").label, "Turn off");
         mouseClick(power("HDMI-A-1"));
         compare(theme.commands[0], ["/usr/lib/spectrumos/control-adapter", "display", "enabled", "HDMI-A-1", "no"]);
         theme.displays = {monitors:[firstMonitor, Object.assign({}, secondMonitor, {disabled:true})]};
         wait(20);
         verify(!power("DP-1").enabled);
-        compare(power("HDMI-A-1").label, "On");
+        compare(power("HDMI-A-1").label, "Turn on");
         verify(!findChild(displayWidget, "display-scale-current-HDMI-A-1").visible);
         mouseClick(power("HDMI-A-1"));
         compare(theme.commands[1], ["/usr/lib/spectrumos/control-adapter", "display", "enabled", "HDMI-A-1", "yes"]);

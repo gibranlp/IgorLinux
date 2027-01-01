@@ -11,6 +11,7 @@ import "../../configs/spectrum-shell/NotificationSound.js" as NotificationAudioP
 Scope {
     id:shell
     property var colors:({background:"#111111",surface:"#222222",surface_alt:"#333333",foreground:"#eeeeee",muted:"#aaaaaa",accent:"#ffbb00"})
+    property bool notificationsUnread: false
     property var notificationHistory:[]
     property int nextToastId:0
     property alias toastNotifications:toastModel

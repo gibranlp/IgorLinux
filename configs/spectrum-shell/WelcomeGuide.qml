@@ -8,6 +8,10 @@ ColumnLayout {
     required property var theme
     required property string backendDir
     property int step: 0
+    property string monitorName: ""
+    property real screenHeight: 0
+    readonly property bool smallScreen: screenHeight > 0 && screenHeight <= 900
+    readonly property string barProfile: guide.theme.barProfiles?.[guide.monitorName] || guide.theme.barProfile || "standard"
     property bool active: true
     property bool choiceMade: false
     readonly property color featureAccent: ShellPalette.accent(guide.theme.colors, "welcome")
@@ -164,6 +168,24 @@ ColumnLayout {
             selected: guide.theme.barStyle
             options: [{key:"full", label:qsTranslate("Spectrum", "Full")}, {key:"islands", label:qsTranslate("Spectrum", "Islands")}]
             onChosen: key => guide.theme.setBarStyle(key)
+        }
+        Choices {
+            prefix: "welcome-profile-"
+            // Elegir un perfil apagaría el Modo juego.
+            enabled: !guide.theme.gamingActive
+            selected: guide.barProfile
+            options: [{key:"standard", label:qsTranslate("Spectrum", "Always visible")}, {key:"hybrid", label:qsTranslate("Spectrum", "Hide until I need it")}]
+            onChosen: key => guide.theme.setBarProfile(key, guide.monitorName)
+        }
+        Text {
+            objectName: "welcome-bar-tip"
+            Layout.fillWidth: true
+            visible: guide.smallScreen || guide.barProfile === "hybrid"
+            text: guide.barProfile === "hybrid" ? qsTranslate("Spectrum", "Rest the pointer on either half of the bar's edge to show it.")
+                : qsTranslate("Spectrum", "Your screen is small. Hiding the bar leaves more room for your windows.")
+            wrapMode: Text.Wrap
+            color: guide.featureAccent
+            font { family: guide.theme.fontFamily; pixelSize: guide.theme.fontSize - 1 }
         }
     }
     GridLayout {

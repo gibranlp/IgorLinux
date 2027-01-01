@@ -39,6 +39,30 @@ PanelWindow {
         navigation.move(true);
     }
     property bool active: false
+    property bool covered: false
+    Binding { target: bar.contentItem; property: "visible"; value: !bar.covered }
+    readonly property bool hybrid: barProfile === "hybrid"
+    property bool drawerExpanded: false
+    property string drawerHalf: "start"
+    readonly property bool startShown: !hybrid || drawerHalf === "start"
+    readonly property bool endShown: !hybrid || drawerHalf === "end"
+    readonly property real drawerProgress: hybrid ? drawerMotion.progress : 0
+    readonly property real drawerExtent: hybrid ? Math.max(0, width - drawerMotion.travelDistance * (1 - drawerMotion.progress)) : 0
+    readonly property bool trayMenuOpen: verticalTrayMenu.visible
+    readonly property var overflowActions: active ? profileControls.overflowActions : []
+    readonly property bool hovered: barHover.hovered
+    readonly property string hoveredHalf: {
+        if (!hybrid || !barHover.hovered) return "";
+        const y = barHover.point.position.y;
+        // Pegado a la orilla manda la mitad donde está el puntero, aunque el título la cubra.
+        const x = barHover.point.position.x;
+        const atEdge = bar.theme.barPosition === "right" ? x >= width - geometry.frameThickness : x < geometry.frameThickness;
+        const inside = !atEdge && (drawerHalf === "start" ? y <= startEnd + 24 : y >= contents.y + statusGroup.y - 24);
+        const zone = y < height / 2 ? "start" : "end";
+        return inside || zone === drawerHalf ? "" : zone;
+    }
+    readonly property real startEnd: contents.y + (windowTitleGroup.visible ? windowTitleGroup.y + windowTitleGroup.height
+        : leftIslands.lastWorkspace ? leftIslands.lastWorkspace.y + leftIslands.lastWorkspace.height : igorButton.y + igorButton.height)
     property string currentTime: Qt.formatDateTime(new Date(), "HH:mm")
     signal widgetRequested(string action)
     signal extrasRequested()
@@ -69,12 +93,38 @@ PanelWindow {
     visible: active
     // El estilo guardado puede pedir transparencia después de crear la ventana.
     surfaceFormat.opaque: false
-    color: theme.barStyle === "islands" ? "transparent" : theme.colors.surface
+    color: theme.barStyle === "islands" || hybrid ? "transparent" : theme.colors.surface
 
-    mask: BarInputRegion { backdrop: bar.barProfile === "multimedia" ? multimediaLayout : leftIslands; islands: bar.theme.barStyle === "islands" }
+    mask: BarInputRegion { backdrop: bar.barProfile === "multimedia" ? multimediaLayout : leftIslands; islands: bar.theme.barStyle === "islands"; active: !bar.covered }
+
+    ShellMotion {
+        id: drawerMotion
+        surface: drawerSurface
+        edge: bar.theme.barPosition === "right" ? "right" : "left"
+        viewportWidth: bar.width
+        viewportHeight: bar.height
+        duration: 200
+        expanded: bar.hybrid && bar.drawerExpanded
+        animationsEnabled: bar.theme.animationsEnabled !== false
+        bounceEnabled: bar.theme.widgetBounceEnabled !== false
+    }
+    HoverHandler { id: barHover; parent: drawerSurface.parent }
+    Item { id: drawerSurface; anchors.fill: parent }
+    // El fondo sobra por fuera para que el rebote nunca deje ver un hueco en la orilla.
+    Rectangle {
+        visible: bar.hybrid && bar.theme.barStyle !== "islands"
+        x: bar.theme.barPosition === "right" ? 0 : -drawerMotion.overhang
+        width: parent.width + drawerMotion.overhang
+        height: parent.height
+        color: bar.theme.colors.surface
+        transform: Translate { x: drawerMotion.x }
+    }
 
     BarIslands {
         id: leftIslands
+        transform: Translate { x: bar.hybrid ? drawerMotion.x : 0 }
+        attachStart: bar.startShown
+        attachFinish: bar.endShown
         reversed: bar.theme.barPosition === "right"
         anchors.fill: parent
         horizontal: false
@@ -84,11 +134,11 @@ PanelWindow {
         surfaceColor: bar.theme.colors.surface
         readonly property var lastWorkspace: workspaceRepeater.count ? workspaceRepeater.itemAt(workspaceRepeater.count - 1) : null
         groups: [
-            { start: contents.y + launcherButton.y, length: (lastWorkspace ? lastWorkspace.y + lastWorkspace.height : igorButton.y + igorButton.height) - launcherButton.y },
+            { start: contents.y + launcherButton.y, length: (lastWorkspace ? lastWorkspace.y + lastWorkspace.height : igorButton.y + igorButton.height) - launcherButton.y, visible: bar.startShown },
             { start: contents.y + windowTitleGroup.y, length: windowTitleGroup.height, visible: windowTitleGroup.visible },
             { start: contents.y + mediaGroup.y + mediaContent.y, length: mediaContent.height, visible: mediaGroup.visible },
             { start: contents.y + statsGroup.y + statsContent.y, length: Math.min(statsGroup.height, statsContent.height), visible: statsGroup.visible },
-            { start: contents.y + statusGroup.y, length: Math.max(statusGroup.y + statusGroup.height, clockText.visible ? clockText.y + clockText.height : 0, remoteControlIndicator.visible ? remoteControlIndicator.y + remoteControlIndicator.height : 0) - statusGroup.y }
+            { start: contents.y + statusGroup.y, length: Math.max(statusGroup.y + statusGroup.height, clockText.visible ? clockText.y + clockText.height : 0, remoteControlIndicator.visible ? remoteControlIndicator.y + remoteControlIndicator.height : 0) - statusGroup.y, visible: bar.endShown }
         ]
     }
 
@@ -118,6 +168,7 @@ PanelWindow {
     ColumnLayout {
         id: contents
         visible: bar.barProfile !== "multimedia"
+        transform: Translate { x: bar.hybrid ? drawerMotion.x : 0 }
         KeyboardNavigation { id: navigation }
         Keys.onEscapePressed: bar.keyboardDismissed()
         Keys.onPressed: event => {
@@ -132,8 +183,19 @@ PanelWindow {
         anchors { fill: parent; topMargin: 8; bottomMargin: bar.theme.barStyle === "islands" ? 8 : geometry.frameThickness + geometry.curveRadius + 8 }
         spacing: bar.theme.barStyle === "islands" ? 6 : 8
 
+        readonly property int workspaceSize: bar.theme.barStyle === "islands" ? 28 : 34
+        readonly property real clockLength: clockText.visible ? clockText.implicitHeight + spacing : 0
+        // Lo que ocupa la parte de arriba sin el título.
+        readonly property real leadingLength: bar.startShown ? launcherButton.implicitHeight + igorButton.implicitHeight + 2
+            + workspaceRepeater.count * (workspaceSize + spacing) + 3 * spacing : 0
+        readonly property real trailingSpace: height - leadingLength - clockLength - spacing
+            - (remoteControlIndicator.visible ? remoteControlIndicator.implicitHeight + spacing : 0)
+        readonly property real minimumMiddle: bar.barProfile === "detailed" ? 80 + spacing
+            : bar.barProfile === "standard" && bar.activeWindowTitle.length > 0 ? windowTitleGroup.minimumLength + spacing : 0
+
         Rectangle {
             id: launcherButton
+            visible: bar.startShown
             Layout.alignment: Qt.AlignHCenter
             implicitWidth: 36
             implicitHeight: 36
@@ -150,6 +212,7 @@ PanelWindow {
 
         IgorButton {
             id: igorButton
+            visible: bar.startShown
             Layout.alignment: Qt.AlignHCenter
             implicitWidth: 34
             implicitHeight: 30
@@ -157,6 +220,7 @@ PanelWindow {
         }
 
         Rectangle {
+            visible: bar.startShown
             Layout.alignment: Qt.AlignHCenter
             implicitWidth: 32
             implicitHeight: 2
@@ -168,11 +232,12 @@ PanelWindow {
             model: bar.theme.workspacesForMonitor(bar.screen ? bar.screen.name : "")
             Rectangle {
                 required property int modelData
+                visible: bar.startShown
                 readonly property bool selected: bar.monitor && bar.monitor.activeWorkspace && bar.monitor.activeWorkspace.id === modelData
                 readonly property bool occupied: bar.theme.workspaceOccupied(modelData)
                 Layout.alignment: Qt.AlignHCenter
                 implicitWidth: 34
-                implicitHeight: bar.theme.barStyle === "islands" ? 28 : 34
+                implicitHeight: contents.workspaceSize
                 radius: 11
                 color: selected ? bar.theme.colors.accent : occupied || workspaceMouse.containsMouse ? bar.theme.colors.surface_alt : "transparent"
                 Text {
@@ -193,11 +258,17 @@ PanelWindow {
         Item {
             id: windowTitleGroup
             // En pantallas bajas el título cede espacio para que quepan los iconos de abajo.
+            readonly property real minimumLength: 46
+            readonly property real leftover: contents.trailingSpace - profileControls.requiredLength(profileControls.actions) - contents.spacing
             readonly property real islandLimit: Math.max(bar.height * 0.06, Math.min(240, (bar.height - 800) * 0.6))
             Layout.alignment: Qt.AlignHCenter
-            visible: bar.barProfile === "standard" && bar.activeWindowTitle.length > 0
+            visible: (bar.barProfile === "standard" && leftover >= minimumLength || bar.hybrid && bar.startShown) && bar.activeWindowTitle.length > 0
             implicitWidth: visible ? 42 : 0
-            implicitHeight: visible ? bar.theme.barStyle === "islands" ? Math.min(Math.ceil(windowTitle.measuredTextWidth), islandLimit) : Math.min(240, bar.height * 0.25) : 0
+            implicitHeight: !visible ? 0
+                // Se dejan libres 120 px para poder pasar el puntero a la otra mitad.
+                : bar.hybrid ? Math.max(0, Math.min(Math.ceil(windowTitle.measuredTextWidth), contents.height - contents.leadingLength - 120))
+                : bar.theme.barStyle === "islands" ? Math.min(Math.ceil(windowTitle.measuredTextWidth), islandLimit, leftover)
+                : Math.min(240, bar.height * 0.25, leftover)
             ScrollingTitle {
                 id: windowTitle
                 animationsEnabled: bar.active && bar.theme.animationsEnabled !== false
@@ -384,6 +455,7 @@ PanelWindow {
 
         ColumnLayout {
             id: statusGroup
+            visible: bar.endShown
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: 44
             Layout.maximumWidth: 44
@@ -398,6 +470,8 @@ PanelWindow {
                 profile: bar.barProfile
                 vertical: true
                 trayItems: SystemTray.items
+                trayMenu: bar.hybrid ? verticalTrayMenu : null
+                availableLength: contents.height > 0 ? contents.trailingSpace - contents.minimumMiddle : Infinity
                 panelWindow: bar
                 batteryDevice: UPower.displayDevice
                 charging: UPower.displayDevice.state === UPowerDeviceState.Charging
@@ -591,7 +665,7 @@ PanelWindow {
         }
 
         Repeater {
-            model: ["standard", "detailed", "multimedia"].includes(bar.barProfile) ? [] : [
+            model: ["standard", "detailed", "multimedia", "hybrid"].includes(bar.barProfile) ? [] : [
                 { icon: "󰒓", action: "control" },
                 { icon: "󰐥", action: "session" }
             ]
@@ -627,7 +701,7 @@ PanelWindow {
 
         Text {
             id: clockText
-            visible: !["detailed", "multimedia"].includes(bar.barProfile)
+            visible: !["detailed", "multimedia", "hybrid"].includes(bar.barProfile)
             Layout.alignment: Qt.AlignHCenter
             text: bar.currentTime.replace(":", "\n")
             horizontalAlignment: Text.AlignHCenter
@@ -639,7 +713,7 @@ PanelWindow {
             id: remoteControlIndicator
             Layout.alignment: Qt.AlignHCenter
             theme: bar.theme
-            active: bar.barProfile !== "minimal" && bar.theme.remoteControlActive
+            active: bar.barProfile !== "minimal" && bar.endShown && bar.theme.remoteControlActive
             peerName: bar.theme.remoteControlPeer
             animationsEnabled: bar.theme.animationsEnabled && bar.active
             onActivated: Quickshell.execDetached(["spectrum-ukvm"])

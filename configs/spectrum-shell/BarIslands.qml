@@ -7,6 +7,8 @@ Item {
     property bool horizontal: true
     property bool reversed: false
     property bool attachEnds: false
+    property bool attachStart: attachEnds
+    property bool attachFinish: attachEnds
     property var groups: []
     property color surfaceColor: "#232029"
     property int padding: 10
@@ -46,10 +48,10 @@ Item {
             else
                 merged.push({ start: range.start, end: range.end });
         }
-        if (attachEnds && merged.length) {
+        if (attachStart && merged.length)
             merged[0].start = 0;
+        if (attachFinish && merged.length)
             merged[merged.length - 1].end = limit;
-        }
         return merged;
     }
 
@@ -90,7 +92,8 @@ Item {
                 function onFrameThicknessChanged() { island.requestPaint(); }
                 function onHorizontalChanged() { island.requestPaint(); }
                 function onReversedChanged() { island.requestPaint(); }
-                function onAttachEndsChanged() { island.requestPaint(); }
+                function onAttachStartChanged() { island.requestPaint(); }
+                function onAttachFinishChanged() { island.requestPaint(); }
             }
             onPaint: {
                 const ctx = getContext("2d");
@@ -109,7 +112,7 @@ Item {
                 const k = 0.5522847498;
                 // Dos cuartos de círculo se unen con la misma tangente, sin un tramo recto entre ellos.
                 ctx.beginPath();
-                if (backdrop.attachEnds && segmentStart === 0) {
+                if (backdrop.attachStart && segmentStart === 0) {
                     ctx.moveTo(0, start);
                     ctx.lineTo(depth, start);
                 } else {
@@ -118,7 +121,7 @@ Item {
                     ctx.bezierCurveTo(frame, start * k, bend - (bend - frame) * k, start, bend, start);
                     ctx.bezierCurveTo(bend + tipRadius * k, start, depth, start + tipRadius * (1 - k), depth, start + tipRadius);
                 }
-                if (backdrop.attachEnds && segmentEnd === backdrop.extent) {
+                if (backdrop.attachFinish && segmentEnd === backdrop.extent) {
                     ctx.lineTo(depth, end);
                     ctx.lineTo(0, end);
                 } else {

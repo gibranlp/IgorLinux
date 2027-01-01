@@ -9,6 +9,7 @@ Item {
     property string barPosition: "left"
     property string barProfile: "standard"
     property bool barVisible: true
+    property bool covered: false
     property int leftInset: 0
     property bool dashboardOpen: false
     readonly property bool topBarActive: barVisible && ["top", "bottom"].includes(barPosition)
@@ -25,7 +26,7 @@ Item {
     PanelWindow {
         id: edge
         objectName: "dashboard-edge-window"
-        visible: !target.topBarActive
+        visible: !target.topBarActive && !target.covered
         screen: target.targetScreen
         anchors { top: true; left: true; right: true }
         implicitHeight: target.coversNotch ? 34 : 8

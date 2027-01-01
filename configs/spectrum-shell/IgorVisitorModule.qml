@@ -8,6 +8,7 @@ PanelWindow {
     id: visitor
     required property var targetScreen
     required property var theme
+    property bool covered: false
     property int panelLeftInset: theme.panelLeftInset
     property int panelTopInset: theme.panelTopInset
     required property var routine
@@ -37,7 +38,7 @@ PanelWindow {
         item: visitor.gamingVisit ? null : sleeper.hoverTarget
         Region { item: visitor.gamingVisit ? null : stage.petTarget || null }
     }
-    visible: !!targetScreen && (theme.animationsEnabled !== false || gamingVisit)
+    visible: !!targetScreen && !covered && (theme.animationsEnabled !== false || gamingVisit)
         && ((!routine.napping && stage.motionActive) || sleeper.motionActive)
 
     Runtime.IgorNapStage {

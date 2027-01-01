@@ -12,7 +12,7 @@ Row {
     property bool gaming: false
     property bool widgetOpen: false
     property bool corner: false
-    readonly property bool cornerPlacement: gaming || ["minimal", "multimedia", "gaming"].includes(profile) || ["left", "right"].includes(barPosition)
+    readonly property bool cornerPlacement: gaming || ["minimal", "hybrid", "multimedia", "gaming"].includes(profile) || ["left", "right"].includes(barPosition)
     readonly property bool countdownActive: controller.countdownRunning || (!controller.countdownFinished && controller.remainingMs > 0 && controller.remainingMs < controller.durationSeconds * 1000)
     readonly property bool stopwatchActive: controller.stopwatchRunning || controller.stopwatchSavedMs > 0
     readonly property bool active: !widgetOpen && (countdownActive || stopwatchActive)

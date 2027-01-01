@@ -11,7 +11,9 @@ Scope {
         visible: target.topBarActive
         property string style: "full"
         color: "transparent"
-        mask: Shell.BarInputRegion { backdrop: islands; islands: bar.style === "islands"; hoverTarget: target }
+        mask: Shell.BarInputRegion {
+            id: inputRegion
+            backdrop: islands; islands: bar.style === "islands"; hoverTarget: target; active: !target.covered }
         Shell.BarIslands {
             id: islands
             anchors.fill: parent
@@ -68,6 +70,16 @@ Scope {
             wait(40);compare(opened.count,1);
             if (onBar) mouseMove(target,-80,80);
             else mouseMove(area,area.width+50,area.height+50);
+        }
+        function test_fullscreen_window_disables_the_edge_and_the_bar_input() {
+            target.barProfile="standard"; target.barPosition="left"; target.barVisible=true; bar.style="islands";
+            const edge=findChild(target,"dashboard-edge-window");
+            verify(edge.visible); verify(inputRegion.first.width>0);
+            target.covered=true;
+            verify(!edge.visible); compare(inputRegion.first.width,0);
+            bar.style="full"; compare(inputRegion.width,0); compare(inputRegion.height,0);
+            target.covered=false;
+            verify(edge.visible); verify(inputRegion.width>0);
         }
     }
 }

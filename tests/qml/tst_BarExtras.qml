@@ -17,7 +17,7 @@ TestCase {
     Shell.BarExtras { id: extras; width: parent.width; height: parent.height; theme: theme; window: null }
     SignalSpy { id: chosen; target: extras; signalName: "chosen" }
     SignalSpy { id: closed; target: extras; signalName: "closeRequested" }
-    function init() { extras.multimedia = false; extras.detailed = false; chosen.clear(); closed.clear(); extras.activate(); }
+    function init() { extras.multimedia = false; extras.detailed = false; extras.overflowActions = []; chosen.clear(); closed.clear(); extras.activate(); }
     function actionButton(action) {
         const list = findChild(extras, "bar-extras-results");
         const index = extras.filteredActions.findIndex(item => item.action === action);
@@ -71,6 +71,12 @@ TestCase {
         const button = actionButton("dashboard");
         mouseClick(button, button.width / 2, button.height / 2);
         compare(chosen.signalArguments[0][0], "dashboard");
+    }
+    function test_icons_without_room_on_the_bar_appear_here() {
+        verify(!extras.actions.some(item => item.action === "weather"));
+        extras.overflowActions = ["keep-awake", "weather"];
+        for (const action of extras.overflowActions)
+            compare(extras.actions.filter(item => item.action === action).length, 1);
     }
     function test_timer_and_screenshot_in_every_menu_data() {
         return ["standard", "minimal", "detailed", "multimedia", "gaming"].map(profile => ({tag: profile, profile: profile}));

@@ -43,7 +43,7 @@ ColumnLayout {
                     }
                     ShellButton {
                         objectName: "display-power-" + displayRow.modelData.name
-                        label: displayRow.modelData.disabled ? qsTranslate("Spectrum", "On") : qsTranslate("Spectrum", "Off")
+                        label: displayRow.modelData.disabled ? qsTranslate("Spectrum", "Turn on") : qsTranslate("Spectrum", "Turn off")
                         enabled: !content.theme.actionBusy && (displayRow.modelData.disabled || content.activeCount > 1)
                         fontFamily: content.theme.fontFamily
                         fontSize: content.theme.fontSize - 2

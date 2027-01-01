@@ -11,12 +11,14 @@ ColumnLayout {
     required property var window
     property bool detailed: false
     property bool multimedia: false
+    property var overflowActions: []
     WidgetActions { id: catalog }
     TrayMenu { id: extrasTrayMenu; theme: extras.theme }
     signal chosen(string action)
     signal closeRequested()
     spacing: 12
-    readonly property var directActions: multimedia ? ["keep-awake", "weather", "network", "audio"] : detailed
+    readonly property var directActions: profileActions.filter(action => !overflowActions.includes(action))
+    readonly property var profileActions: multimedia ? ["keep-awake", "weather", "network", "audio"] : detailed
         ? ["favorites", "breaks", "battery", "keep-awake", "brightness", "weather", "displays", "typography", "network", "bluetooth", "audio", "notifications"]
         : ["battery", "keep-awake", "weather", "network", "bluetooth", "audio", "notifications"]
     readonly property var actions: (multimedia ? [{icon:"", label:qsTranslate("Spectrum", "Launcher"), action:"launcher", shortcut:"Super+D"}] : []).concat(catalog.widgets).filter(item => !directActions.includes(item.action)).sort((a, b) => a.label.localeCompare(b.label))

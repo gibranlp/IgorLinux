@@ -233,6 +233,14 @@ ShellRoot {
         const bar = bars.instances.find(item => item.modelData.name === name);
         return bar ? bar.implicitHeight : 34;
     }
+    function barShownOnMonitor(name): bool {
+        const bar = bars.instances.find(item => item.modelData.name === name);
+        return !!bar && bar.barVisible;
+    }
+    property bool notificationsUnread: false
+    readonly property bool notificationCenterOpen: bars.instances.some(bar => bar.notificationsOpen)
+    onNotificationCenterOpenChanged: if (notificationCenterOpen) notificationsUnread = false
+    onNotificationHistoryChanged: if (!notificationHistory.length) notificationsUnread = false
     property string barStyle: "full"
     StableUpdateMonitor { id: stableUpdateMonitor; backendDir: shell.backendDir }
     readonly property var stableUpdates: stableUpdateMonitor.status
@@ -252,7 +260,7 @@ ShellRoot {
     readonly property bool animationsEnabled: !(gamingActive && gamingOptions.animations !== false)
     property string barProfile: "standard"
     property var barProfiles: ({})
-    readonly property bool barVisible: !shell.gamingDesktopHidden && barProfile !== "minimal" && barProfile !== "gaming"
+    readonly property bool barVisible: !shell.gamingDesktopHidden && !["minimal", "hybrid", "gaming"].includes(barProfile)
     readonly property int barLeftInset: barVisible && barPosition === "left" ? 52 : 0
     readonly property int panelLeftInset: shell.gamingDesktopHidden ? 0 : barVisible ? barLeftInset : 8
     readonly property int panelTopInset: shell.gamingDesktopHidden ? 0 : barVisible && barPosition === "top" ? 34 : 8
@@ -467,6 +475,7 @@ ShellRoot {
             archived.actionClosed = previous.actionClosed === true;
         }
         shell.notificationHistory=[archived,...shell.notificationHistory.filter(item=>item.notificationId!==id)].slice(0,50);
+        if (!shell.notificationCenterOpen) shell.notificationsUnread = true;
         const persistent=NotificationStyle.palette(notification,shell.colors).persistent || notification.expireTimeout===0;
         const timeout=notification.expireTimeout>0 ? notification.expireTimeout : 5000;
         const snapshot = {notificationId:id,closing:false,closingAt:0,expiresAt:persistent?0:Date.now()+timeout,breakWarning:(notification.hints || {})["x-spectrum-break"] === "warning",appName:notification.appName,iconSource:shell.notificationIcon(notification),summary:notification.summary,body:notification.body,questlineKind:kind,reminderToken:token,actionsJson:actions};
@@ -749,7 +758,7 @@ ShellRoot {
     }
 
     function setBarProfile(profile, monitorName): void {
-        if (!["standard", "minimal", "detailed", "multimedia", "gaming"].includes(profile) || layoutActionProcess.running)
+        if (!["standard", "hybrid", "minimal", "detailed", "multimedia", "gaming"].includes(profile) || layoutActionProcess.running)
             return;
         if (profile === "gaming") {
             layoutActionProcess.exec([backend("spectrum-shell-layout"), "set-profile", profile]);
@@ -1730,15 +1739,64 @@ ShellRoot {
             exclusionMode: ExclusionMode.Ignore
             // El estilo guardado puede pedir transparencia después de crear la ventana.
             surfaceFormat.opaque: false
-            color: shell.barStyle === "islands" ? "transparent" : shell.colors.surface
-            mask: BarInputRegion { backdrop: bar.barProfile === "multimedia" ? multimediaLayout : topIslands; islands: shell.barStyle === "islands"; hoverTarget: dashboardBarHover }
+            color: shell.barStyle === "islands" || bar.hybrid ? "transparent" : shell.colors.surface
+            mask: BarInputRegion { backdrop: bar.barProfile === "multimedia" ? multimediaLayout : topIslands; islands: shell.barStyle === "islands"; hoverTarget: bar.hybrid ? null : dashboardBarHover; active: !bar.covered }
             anchors { top: shell.barPosition !== "bottom"; bottom: shell.barPosition === "bottom"; left: true; right: true }
             visible: bar.barVisible && ["top", "bottom"].includes(shell.barPosition)
 
             property bool keyboardActive: false
             focusable: keyboardActive
+            readonly property bool fullscreenShown: !!shell.windowForMonitor(monitor, true)
+            onFullscreenShownChanged: if (fullscreenShown) keyboardActive = false
+            // Hyprland pinta la capa Overlay sobre la pantalla completa; Super+F10 sí la trae encima a propósito.
+            readonly property bool covered: fullscreenShown && !keyboardActive
+            Binding { target: bar.contentItem; property: "visible"; value: !bar.covered }
             readonly property string barProfile: shell.gamingDesktopHidden ? "gaming" : shell.barProfiles[bar.modelData.name] || shell.barProfile
-            readonly property bool barVisible: !shell.gamingDesktopHidden && barProfile !== "minimal" && barProfile !== "gaming"
+            readonly property bool hybrid: barProfile === "hybrid"
+            readonly property bool barReserved: !shell.gamingDesktopHidden && !["minimal", "hybrid", "gaming"].includes(barProfile)
+            // La híbrida sólo cuenta como barra mientras está asomada.
+            readonly property bool barVisible: barReserved || drawer.presented
+            readonly property bool horizontalBar: ["top", "bottom"].includes(shell.barPosition)
+            readonly property bool startShown: !hybrid || drawer.half === "start"
+            readonly property bool endShown: !hybrid || drawer.half === "end"
+            readonly property bool notificationsOpen: notificationCenter.expanded
+            readonly property int activeWorkspaceId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 0
+            property int lastWorkspaceId: 0
+            onActiveWorkspaceIdChanged: {
+                if (!activeWorkspaceId || activeWorkspaceId === lastWorkspaceId) return;
+                if (lastWorkspaceId) drawer.peek();
+                lastWorkspaceId = activeWorkspaceId;
+            }
+            BarDrawer {
+                id: drawer
+                available: bar.hybrid
+                blocked: bar.fullscreenShown
+                held: bar.keyboardActive || bar.guideCompanions.length > 0 || topTrayMenu.visible || verticalBar.trayMenuOpen
+                edgeHalf: barEdge.hoveredHalf
+                barHovered: bar.horizontalBar ? horizontalHover.hovered : verticalBar.hovered
+                barHalf: bar.horizontalBar ? barContent.hoveredHalf : verticalBar.hoveredHalf
+                progress: bar.horizontalBar ? (bar.hybrid ? drawerMotion.progress : 0) : verticalBar.drawerProgress
+                onOpenChanged: if (!open) bar.keyboardActive = false
+                onHalfChanged: if (bar.keyboardActive) bar.focusBarItems()
+            }
+            BarEdge {
+                id: barEdge
+                targetScreen: bar.modelData
+                barPosition: shell.barPosition
+                active: bar.hybrid && !drawer.blocked
+                marksVisible: !drawer.presented
+                marks: {
+                    const list = [];
+                    const battery = UPower.displayDevice;
+                    if (battery.ready && battery.isLaptopBattery && UPower.onBattery && battery.percentage <= 0.2)
+                        list.push({key: "battery", color: shell.colors.accent_alt || shell.colors.foreground});
+                    if (shell.recording.active || shell.audioRecording.active)
+                        list.push({key: "recording", color: ShellPalette.accent(shell.colors, "recorder")});
+                    if (shell.notificationsUnread)
+                        list.push({key: "notifications", color: ShellPalette.accent(shell.colors, "accent")});
+                    return list;
+                }
+            }
             readonly property int barLeftInset: barVisible && shell.barPosition === "left" ? 52 : 0
             readonly property int panelLeftInset: shell.gamingDesktopHidden ? 0 : barVisible ? barLeftInset : 8
             readonly property int panelTopInset: shell.gamingDesktopHidden ? 0 : barVisible && shell.barPosition === "top" ? bar.implicitHeight : 8
@@ -1766,7 +1824,10 @@ ShellRoot {
             ShellFrame {
                 id: shellFrame
                 barHeight: bar.implicitHeight
+                covered: bar.covered
                 barProfile: bar.barProfile
+                drawerExtent: !bar.hybrid || !drawer.presented ? 0
+                    : bar.horizontalBar ? bar.height - drawerMotion.travelDistance * (1 - drawerMotion.progress) : verticalBar.drawerExtent
                 targetScreen: bar.modelData
                 theme: shell
                 barPosition: shell.barPosition
@@ -1788,10 +1849,12 @@ ShellRoot {
                     && shell.focusedBar() === bar
                 readonly property bool leftCorner: shell.barPosition === "right" && !hydrationVisible
                 readonly property bool auxiliaryStatusAllowed: !shell.gamingDesktopHidden && bar.barProfile !== "gaming"
-                visible: hydrationVisible || (cornerTimers.active && cornerTimers.cornerPlacement) || (auxiliaryStatusAllowed
-                    && (["minimal", "multimedia"].includes(bar.barProfile) || ["left", "right"].includes(shell.barPosition))
+                // La mitad derecha de la barra superior ya muestra estos avisos.
+                readonly property bool coveredByDrawer: shell.barPosition === "top" && drawer.presented && drawer.half === "end"
+                visible: hydrationVisible || !bar.fullscreenShown && !coveredByDrawer && ((cornerTimers.active && cornerTimers.cornerPlacement) || (auxiliaryStatusAllowed
+                    && (["minimal", "hybrid", "multimedia"].includes(bar.barProfile) || ["left", "right"].includes(shell.barPosition))
                     && (cornerFocus.active || shell.recording.active || shell.audioRecording.active
-                        || (["minimal", "multimedia"].includes(bar.barProfile) && ukvmControl.active)))
+                        || (["minimal", "hybrid", "multimedia"].includes(bar.barProfile) && ukvmControl.active))))
                 mask: Region { item: cornerContents }
                 ShellSurface {
                     x: focusCorner.leftCorner ? focusCorner.edgeInset : shellFrame.curveRadius
@@ -1859,7 +1922,7 @@ ShellRoot {
                             id: cornerRemoteControl
                             objectName: "corner-remote-control"
                             theme: shell
-                            active: focusCorner.auxiliaryStatusAllowed && ["minimal", "multimedia"].includes(bar.barProfile) && ukvmControl.active
+                            active: focusCorner.auxiliaryStatusAllowed && ["minimal", "hybrid", "multimedia"].includes(bar.barProfile) && ukvmControl.active
                             peerName: ukvmControl.peerName
                             animationsEnabled: shell.animationsEnabled && focusCorner.visible
                             onActivated: Quickshell.execDetached(["spectrum-ukvm"])
@@ -1893,7 +1956,7 @@ ShellRoot {
                     width: gamingTray.shelfWidth, height: gamingTray.shelfHeight};
             }
             readonly property bool updatesOpen: updatePanel.expanded
-            readonly property bool igorSuppressed: igorVisitor.blocked
+            readonly property bool igorSuppressed: igorVisitor.blocked || igorVisitor.covered
             readonly property var igorArea: igorVisitor.area
             // Un hueco sólo si la guía no queda debajo del widget que la acompaña.
             function guideAreaBeside(rect): rect {
@@ -1922,25 +1985,26 @@ ShellRoot {
                 visible: shell.desktopQuoteEnabled
                 theme: shell
                 quote: shell.desktopQuote
-                bottomInset: bar.barVisible && shell.barPosition === "bottom" ? bar.implicitHeight : 0
+                bottomInset: bar.barReserved && shell.barPosition === "bottom" ? bar.implicitHeight : 0
             }
 
             DesktopBranding {
                 targetScreen: bar.modelData
                 visible: shell.desktopLogoEnabled && !shell.gamingDesktopHidden
                 corner: shell.desktopLogoCorner
-                leftInset: bar.barLeftInset
-                topInset: bar.barVisible && shell.barPosition === "top" ? bar.implicitHeight : 0
-                bottomInset: bar.barVisible && shell.barPosition === "bottom" ? bar.implicitHeight : 0
-                rightInset: bar.barVisible && shell.barPosition === "right" ? 52 : 0
+                leftInset: bar.barReserved ? bar.barLeftInset : 0
+                topInset: bar.barReserved && shell.barPosition === "top" ? bar.implicitHeight : 0
+                bottomInset: bar.barReserved && shell.barPosition === "bottom" ? bar.implicitHeight : 0
+                rightInset: bar.barReserved && shell.barPosition === "right" ? 52 : 0
             }
 
             IgorVisitorBridge {
                 id: igorVisitor
+                covered: bar.fullscreenShown && !shell.gamingActive
                 targetScreen: bar.modelData
                 theme: shell
-                panelLeftInset: shell.barStyle === "islands" ? 8 : bar.panelLeftInset
-                panelTopInset: shell.barStyle === "islands" ? 8 : bar.panelTopInset
+                panelLeftInset: shell.barStyle === "islands" || bar.hybrid ? 8 : bar.panelLeftInset
+                panelTopInset: shell.barStyle === "islands" || bar.hybrid ? 8 : bar.panelTopInset
                 routine: igorRoutine
                 panels: bar.openWidgetAreas
                 recording: shell.recording.active === true || shell.audioRecording.active === true
@@ -1968,7 +2032,7 @@ ShellRoot {
             }
 
             function styleState(): var {
-                return { name: bar.modelData.name, profile: bar.barProfile, visible: bar.barVisible,
+                return { name: bar.modelData.name, profile: bar.barProfile, visible: bar.barVisible, covered: bar.covered,
                     height: bar.implicitHeight,
                     clock: ["top", "bottom"].includes(shell.barPosition) ? profileControls.clockState() : verticalBar.clockState(),
                     details: islandStats.visible ? { width: islandStats.width, naturalWidth: islandStats.naturalWidth,
@@ -1977,14 +2041,29 @@ ShellRoot {
                         ? ["top", "bottom"].includes(shell.barPosition) ? (bar.barProfile === "multimedia" ? multimediaLayout.segments : topIslands.segments) : verticalBar.islandSegments : [] };
             }
 
+            function dismissKeyboard(): void {
+                keyboardActive = false;
+                if (bar.hybrid) drawer.close();
+            }
+
             function focusBar(): void {
-                if (!bar.barVisible) { toggleDashboard(); return; }
-                const opening = !keyboardActive;
+                if (!bar.barReserved && !bar.hybrid) { toggleDashboard(); return; }
+                // En la híbrida cada pulsación avanza: primera mitad, segunda mitad y cerrar.
+                const nextHalf = bar.hybrid && keyboardActive && drawer.half === "start" && drawer.pendingHalf === "";
+                const opening = !keyboardActive || nextHalf;
                 closeSidePanels();
                 appLauncher.expanded = false;
                 wallpaperBrowser.expanded = false;
+                if (bar.hybrid) {
+                    if (!opening) drawer.close();
+                    else drawer.show(nextHalf ? "end" : "start");
+                }
                 keyboardActive = opening;
-                if (opening) Qt.callLater(() => {
+                if (opening) focusBarItems();
+            }
+
+            function focusBarItems(): void {
+                Qt.callLater(() => {
                     if (["top", "bottom"].includes(shell.barPosition)) {
                         barContent.forceActiveFocus();
                         barNavigation.move(true);
@@ -2315,8 +2394,11 @@ ShellRoot {
             VerticalBar {
                 id: verticalBar
                 keyboardActive: bar.keyboardActive && ["left", "right"].includes(shell.barPosition)
-                onKeyboardDismissed: bar.keyboardActive = false
+                onKeyboardDismissed: bar.dismissKeyboard()
                 barProfile: bar.barProfile
+                drawerExpanded: drawer.expanded
+                drawerHalf: drawer.half
+                covered: bar.covered
                 targetScreen: bar.modelData
                 theme: shell
                 monitor: bar.monitor
@@ -2327,7 +2409,7 @@ ShellRoot {
                 media: shell.media
                 activeWindowTitle: bar.activeWindowTitle
                 activeWindowIdentity: bar.activeWindowIdentity
-                active: bar.barVisible && ["left", "right"].includes(shell.barPosition)
+                active: bar.barVisible && !bar.horizontalBar
                 onWidgetRequested: action => bar.openWidgetIcon(action)
                 onLauncherRequested: bar.toggleLauncher()
                 onDashboardRequested: bar.toggleDashboard()
@@ -2723,9 +2805,41 @@ ShellRoot {
             Rectangle {
                 id: barContent
                 anchors.fill: parent
-                color: shell.barStyle === "islands" ? "transparent" : shell.colors.surface
+                color: shell.barStyle === "islands" || bar.hybrid ? "transparent" : shell.colors.surface
+                readonly property real startEnd: topRow.x + (windowTitle.visible ? windowTitle.x + windowTitle.width : workspaceButtons.x + workspaceButtons.width)
+                readonly property string hoveredHalf: {
+                    if (!bar.hybrid || !horizontalHover.hovered) return "";
+                    const x = horizontalHover.point.position.x;
+                    const y = horizontalHover.point.position.y;
+                    const thickness = shellFrame.thickness;
+                    const atEdge = shell.barPosition === "bottom" ? y >= height - thickness : y < thickness && Math.abs(x - width / 2) > 130;
+                    const inside = !atEdge && (drawer.half === "start" ? x <= startEnd + 24 : x >= topRow.x + minimalStatusGroup.x - 24);
+                    const zone = x < width / 2 ? "start" : "end";
+                    return inside || zone === drawer.half ? "" : zone;
+                }
+                HoverHandler { id: horizontalHover }
+                ShellMotion {
+                    id: drawerMotion
+                    surface: horizontalSurface
+                    edge: shell.barPosition === "bottom" ? "bottom" : "top"
+                    viewportWidth: bar.width
+                    viewportHeight: bar.height
+                    duration: 200
+                    expanded: bar.hybrid && bar.horizontalBar && drawer.expanded
+                    animationsEnabled: shell.animationsEnabled
+                    bounceEnabled: shell.widgetBounceEnabled
+                }
+                Item { id: horizontalSurface; anchors.fill: parent }
+                Rectangle {
+                    visible: bar.hybrid && shell.barStyle !== "islands"
+                    y: shell.barPosition === "bottom" ? 0 : -drawerMotion.overhang
+                    width: parent.width
+                    height: parent.height + drawerMotion.overhang
+                    color: shell.colors.surface
+                    transform: Translate { y: drawerMotion.y }
+                }
                 KeyboardNavigation { id: barNavigation }
-                Keys.onEscapePressed: bar.keyboardActive = false
+                Keys.onEscapePressed: bar.dismissKeyboard()
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
                         barNavigation.move(event.key === Qt.Key_Tab && !(event.modifiers & Qt.ShiftModifier));
@@ -2743,8 +2857,9 @@ ShellRoot {
                     targetScreen: bar.modelData
                     barPosition: shell.barPosition
                     barProfile: bar.barProfile
-                    barVisible: bar.barVisible
-                    leftInset: bar.barLeftInset
+                    covered: bar.fullscreenShown
+                    barVisible: bar.barReserved
+                    leftInset: bar.barReserved ? bar.barLeftInset : 0
                     dashboardOpen: dashboard.expanded
                     onOpenRequested: bar.openDashboard()
                 }
@@ -2759,32 +2874,35 @@ ShellRoot {
                     monitor: bar.monitor
                     screenName: bar.modelData.name
                     trailingStatusInset: focusCorner.visible ? focusCorner.width : 0
-                    onDismissed: bar.keyboardActive = false
+                    onDismissed: bar.dismissKeyboard()
                     onChosen: action => bar.openWidgetIcon(action)
                     onMediaRequested: action => shell.controlMedia(action)
                 }
 
                 BarIslands {
                     id: topIslands
-                    attachEnds: true
+                    attachStart: bar.startShown
+                    attachFinish: bar.endShown
+                    transform: Translate { y: bar.hybrid ? drawerMotion.y : 0 }
                     reversed: shell.barPosition === "bottom"
                     anchors.fill: parent
                     visible: shell.barStyle === "islands" && bar.barProfile !== "multimedia"
                     surfaceColor: shell.colors.surface
                     groups: [
-                        { start: topRow.x + launcherButton.x, length: workspaceButtons.x + workspaceButtons.width - launcherButton.x },
+                        { start: topRow.x + launcherButton.x, length: workspaceButtons.x + workspaceButtons.width - launcherButton.x, visible: bar.startShown },
                         { start: topRow.x + windowTitle.x, length: windowTitle.width, visible: windowTitle.visible && windowTitle.title.length > 0 },
                         { start: clockText.x, length: clockText.width, visible: clockText.visible },
                         { start: detailedStats.x, length: detailedStats.width, visible: detailedStats.visible },
                         { start: topRow.x + islandStats.x, length: islandStats.width, visible: islandStats.visible },
                         { start: mediaControls.x, length: mediaControls.width, visible: mediaControls.visible },
-                        { start: topRow.x + minimalStatusGroup.x, length: trayGroup.x + trayGroup.width - minimalStatusGroup.x }
+                        { start: topRow.x + minimalStatusGroup.x, length: trayGroup.x + trayGroup.width - minimalStatusGroup.x, visible: bar.endShown }
                     ]
                 }
 
                 RowLayout {
                     id: topRow
                     visible: bar.barProfile !== "multimedia"
+                    transform: Translate { y: bar.hybrid ? drawerMotion.y : 0 }
                     anchors.fill: parent
                     anchors.leftMargin: 14
                     anchors.rightMargin: 14
@@ -2792,6 +2910,7 @@ ShellRoot {
 
                     Rectangle {
                         id: launcherButton
+                        visible: bar.startShown
                         implicitWidth: 36
                         implicitHeight: 30
                         radius: 9
@@ -2808,10 +2927,11 @@ ShellRoot {
                         }
                     }
 
-                    IgorButton { id: topIgorButton; theme: shell }
+                    IgorButton { id: topIgorButton; theme: shell; visible: bar.startShown }
 
                     Row {
                         id: workspaceButtons
+                        visible: bar.startShown
                         spacing: 5
                         Repeater {
                             model: shell.workspacesForMonitor(bar.modelData ? bar.modelData.name : "")
@@ -2840,11 +2960,14 @@ ShellRoot {
                     ScrollingTitle {
                         animationsEnabled: shell.animationsEnabled && bar.visible
                         id: windowTitle
-                        visible: (bar.barProfile === "standard" || bar.barProfile === "detailed") && bar.activeWindowTitle.length > 0
-                        Layout.preferredWidth: Math.min(shell.barStyle === "islands" ? windowTitle.measuredTextWidth : 420, 420, bar.modelData.width * 0.25,
+                        visible: (bar.barProfile === "standard" || bar.barProfile === "detailed" || bar.hybrid && bar.startShown) && bar.activeWindowTitle.length > 0
+                        // La híbrida deja 120 px libres para poder pasar el puntero a la otra mitad.
+                        readonly property real drawerWidth: Math.max(0, Math.min(Math.ceil(measuredTextWidth) + 4,
+                            topRow.width - launcherButton.implicitWidth - topIgorButton.implicitWidth - workspaceButtons.width - 3 * topRow.spacing - 120))
+                        Layout.preferredWidth: bar.hybrid ? drawerWidth : Math.min(shell.barStyle === "islands" ? windowTitle.measuredTextWidth : 420, 420, bar.modelData.width * 0.25,
                             islandStats.visible ? Math.min(180, Math.max(0, islandStats.availableWidth - 240)) : 420)
                         Layout.minimumWidth: 0
-                        Layout.maximumWidth: islandStats.visible ? Layout.preferredWidth : 420
+                        Layout.maximumWidth: bar.hybrid || islandStats.visible ? Layout.preferredWidth : 420
                         title: bar.activeWindowTitle
                         windowIdentity: bar.activeWindowIdentity
                         fontFamily: shell.fontFamily
@@ -2875,13 +2998,14 @@ ShellRoot {
 
                     RowLayout {
                         id: minimalStatusGroup
+                        visible: bar.endShown
                         spacing: 8
                         HoverHandler { id: minimalStatusHover }
                         TimerStatus {
                             id: topTimers
                             theme: shell
                             controller: simpleTimer
-                            profile: bar.barProfile
+                            profile: bar.hybrid ? "standard" : bar.barProfile
                             barPosition: shell.barPosition
                             gaming: shell.gamingDesktopHidden
                             widgetOpen: utilityPanel.expanded && utilityPanel.page === "timer"
@@ -2901,6 +3025,7 @@ ShellRoot {
                             theme: shell
                             profile: bar.barProfile
                             trayItems: SystemTray.items
+                            trayMenu: bar.hybrid ? topTrayMenu : null
                             panelWindow: bar
                             batteryDevice: UPower.displayDevice
                             charging: UPower.displayDevice.state === UPowerDeviceState.Charging
@@ -3036,6 +3161,7 @@ ShellRoot {
 
                     Row {
                         id: trayGroup
+                        visible: bar.endShown
                         spacing: 8
                         Repeater {
                             model: bar.barProfile === "minimal" ? SystemTray.items : []
@@ -3091,7 +3217,7 @@ ShellRoot {
                     width: Math.min(240, implicitWidth)
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignHCenter
-                    visible: bar.barProfile !== "multimedia" && bar.barProfile !== "detailed"
+                    visible: !["multimedia", "detailed", "hybrid"].includes(bar.barProfile)
                     text: shell.currentDateTime
                     color: shell.colors.accent
                     font { family: shell.fontFamily; pixelSize: shell.fontSize - 1; bold: true }
@@ -3201,6 +3327,7 @@ ShellRoot {
                 theme: shell
                 barPosition: shell.barPosition
                 barProfile: bar.barProfile
+                overflowActions: verticalBar.overflowActions
                 onExtraRequested: action => bar.openWidgetIcon(action)
             }
         }

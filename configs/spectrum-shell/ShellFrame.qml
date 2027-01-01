@@ -16,14 +16,18 @@ PanelWindow {
     readonly property int contentInset: 14
     readonly property int barClearance: 5
     property int barHeight: 34
+    // En el estilo completo el marco se ensancha junto con la barra híbrida.
+    property real drawerExtent: 0
+    readonly property int drawerInset: Math.max(thickness, islands ? 0 : Math.round(drawerExtent))
+    property bool covered: false
     property string barProfile: theme.barProfile
-    readonly property bool barVisible: barProfile !== "minimal" && barProfile !== "gaming"
+    readonly property bool barVisible: !["minimal", "hybrid", "gaming"].includes(barProfile)
     visible: barProfile !== "gaming"
     readonly property bool islands: theme.barStyle === "islands"
-    readonly property int topBarHeight: barVisible && !islands && barPosition === "top" ? barHeight : thickness
-    readonly property int bottomBarHeight: barVisible && !islands && barPosition === "bottom" ? barHeight : thickness
-    readonly property int leftBarWidth: barVisible && !islands && barPosition === "left" ? 52 : thickness
-    readonly property int rightBarWidth: barVisible && !islands && barPosition === "right" ? 52 : thickness
+    readonly property int topBarHeight: barVisible && !islands && barPosition === "top" ? barHeight : barPosition === "top" ? drawerInset : thickness
+    readonly property int bottomBarHeight: barVisible && !islands && barPosition === "bottom" ? barHeight : barPosition === "bottom" ? drawerInset : thickness
+    readonly property int leftBarWidth: barVisible && !islands && barPosition === "left" ? 52 : barPosition === "left" ? drawerInset : thickness
+    readonly property int rightBarWidth: barVisible && !islands && barPosition === "right" ? 52 : barPosition === "right" ? drawerInset : thickness
 
     screen: targetScreen
     anchors { top: true; bottom: true; left: true; right: true }
@@ -90,7 +94,9 @@ PanelWindow {
         mask: Region {}
     }
 
+    // La ventana sigue viva para no soltar el IdleInhibitor ni el espacio reservado.
     ShellFrameSurface {
+        visible: !frame.covered
         anchors.fill: parent
         thickness: frame.thickness
         curveRadius: frame.curveRadius

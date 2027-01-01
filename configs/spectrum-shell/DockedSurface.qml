@@ -29,7 +29,7 @@ ShellSurface {
     readonly property bool cornerDocked: dockEnabled && !fullHeight && !bottomCentered && !rightCentered
     readonly property bool topCorner: cornerDocked && position === "top"
     readonly property bool leftCorner: cornerDocked && position === "left"
-    readonly property bool barVisible: !gamingDesktopHidden && (dockTheme.barProfiles ? !["minimal", "gaming"].includes(monitorProfile) : dockTheme.barVisible !== false)
+    readonly property bool barVisible: !gamingDesktopHidden && (monitorProfile === "hybrid" ? !!dockTheme.barShownOnMonitor && dockTheme.barShownOnMonitor(dockMonitor) : dockTheme.barProfiles ? !["minimal", "gaming"].includes(monitorProfile) : dockTheme.barVisible !== false)
     property real barHeight: dockTheme.barHeightForMonitor ? dockTheme.barHeightForMonitor(dockMonitor) : 34
     readonly property real topInset: position === "top" && barVisible ? barHeight : gamingDesktopHidden ? 0 : 8
     readonly property real bottomInset: position === "bottom" && barVisible ? barHeight : gamingDesktopHidden ? 0 : 8

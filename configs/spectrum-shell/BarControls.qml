@@ -8,15 +8,32 @@ GridLayout {
     property string profile: "standard"
     property bool vertical: false
     property string currentTime: Qt.formatDateTime(new Date(), "HH:mm")
-    readonly property bool clockVisible: ["detailed", "multimedia"].includes(profile)
+    readonly property bool clockVisible: ["detailed", "multimedia", "hybrid"].includes(profile)
     property var trayItems: []
     property var panelWindow: null
+    property var trayMenu: null
+    property real availableLength: Infinity
+    // De lo menos a lo más necesario: los primeros pasan al menú Más cuando falta espacio.
+    readonly property var yieldOrder: ["keep-awake", "weather", "typography", "brightness", "breaks", "favorites", "displays", "bluetooth", "battery", "notifications", "network"]
+    readonly property var overflowActions: {
+        const kept = allActions.slice();
+        const moved = [];
+        for (const action of yieldOrder) {
+            if (requiredLength(kept) <= availableLength) break;
+            const index = kept.indexOf(action);
+            if (index < 0) continue;
+            kept.splice(index, 1);
+            moved.push(action);
+        }
+        return moved;
+    }
     property var batteryDevice: null
     property bool charging: false
     property bool externalPower: false
     readonly property bool hasBattery: !!batteryDevice && batteryDevice.ready && batteryDevice.isLaptopBattery
     readonly property real batteryPercent: hasBattery ? batteryDevice.percentage * 100 : 0
-    readonly property var actions: (theme.liveSession === true ? ["install"] : []).concat(batteryActions)
+    readonly property var actions: allActions.filter(action => !overflowActions.includes(action))
+    readonly property var allActions: (theme.liveSession === true ? ["install"] : []).concat(batteryActions)
     readonly property var batteryActions: hasBattery
         ? baseActions.slice(0, baseActions.indexOf("battery")).concat(["battery-level"], baseActions.slice(baseActions.indexOf("battery"))) : baseActions
     readonly property var baseActions: profile === "detailed"
@@ -34,6 +51,15 @@ GridLayout {
     columns: vertical ? 1 : actions.length + tray.count + (clockVisible ? 1 : 0)
     columnSpacing: 8
     rowSpacing: 5
+
+    function requiredLength(list): real {
+        const iconText = theme.fontSize * 1.5;
+        const lengths = list.map(action => action === "weather" ? 40 : action === "audio" ? Math.max(24, iconText * 2 + 6)
+            : action === "battery-level" ? Math.max(24, iconText + 18) : 28);
+        for (let index = 0; index < tray.count; index++) lengths.push(28);
+        if (clockVisible) lengths.push((theme.fontSize + 6) * 2.8);
+        return lengths.reduce((total, length) => total + length + rowSpacing, 0);
+    }
 
     function icon(action): string {
         if (action === "install") return vertical ? "󰋩" : "󰋩  " + qsTranslate("Spectrum", "Install Igor Linux");
@@ -144,7 +170,13 @@ GridLayout {
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onActivated: button => {
                     const point = application.mapToItem(null, application.width, application.height);
-                    if (button === Qt.RightButton || application.modelData.onlyMenu)
+                    if ((button === Qt.RightButton || application.modelData.onlyMenu) && controls.trayMenu) {
+                        const start = application.mapToItem(null, 0, 0);
+                        const position = controls.theme.barPosition;
+                        controls.trayMenu.showMenu(application.modelData, controls.panelWindow,
+                            controls.vertical && position !== "right" ? point.x : start.x,
+                            controls.vertical || position === "bottom" ? start.y : point.y);
+                    } else if (button === Qt.RightButton || application.modelData.onlyMenu)
                         application.modelData.display(controls.panelWindow, point.x, point.y);
                     else application.modelData.activate();
                 }

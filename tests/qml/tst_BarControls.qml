@@ -22,6 +22,7 @@ TestCase {
         chosen.clear();
         controls.trayItems = [];
         controls.batteryDevice = null;
+        controls.availableLength = Infinity;
         controls.charging = false;
         controls.externalPower = false;
         test.trayActivations = 0;
@@ -54,7 +55,7 @@ TestCase {
             compare(controls.actions[0], "install");
             const installer = findChild(controls, "bar-control-install");
             verify(installer !== null);
-            compare(installer.Accessible.name, "Install SpectrumOS");
+            compare(installer.Accessible.name, "Install Igor Linux");
             mouseClick(installer);
             compare(chosen.signalArguments[chosen.count - 1][0], "install");
         }
@@ -140,5 +141,23 @@ TestCase {
         verify((data.vertical ? tray.y : tray.x) > previous, "System tray must come after More");
         mouseClick(tray, tray.width / 2, tray.height / 2);
         compare(test.trayActivations, 1);
+    }
+    function test_short_bars_move_less_needed_icons_to_more_data() {
+        return [{tag:"standard", profile:"standard", length:300}, {tag:"detailed", profile:"detailed", length:300}, {tag:"hybrid", profile:"hybrid", length:240}];
+    }
+    function test_short_bars_move_less_needed_icons_to_more(data) {
+        controls.vertical = true;
+        controls.profile = data.profile;
+        controls.batteryDevice = {ready:true, isLaptopBattery:true, percentage:0.5};
+        waitForRendering(controls);
+        compare(controls.overflowActions.length, 0);
+        verify(controls.implicitHeight <= controls.requiredLength(controls.actions), "The estimate must cover the real size");
+        controls.availableLength = data.length;
+        waitForRendering(controls);
+        verify(controls.overflowActions.length > 0);
+        compare(controls.overflowActions[0], "keep-awake");
+        verify(controls.implicitHeight <= data.length);
+        for (const action of ["battery-level", "audio", "extras"]) verify(controls.actions.includes(action));
+        for (const action of controls.overflowActions) verify(!controls.actions.includes(action));
     }
 }

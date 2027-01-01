@@ -110,6 +110,7 @@ PanelWindow {
     property string page: "audio"
     property string barPosition: "top"
     property string barProfile: "standard"
+    property var overflowActions: []
     property int panelLeftInset: theme.panelLeftInset
     property int panelTopInset: theme.panelTopInset
     property bool expanded: false
@@ -245,6 +246,7 @@ PanelWindow {
                     sourceComponent: BarExtras {
                         detailed: widget.barProfile === "detailed"
                         multimedia: widget.barProfile === "multimedia"
+                        overflowActions: widget.overflowActions
                         theme: widget.theme
                         window: widget
                         onChosen: action => { widget.expanded = false; widget.extraRequested(action); }

@@ -287,7 +287,7 @@ PanelWindow {
                             Layout.maximumWidth: content.width
                             spacing: 5
                             Repeater {
-                                model: ["standard", "minimal", "detailed", "multimedia"]
+                                model: ["standard", "hybrid", "minimal", "detailed", "multimedia"]
                                 ShellButton {
                                     required property string modelData
                                     enabled: !center.theme.gamingActive

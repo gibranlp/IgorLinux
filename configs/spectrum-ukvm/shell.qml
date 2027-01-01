@@ -23,9 +23,9 @@ ShellRoot {
     property var gamingStatus: ({})
     readonly property bool gamingActive: preferences.gaming_enabled === true || gamingStatus.automatic === true
     readonly property bool animationsEnabled: !gamingActive
-    readonly property int topInset: gamingActive ? 0 : preferences.bar_position === "top" && barProfile !== "minimal" ? 34 : 8
-    readonly property int leftInset: gamingActive ? 0 : preferences.bar_position === "left" && barProfile !== "minimal" ? 52 : 0
-    readonly property int rightInset: gamingActive ? 0 : preferences.bar_position === "right" && barProfile !== "minimal" ? 52 : 0
+    readonly property int topInset: gamingActive ? 0 : preferences.bar_position === "top" && !["minimal", "hybrid"].includes(barProfile) ? 34 : 8
+    readonly property int leftInset: gamingActive ? 0 : preferences.bar_position === "left" && !["minimal", "hybrid"].includes(barProfile) ? 52 : 0
+    readonly property int rightInset: gamingActive ? 0 : preferences.bar_position === "right" && !["minimal", "hybrid"].includes(barProfile) ? 52 : 0
     readonly property bool widgetBounceEnabled: preferences.widget_bounce_enabled !== false
     readonly property string backendDir: Quickshell.env("SPECTRUM_SHELL_BACKEND_DIR") || "/usr/lib/spectrumos"
     function show() {

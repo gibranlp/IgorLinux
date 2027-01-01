@@ -365,5 +365,14 @@
   "A chosen partition no longer exists; read the disk again",
   "Choose an unallocated extent with at least 34 GiB (2 GiB EFI + 32 GiB root)",
   "That partition starts Windows or macOS and will not be erased. Create another one of at least 1 GiB for the Igor Linux boot files",
-  "Atlas"
+  "Atlas",
+  "First Quest",
+  "Chronicle Keeper",
+  "Focused Adventurer",
+  "Realm Builder",
+  "Keeper of the Chronicle",
+  "Steady Hero",
+  "Master of Realms",
+  "Legend of the Chronicle",
+  "Avatar of Completion"
 ]

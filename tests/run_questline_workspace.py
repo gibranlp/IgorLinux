@@ -100,6 +100,10 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
                   {'action':'remove_member','project_id':'shared','identity':'key-ravi'},
                   {'action':'set_stance','id':'shared-task','stance':'Blocked'},
                   {'action':'assign_task','id':'shared-task','identity':'key-elena','assigned':True}],team
+    reached=[{key:value for key,value in p.items() if key!='profile_key'} for p in payloads if p['action'].endswith('_milestone')]
+    assert reached==[{'action':'complete_milestone','id':'m-first'},
+                     {'action':'add_milestone','project_id':'campaign-a','template_id':'avatar_of_completion'},
+                     {'action':'delete_milestone','id':'m-realm'}],reached
     mapped=[{key:value for key,value in p.items() if key!='profile_key'} for p in payloads if p['action'].endswith(('_map','_branch','_branches'))]
     assert mapped==[{'action':'update_branch','id':'design','title':'Look'},
                     {'action':'update_branch','id':'design','mark':'failed'},

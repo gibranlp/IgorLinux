@@ -116,6 +116,8 @@ PanelWindow {
     property date questlineCalendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1)
     property string questlineScrollProjectId: ""
     property string questlineFolderId: ""
+    property bool questlineMilestonesOpen: false
+    readonly property bool questlineMilestonesShown: questlineMilestonesOpen && questlineTab === "Overview" && !!questlineOverviewCampaign && (questline.milestone_templates || []).length > 0
     property bool questlineBudgetOpen: false
     readonly property bool questlineBudgetShown: questlineBudgetOpen && questlineTab === "Treasury" && !!questline.currencies && questline.currencies.length > 0
     readonly property var questlineBudget: (questline.budgets || {})[questlineCampaignId] || {budget_minor:0, currency_code:"USD"}
@@ -615,7 +617,7 @@ PanelWindow {
         const words = questlineSearchQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
         if (!words.length) return [];
         const results = [];
-        for (const pair of [["Tasks","search_tasks"],["Steps","steps"],["Scrolls","scrolls"],["Treasury","entries"],["Accounts","accounts"],["Chronicles","chronicles"],["Sidequests","sidequests"],["Atlas","branches"],["Campaigns","campaigns"]]) {
+        for (const pair of [["Tasks","search_tasks"],["Steps","steps"],["Scrolls","scrolls"],["Treasury","entries"],["Accounts","accounts"],["Chronicles","chronicles"],["Sidequests","sidequests"],["Atlas","branches"],["Milestones","milestones"],["Campaigns","campaigns"]]) {
             for (const item of (pair[1] === "search_tasks" ? questline.search_tasks || questline.tasks : questline[pair[1]]) || []) {
                 const text = Object.values(item).join(" ").toLowerCase();
                 if (words.every(word => text.includes(word))) results.push({kind:pair[0],item:item});
@@ -630,11 +632,12 @@ PanelWindow {
             questlineError = qsTranslate("Spectrum", "This step's task is no longer available.");
             return;
         }
-        const tab = result.kind === "Steps" ? "Tasks" : result.kind === "Accounts" ? "Treasury" : result.kind === "Campaigns" ? "Overview" : result.kind;
+        const tab = result.kind === "Steps" ? "Tasks" : result.kind === "Accounts" ? "Treasury" : result.kind === "Campaigns" || result.kind === "Milestones" ? "Overview" : result.kind;
         switchQuestlineTab(tab);
         selectQuestlineProject((task || item).project_id || item.campaign_id || (result.kind === "Campaigns" ? item.id : ""));
         questlineQuickScrollPicker = false;
         questlineBudgetOpen = false;
+        questlineMilestonesOpen = result.kind === "Milestones";
         if (result.kind === "Scrolls") questlineFolderId = questlineScrollFolder(item);
         if (result.kind === "Atlas") {
             questlineView.questlineAtlas.ensureLoaded();
@@ -643,7 +646,7 @@ PanelWindow {
             atlas.showHidden = atlas.showHidden || !!item.hidden;
             atlas.branchId = item.id;
             Qt.callLater(() => atlas.reveal(item.id));
-        } else if (result.kind !== "Campaigns" && result.kind !== "Accounts") questlineSelected = task || item;
+        } else if (!["Campaigns", "Accounts", "Milestones"].includes(result.kind)) questlineSelected = task || item;
         if (task) beginQuestlineStepEdit(item);
         questlineSearchQuery = "";
         rememberQuestline();
@@ -651,7 +654,7 @@ PanelWindow {
             if (result.kind === "Accounts") {
                 const list = questlineView.questlineAccountList;
                 list.positionViewAtIndex(list.model.findIndex(account => account.id === item.id), ListView.Contain);
-            } else if (!task && result.kind !== "Atlas" && questlineView) {
+            } else if (!task && !["Atlas", "Milestones"].includes(result.kind) && questlineView) {
                 questlineView.questlineItemList.positionViewAtIndex(questlineRows().findIndex(row => !row.folder && row.id === item.id), ListView.Contain);
                 questlineView.questlineDetailFlick.contentY = 0;
             }
@@ -1204,7 +1207,7 @@ PanelWindow {
             questlineInvitePending = payload.action === "invite_campaign";
             questlinePendingAction = payload.action;
             const step = (questline.steps || []).find(item => item.id === payload.id);
-            questlineCompletionPending = payload.action === "complete_task" || payload.action === "complete_sidequest"
+            questlineCompletionPending = payload.action === "complete_task" || payload.action === "complete_sidequest" || payload.action === "complete_milestone"
                 || (payload.action === "toggle_step" && !!step && !step.completed);
             questlineWorkspace.externalActions += 1;
             questlineActionProcess.exec([backendDir + "/questline-action", JSON.stringify(payload)]);
@@ -2879,6 +2882,17 @@ PanelWindow {
                                 font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize + 4; bold: true }
                             }
                             ShellButton {
+                                objectName: "questline-open-milestones"
+                                visible: !!panel.questlineOverviewCampaign && (panel.questline.milestone_templates || []).length > 0
+                                readonly property int pending: (panel.questline.milestones || []).filter(item => item.project_id === panel.questlineCampaignId && !item.completed).length
+                                label: panel.questlineMilestonesShown ? qsTranslate("Spectrum", "Show overview") : qsTranslate("Spectrum", "Milestones") + (pending ? "  ·  " + pending : "")
+                                fontFamily: panel.theme.fontFamily
+                                fontSize: panel.theme.fontSize
+                                backgroundColor: panel.theme.colors.surface_alt
+                                foregroundColor: panel.theme.colors.foreground
+                                onClicked: panel.questlineMilestonesOpen = !panel.questlineMilestonesOpen
+                            }
+                            ShellButton {
                                 objectName: "questline-new-campaign"
                                 visible: !!panel.questline.profile_management
                                 label: qsTranslate("Spectrum", "New campaign")
@@ -2920,8 +2934,23 @@ PanelWindow {
                                 onClicked: panel.shareQuestlineCampaign()
                             }
                         }
+                        QuestlineMilestones {
+                            objectName: "questline-milestones"
+                            visible: panel.questlineMilestonesShown && !viewCampaignManager.visible
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            theme: panel.theme
+                            accent: panel.featureAccent
+                            campaignId: panel.questlineCampaignId
+                            milestones: panel.questline.milestones || []
+                            templates: panel.questline.milestone_templates || []
+                            progress: (panel.questline.milestone_progress || {})[panel.questlineCampaignId] || {}
+                            canEdit: panel.questlineEditableCampaigns().some(campaign => campaign.id === panel.questlineCampaignId)
+                            busy: panel.questlineWorkspace.busy || panel.questlineWorkspace.externalActions > 0
+                            onActionRequested: payload => { deletingId = ""; panel.runQuestlineAction(payload); }
+                        }
                         RowLayout {
-                            visible: !viewCampaignManager.visible
+                            visible: !viewCampaignManager.visible && !panel.questlineMilestonesShown
                             Layout.fillWidth: true
                             spacing: 12
                             Repeater {
@@ -2962,7 +2991,7 @@ PanelWindow {
                             }
                         }
                         RowLayout {
-                            visible: !viewCampaignManager.visible
+                            visible: !viewCampaignManager.visible && !panel.questlineMilestonesShown
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             spacing: 12

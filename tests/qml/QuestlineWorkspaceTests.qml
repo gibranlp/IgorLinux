@@ -436,6 +436,37 @@ Scope {
                     open_tasks:1,completed_tasks:1,scroll_count:1,members:[{name:"Elena",role:role,identity:"key-elena",me:true,waiting:false},
                     {name:"Ravi",role:"Companion",identity:"key-ravi",me:false,waiting:false},waiting]}]});
         }
+        function test_campaign_milestones() {
+            const tasks = count => ({kind:"tasks",target:count}), scrolls = count => ({kind:"scrolls",target:count}), age = count => ({kind:"age_days",target:count});
+            const staged = Object.assign({}, panel.questline, {
+                milestone_templates:[{id:"first_quest",name:"First Quest",description:"Start.",tier:1,xp_reward:150,requirements:[age(1),tasks(1),scrolls(1)]},
+                    {id:"realm_builder",name:"Realm Builder",description:"Build.",tier:2,xp_reward:750,requirements:[age(7),tasks(10),scrolls(3),{kind:"active_days",target:5}]},
+                    {id:"avatar_of_completion",name:"Avatar of Completion",description:"All.",tier:3,xp_reward:5000,requirements:[{kind:"total_tasks",target:100},{kind:"daily_adventures",target:25},{kind:"streak",target:30}]}],
+                milestones:[{id:"m-first",project_id:"campaign-a",name:"First Quest",description:"",completed:0,xp_reward:150,tier:1,template_id:"first_quest",campaign:"Alpha"},
+                    {id:"m-realm",project_id:"campaign-a",name:"Realm Builder",description:"",completed:0,xp_reward:750,tier:2,template_id:"realm_builder",campaign:"Alpha"},
+                    {id:"m-old",project_id:"campaign-a",name:"Ship it",description:"",completed:1,xp_reward:100,tier:0,template_id:"",campaign:"Alpha"},
+                    {id:"m-other",project_id:"campaign-b",name:"Elsewhere",description:"",completed:0,xp_reward:100,tier:0,template_id:"",campaign:"Beta"}],
+                milestone_progress:{"campaign-a":{age_days:9,tasks:4,scrolls:1,active_days:3,total_tasks:40,streak:2}}});
+            panel.questline = staged;
+            panel.switchQuestlineTab("Overview"); panel.selectQuestlineProject("campaign-a"); wait(50);
+            const view = field("milestones");
+            verify(!view.visible);
+            press("open-milestones"); verify(view.visible);
+            compare(field("milestone-list").count, 3); compare(field("milestone-templates").count, 1);
+            verify(field("milestone-claim-m-first").visible); verify(!field("milestone-claim-m-realm").visible);
+            snapshot("milestones");
+            press("milestone-claim-m-first"); finishAction();
+            panel.questline = staged; wait(50);
+            press("milestone-add-avatar_of_completion"); finishAction();
+            panel.questline = staged; wait(50);
+            press("milestone-delete-m-realm"); compare(workspace.externalActions, 0);
+            press("milestone-confirm-m-realm"); finishAction();
+            panel.questline = staged; wait(50);
+            press("open-milestones"); verify(!view.visible);
+            panel.openQuestlineSearchResult({kind:"Milestones",item:staged.milestones[3]}); wait(50);
+            compare(panel.questlineCampaignId, "campaign-b"); verify(view.visible); compare(field("milestone-list").count, 1);
+            panel.questlineMilestonesOpen = false;
+        }
         function charted() {
             const branch = (id, parent, title, extra) => Object.assign({id:id,map_id:"plan",project_id:"campaign-a",parent_id:parent,title:title,collapsed:0,marked:0,hidden:0,color:-1,campaign:"Alpha"}, extra);
             return Object.assign({}, panel.questline, {campaign_atlas:true, maps:[{id:"plan",project_id:"campaign-a",name:"Launch plan"},{id:"other",project_id:"campaign-b",name:"Elsewhere"}],

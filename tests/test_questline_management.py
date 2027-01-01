@@ -62,6 +62,16 @@ class QuestlineManagementTests(unittest.TestCase):
         self.assertEqual(money['budgets'][campaign],{'budget_minor':90000,'currency_code':'MXN'})
         self.assertEqual([(item['budget_minor'],item['spent_minor']) for item in money['categories'] if item['id']==fuel],[(5000,700)])
 
+        milestone=self.action(action='add_milestone',project_id=campaign,template_id='chronicle_keeper')['milestone_id']
+        goals=self.snapshot()
+        self.assertEqual(len(goals['milestone_templates']),9)
+        self.assertEqual([(item['name'],item['completed'],item['campaign']) for item in goals['milestones'] if item['id']==milestone],[('Chronicle Keeper',0,'First trail')])
+        progress=goals['milestone_progress'][campaign]
+        self.assertEqual({kind:progress[kind] for kind in ('age_days','tasks','scrolls','chronicles','active_days')},dict(age_days=0,tasks=0,scrolls=1,chronicles=0,active_days=1))
+        self.assertTrue({item['kind'] for template in goals['milestone_templates'] for item in template['requirements']}<=set(progress))
+        self.action(action='delete_milestone',id=milestone)
+        self.assertNotIn(milestone,[item['id'] for item in self.snapshot()['milestones']])
+
         chart=self.action(action='create_map',project_id=campaign,name='Plan')['map_id']
         root=next(item for item in self.snapshot()['branches'] if item['map_id']==chart)
         branch=self.action(action='create_branch',map_id=chart,parent_id=root['id'],title='First')['branch_id']

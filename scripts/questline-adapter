@@ -10,7 +10,7 @@ import sqlite3
 import subprocess
 import sys
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 
 def storage_path():
@@ -108,6 +108,35 @@ def enrich_hero(binary, hero):
                 hero.update(metadata)
     except (OSError, subprocess.TimeoutExpired, ValueError):
         return
+
+
+def milestone_progress(connection, tables):
+    """Mismos conteos que usa Questline para decidir si un hito ya se puede reclamar."""
+    if not {"milestones", "xp_events", "focus_sessions", "journal_entries", "streaks"} <= tables:
+        return {}
+    one = lambda sql: (connection.execute(sql).fetchone() or [0])[0]
+    shared = {
+        "total_tasks": one("SELECT COUNT(*) FROM tasks WHERE completed = 1 AND parent_task_id IS NULL"),
+        "focus_sessions": one("SELECT COUNT(*) FROM focus_sessions"),
+        "daily_adventures": one("SELECT COUNT(*) FROM xp_events WHERE event_type LIKE 'Daily Quest:%'"),
+        "streak": one("SELECT current_streak FROM streaks LIMIT 1"),
+    }
+    per_campaign = {
+        "tasks": "SELECT project_id, COUNT(*) FROM tasks WHERE completed = 1 AND parent_task_id IS NULL GROUP BY project_id",
+        "scrolls": "SELECT project_id, COUNT(*) FROM notes GROUP BY project_id",
+        "chronicles": "SELECT project_id, COUNT(*) FROM journal_entries GROUP BY project_id",
+        "active_days": """SELECT project_id, COUNT(*) FROM (SELECT project_id, date(entry_date) FROM journal_entries
+            UNION SELECT project_id, date(created_at) FROM tasks) GROUP BY project_id""",
+    }
+    counts = {kind: dict(tuple(row) for row in connection.execute(sql)) for kind, sql in per_campaign.items()}
+    result = {}
+    for identifier, created in connection.execute("SELECT id, created_at FROM projects WHERE archived = 0 AND completed = 0"):
+        try:
+            age = max(0, (datetime.now(timezone.utc) - datetime.fromisoformat(created)).days)
+        except (TypeError, ValueError):
+            age = 0
+        result[identifier] = {**shared, "age_days": age, **{kind: values.get(identifier, 0) for kind, values in counts.items()}}
+    return result
 
 
 def account_balances(connection):
@@ -396,6 +425,13 @@ def snapshot(connection):
         SELECT id, campaign_id, name, entry_type, {planned} AS budget_minor, {spent} AS spent_minor
         FROM ledger_categories ORDER BY name COLLATE NOCASE
     """) if category_columns else []
+    milestones = rows(connection, """
+        SELECT milestones.id, milestones.project_id, milestones.name, COALESCE(milestones.description, '') AS description,
+               milestones.completed, milestones.xp_reward, milestones.tier, milestones.template_id, projects.name AS campaign
+        FROM milestones JOIN projects ON projects.id = milestones.project_id
+        WHERE projects.archived = 0 AND projects.completed = 0
+        ORDER BY milestones.completed, milestones.tier, milestones.created_at
+    """) if "milestones" in tables and "template_id" in {row[1] for row in connection.execute("PRAGMA table_info(milestones)")} else []
     maps = rows(connection, "SELECT id, project_id, name FROM atlas_charts ORDER BY name COLLATE NOCASE, created_at") if "atlas_charts" in tables else []
     branches = rows(connection, """
         SELECT atlas_nodes.id, atlas_nodes.chart_id AS map_id, atlas_nodes.project_id, COALESCE(atlas_nodes.parent_id, '') AS parent_id,
@@ -444,6 +480,8 @@ def snapshot(connection):
         "accounts": account_balances(connection),
         "categories": categories,
         "budgets": budgets,
+        "milestones": milestones,
+        "milestone_progress": milestone_progress(connection, tables),
         "maps": maps,
         "branches": branches,
         "entries": entries,
@@ -532,6 +570,7 @@ def main():
             result["fellowship_management"] = capabilities.get("fellowship_management") is True
             result["scroll_folders"] = capabilities.get("scroll_folders") is True
             result["currencies"] = capabilities.get("currencies", [])
+            result["milestone_templates"] = capabilities.get("milestone_templates", [])
             result["campaign_atlas"] = capabilities.get("campaign_atlas") is True
             result["profile_management"] = capabilities.get("profile_management") is True
             result["classes"] = capabilities.get("classes", [])

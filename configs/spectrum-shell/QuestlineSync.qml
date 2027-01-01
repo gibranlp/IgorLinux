@@ -9,6 +9,8 @@ Flickable {
     required property var workspace
     required property string backendDir
     property bool active:false
+    // Primer uso: solo muestra lo necesario para traer un perfil de otra PC.
+    property bool setup:false
     property var state:({})
     property var request:({})
     property string action:""
@@ -17,6 +19,7 @@ Flickable {
     property string transferCode:""
     property var preview:null
     property bool launchPending:false
+    property bool choosingFile:false
     property bool finished:false
     property bool holdsWorkspace:false
     property string progressMessage:""
@@ -53,6 +56,7 @@ Flickable {
     function receive(line):void {
         try {
             const result=JSON.parse(line);
+            choosingFile=result.picker===true;
             if(result.phase==="progress") {
                 progressMessage=result.message||qsTranslate("Spectrum", "Operation in progress…");
                 return;
@@ -84,15 +88,15 @@ Flickable {
         if(active)run("status");
         else {if(preview)decide(false);transferCode="";identityInput.text="";}
     }
-    Timer {interval:3000;repeat:true;running:sync.active;onTriggered:sync.run("status")}
+    Timer {interval:3000;repeat:true;running:sync.active && identityInput.text.length===0;onTriggered:sync.run("status")}
     Timer {interval:1000;repeat:true;running:sync.operationVisible && !sync.preview && !sync.finished;onTriggered:sync.elapsedSeconds++}
     Process {
         id:runner
         stdinEnabled:true
-        onStarted:{sync.launchPending=false;write(JSON.stringify(sync.request)+"\n");sync.request={};identityInput.text="";}
+        onStarted:{sync.launchPending=false;write(JSON.stringify(sync.request)+"\n");sync.request={};if(sync.action==="restore_identity")identityInput.text="";}
         stdout:SplitParser {onRead:data=>sync.receive(data)}
         onExited:(code,status)=>{
-            sync.launchPending=false;
+            sync.launchPending=false;sync.choosingFile=false;
             if(sync.holdsWorkspace){sync.workspace.externalActions=Math.max(0,sync.workspace.externalActions-1);sync.holdsWorkspace=false;}
             if(!sync.finished && !sync.error)sync.error=qsTranslate("Spectrum", "The operation stopped. Your existing saved data has been preserved.");
             sync.preview=null;
@@ -122,7 +126,7 @@ Flickable {
         id:body
         width:sync.width
         spacing:12
-        Label {text:qsTranslate("Spectrum", "Sync & profile");font.bold:true;font.pixelSize:sync.theme.fontSize+4}
+        Label {visible:!sync.setup;text:qsTranslate("Spectrum", "Sync & profile");font.bold:true;font.pixelSize:sync.theme.fontSize+4}
         ColumnLayout {
             visible:sync.operationVisible
             Layout.fillWidth:true
@@ -144,41 +148,47 @@ Flickable {
                 color:sync.theme.colors.muted
             }
         }
-        Label {objectName:"questline-sync-status";text:sync.busy?(sync.preview?qsTranslate("Spectrum", "Waiting for confirmation"):qsTranslate("Spectrum", "Operation in progress…")):sync.state.account===undefined?qsTranslate("Spectrum", "Sync status is unavailable"):!sync.state.available?qsTranslate("Spectrum", "No local profile — restore one below."):sync.state.recovery_hold?qsTranslate("Spectrum", "Recovery hold — restore before enabling sync."):!sync.state.cloud_enabled?qsTranslate("Spectrum", "Local only"):!sync.state.auto_sync?qsTranslate("Spectrum", "Automatic sync paused"):sync.state.error?qsTranslate("Spectrum", "Sync needs attention"):qsTranslate("Spectrum", "Automatic sync enabled")}
-        Flow {
-            Layout.fillWidth:true;spacing:8
-            Button {objectName:"questline-sync-cloud";label:sync.state.cloud_enabled?qsTranslate("Spectrum", "Cloud Sync: On"):qsTranslate("Spectrum", "Cloud Sync: Off");onClicked:sync.run("set_cloud_sync",{enabled:!sync.state.cloud_enabled})}
-            Button {objectName:"questline-sync-auto";label:sync.state.auto_sync?qsTranslate("Spectrum", "Auto Sync: On"):qsTranslate("Spectrum", "Auto Sync: Off");enabled:sync.canAct && !!sync.state.available && !sync.state.recovery_hold;onClicked:sync.run("set_auto_sync",{enabled:!sync.state.auto_sync})}
-            Button {objectName:"questline-sync-now";label:qsTranslate("Spectrum", "Sync Now");enabled:sync.canAct && !!sync.state.available && !!sync.state.cloud_enabled && !sync.state.recovery_hold;onClicked:sync.run("sync_now")}
-            Button {label:qsTranslate("Spectrum", "Refresh");enabled:!sync.busy;onClicked:sync.run("status")}
-        }
-        Label {
-            visible:!!sync.state.recovery_hold
-            text:qsTranslate("Spectrum", "Sync is paused to protect a copied, imported, or recovered profile. Turning Cloud Sync on does not clear this hold. Close the Questline terminal, then preview Restore cloud backup below. If this PC has changes that are missing on your other PC, export this profile first. Check the restore preview before confirming; restoring replaces this PC's local profile. After restoring, review your data and enable Auto Sync.")
-            color:sync.theme.colors.accent
-        }
-        Label {text:(sync.state.queued||0)+qsTranslate("Spectrum", " pending · ")+(sync.state.deferred||0)+qsTranslate("Spectrum", " waiting · ")+(sync.state.quarantined||0)+qsTranslate("Spectrum", " quarantined")}
-        Label {text:qsTranslate("Spectrum", "Last successful sync: ")+(sync.state.last_success?new Date(sync.state.last_success).toLocaleString():qsTranslate("Spectrum", "Not recorded"))}
-        Label {text:qsTranslate("Spectrum", "Background service: ")+((sync.state.service||{}).active||qsTranslate("Spectrum", "Checking…"))+" · "+((sync.state.service||{}).enabled||"")}
-        Label {visible:!!sync.state.error;text:qsTranslate("Spectrum", sync.state.error||"");color:sync.theme.colors.accent}
-        Label {text:qsTranslate("Spectrum", "Disabling Auto Sync keeps changes saved locally. Sync Now still works when Cloud Sync is enabled.");color:sync.theme.colors.muted}
-        Label {text:qsTranslate("Spectrum", "Backups and export");font.bold:true}
-        Flow {
-            Layout.fillWidth:true;spacing:8
-            Button {objectName:"questline-sync-export";label:qsTranslate("Spectrum", "Export profile");enabled:sync.canAct && !!sync.state.available;onClicked:{sync.transferCode="";sync.run("export_profile");}}
-            Button {objectName:"questline-sync-backup";label:qsTranslate("Spectrum", "Create backup");enabled:sync.canAct && !!sync.state.available;onClicked:sync.run("backup")}
-            Button {objectName:"questline-sync-restore-backup";label:qsTranslate("Spectrum", "Restore file…");onClicked:sync.run("restore_backup")}
-            Button {objectName:"questline-sync-restore-cloud";label:qsTranslate("Spectrum", "Restore cloud backup…");enabled:sync.canAct && !!sync.state.available && !!sync.state.cloud_enabled;onClicked:sync.run("restore_cloud")}
-            Button {objectName:"questline-sync-prune";label:qsTranslate("Spectrum", "Prune tasks…");enabled:sync.canAct && !!sync.state.available;onClicked:sync.run("prune_tasks",{days:30})}
-        }
-        Label {text:qsTranslate("Spectrum", "Exports save directly to your Downloads folder. Backups save locally and also upload an encrypted cloud copy when Cloud Sync is on. Pruning previews private completed quests older than 30 days.");color:sync.theme.colors.muted}
+        Label {objectName:"questline-sync-status";visible:!sync.setup || sync.state.account===undefined;text:sync.busy?(sync.preview?qsTranslate("Spectrum", "Waiting for confirmation"):qsTranslate("Spectrum", "Operation in progress…")):sync.state.account===undefined?qsTranslate("Spectrum", "Sync status is unavailable"):!sync.state.available?qsTranslate("Spectrum", "No local profile — restore one below."):sync.state.recovery_hold?qsTranslate("Spectrum", "Recovery hold — restore before enabling sync."):!sync.state.cloud_enabled?qsTranslate("Spectrum", "Local only"):!sync.state.auto_sync?qsTranslate("Spectrum", "Automatic sync paused"):sync.state.error?qsTranslate("Spectrum", "Sync needs attention"):qsTranslate("Spectrum", "Automatic sync enabled")}
         ColumnLayout {
-            visible:sync.transferCode.length>0;Layout.fillWidth:true
-            Label {text:qsTranslate("Spectrum", "Private Transfer Code — grants access to your profile. Copy it only to a trusted PC.");color:sync.theme.colors.accent}
-            Field {Layout.fillWidth:true;readOnly:true;text:sync.transferCode;selectByMouse:true;font.family:sync.theme.fontFamily}
-            Button {objectName:"questline-sync-copy-transfer";label:qsTranslate("Spectrum", "Copy Transfer Code");onClicked:sync.run("copy_transfer",{transfer_code:sync.transferCode})}
+            objectName:"questline-sync-controls"
+            visible:!sync.setup
+            Layout.fillWidth:true
+            spacing:body.spacing
+            Flow {
+                Layout.fillWidth:true;spacing:8
+                Button {objectName:"questline-sync-cloud";label:sync.state.cloud_enabled?qsTranslate("Spectrum", "Cloud Sync: On"):qsTranslate("Spectrum", "Cloud Sync: Off");onClicked:sync.run("set_cloud_sync",{enabled:!sync.state.cloud_enabled})}
+                Button {objectName:"questline-sync-auto";label:sync.state.auto_sync?qsTranslate("Spectrum", "Auto Sync: On"):qsTranslate("Spectrum", "Auto Sync: Off");enabled:sync.canAct && !!sync.state.available && !sync.state.recovery_hold;onClicked:sync.run("set_auto_sync",{enabled:!sync.state.auto_sync})}
+                Button {objectName:"questline-sync-now";label:qsTranslate("Spectrum", "Sync Now");enabled:sync.canAct && !!sync.state.available && !!sync.state.cloud_enabled && !sync.state.recovery_hold;onClicked:sync.run("sync_now")}
+                Button {label:qsTranslate("Spectrum", "Refresh");enabled:!sync.busy;onClicked:sync.run("status")}
+            }
+            Label {
+                visible:!!sync.state.recovery_hold
+                text:qsTranslate("Spectrum", "Sync is paused to protect a copied, imported, or recovered profile. Turning Cloud Sync on does not clear this hold. Close the Questline terminal, then preview Restore cloud backup below. If this PC has changes that are missing on your other PC, export this profile first. Check the restore preview before confirming; restoring replaces this PC's local profile. After restoring, review your data and enable Auto Sync.")
+                color:sync.theme.colors.accent
+            }
+            Label {text:(sync.state.queued||0)+qsTranslate("Spectrum", " pending · ")+(sync.state.deferred||0)+qsTranslate("Spectrum", " waiting · ")+(sync.state.quarantined||0)+qsTranslate("Spectrum", " quarantined")}
+            Label {text:qsTranslate("Spectrum", "Last successful sync: ")+(sync.state.last_success?new Date(sync.state.last_success).toLocaleString():qsTranslate("Spectrum", "Not recorded"))}
+            Label {text:qsTranslate("Spectrum", "Background service: ")+((sync.state.service||{}).active||qsTranslate("Spectrum", "Checking…"))+" · "+((sync.state.service||{}).enabled||"")}
+            Label {visible:!!sync.state.error;text:qsTranslate("Spectrum", sync.state.error||"");color:sync.theme.colors.accent}
+            Label {text:qsTranslate("Spectrum", "Disabling Auto Sync keeps changes saved locally. Sync Now still works when Cloud Sync is enabled.");color:sync.theme.colors.muted}
+            Label {text:qsTranslate("Spectrum", "Backups and export");font.bold:true}
+            Flow {
+                Layout.fillWidth:true;spacing:8
+                Button {objectName:"questline-sync-export";label:qsTranslate("Spectrum", "Export profile");enabled:sync.canAct && !!sync.state.available;onClicked:{sync.transferCode="";sync.run("export_profile");}}
+                Button {objectName:"questline-sync-backup";label:qsTranslate("Spectrum", "Create backup");enabled:sync.canAct && !!sync.state.available;onClicked:sync.run("backup")}
+                Button {objectName:"questline-sync-restore-backup";label:qsTranslate("Spectrum", "Restore file…");onClicked:sync.run("restore_backup")}
+                Button {objectName:"questline-sync-restore-cloud";label:qsTranslate("Spectrum", "Restore cloud backup…");enabled:sync.canAct && !!sync.state.available && !!sync.state.cloud_enabled;onClicked:sync.run("restore_cloud")}
+                Button {objectName:"questline-sync-prune";label:qsTranslate("Spectrum", "Prune tasks…");enabled:sync.canAct && !!sync.state.available;onClicked:sync.run("prune_tasks",{days:30})}
+            }
+            Label {text:qsTranslate("Spectrum", "Exports save directly to your Downloads folder. Backups save locally and also upload an encrypted cloud copy when Cloud Sync is on. Pruning previews private completed quests older than 30 days.");color:sync.theme.colors.muted}
+            ColumnLayout {
+                visible:sync.transferCode.length>0;Layout.fillWidth:true
+                Label {text:qsTranslate("Spectrum", "Private Transfer Code — grants access to your profile. Copy it only to a trusted PC.");color:sync.theme.colors.accent}
+                Field {Layout.fillWidth:true;readOnly:true;text:sync.transferCode;selectByMouse:true;font.family:sync.theme.fontFamily}
+                Button {objectName:"questline-sync-copy-transfer";label:qsTranslate("Spectrum", "Copy Transfer Code");onClicked:sync.run("copy_transfer",{transfer_code:sync.transferCode})}
+            }
         }
-        Label {text:qsTranslate("Spectrum", "Restore identity");font.bold:true}
+        Label {visible:!sync.setup;text:qsTranslate("Spectrum", "Restore identity");font.bold:true}
         Field {
             id:identityInput
             objectName:"questline-sync-transfer-input"
@@ -186,11 +196,27 @@ Flickable {
             placeholderText:qsTranslate("Spectrum", "Paste a private Transfer Code")
             echoMode:TextInput.Password
             selectByMouse:true
-            enabled:!sync.busy
+            enabled:!sync.operationVisible
+            visible:!sync.setup || !sync.operationVisible
             font.family:sync.theme.fontFamily
+            onAccepted:if(restoreIdentity.enabled)restoreIdentity.clicked()
         }
-        Button {objectName:"questline-sync-restore-identity";label:qsTranslate("Spectrum", "Preview identity restore");enabled:sync.canAct && identityInput.text.trim().length>0 && !!sync.state.cloud_enabled;onClicked:sync.run("restore_identity",{transfer_code:identityInput.text})}
-        Label {text:qsTranslate("Spectrum", "Restore operations replace this PC's local profile after a preview and confirmation. Close the Questline terminal first. The current profile and widget drafts are backed up; Auto Sync remains off after restoring.");color:sync.theme.colors.muted}
+        Flow {
+            Layout.fillWidth:true;spacing:8
+            visible:!sync.setup || !sync.operationVisible
+            Button {
+                id:restoreIdentity
+                objectName:"questline-sync-restore-identity"
+                label:sync.setup?qsTranslate("Spectrum", "Continue"):qsTranslate("Spectrum", "Preview identity restore")
+                backgroundColor:sync.setup?sync.theme.colors.accent:sync.theme.colors.surface_alt
+                foregroundColor:sync.setup?sync.theme.colors.background:sync.theme.colors.foreground
+                enabled:sync.canAct && identityInput.text.trim().length>0 && !!sync.state.cloud_enabled
+                onClicked:sync.run("restore_identity",{transfer_code:identityInput.text.trim()})
+            }
+            Button {objectName:"questline-setup-restore-file";visible:sync.setup;label:qsTranslate("Spectrum", "Restore file…");onClicked:sync.run("restore_backup")}
+            Button {objectName:"questline-setup-cloud";visible:sync.setup && sync.state.account!==undefined && !sync.state.cloud_enabled;label:qsTranslate("Spectrum", "Cloud Sync: Off");onClicked:sync.run("set_cloud_sync",{enabled:true})}
+        }
+        Label {visible:!sync.setup;text:qsTranslate("Spectrum", "Restore operations replace this PC's local profile after a preview and confirmation. Close the Questline terminal first. The current profile and widget drafts are backed up; Auto Sync remains off after restoring.");color:sync.theme.colors.muted}
         Rectangle {
             id:confirmationCard
             visible:sync.preview!==null
@@ -210,7 +236,7 @@ Flickable {
         }
         Label {objectName:"questline-sync-message";visible:sync.message.length>0;text:qsTranslate("Spectrum", sync.message)}
         Label {objectName:"questline-sync-error";visible:sync.error.length>0;text:qsTranslate("Spectrum", sync.error);color:sync.theme.colors.accent}
-        Label {text:qsTranslate("Spectrum", "Devices");font.bold:true}
-        Repeater {model:sync.state.devices||[];delegate:Label {required property var modelData;text:modelData.name+" · "+(modelData.last_sync?new Date(modelData.last_sync).toLocaleString():qsTranslate("Spectrum", "No sync recorded"))}}
+        Label {visible:!sync.setup;text:qsTranslate("Spectrum", "Devices");font.bold:true}
+        Repeater {model:sync.setup?[]:sync.state.devices||[];delegate:Label {required property var modelData;text:modelData.name+" · "+(modelData.last_sync?new Date(modelData.last_sync).toLocaleString():qsTranslate("Spectrum", "No sync recorded"))}}
     }
 }

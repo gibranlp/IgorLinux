@@ -207,6 +207,8 @@ Game compatibility depends on drivers, Proton, and anti-cheat support. Calling e
 | `Super + Arrow` | Focus a window |
 | `Super + Shift + Arrow` | Move a window |
 | `Super + U` | Updates |
+| Four-finger swipe left / right | Next / previous workspace (multi-touch touchpads) |
+| Three-finger swipe left / right | Next / previous window in the Scrolling layout (multi-touch touchpads) |
 
 [Download the printable A3 shortcut poster](https://igor.gibranlp.dev/assets/igor-linux-shortcuts-a3-en.pdf). Even the Planning Council allows open-book quests.
 

@@ -2,3 +2,6 @@
 broadcom-wl-dkms
 linux-zen-headers
 linux-lts-headers
+# La HD 4000 decodifica H.264 con el controlador i965; el paquete vlc ya no trae el complemento de FFmpeg.
+libva-intel-driver
+vlc-plugin-ffmpeg

@@ -11,6 +11,8 @@ ColumnLayout {
     property var appointments: []
     property var evolution: null
     property Item eventEditorHost: parent
+    // En pantallas bajas la agenda va a la derecha del mes en lugar de debajo.
+    property bool wide: false
     property bool sourcesExpanded: false
     property bool linksExpanded: false
     signal eventRequested(var event)
@@ -575,225 +577,247 @@ ColumnLayout {
         font { family:calendar.theme.fontFamily; pixelSize:calendar.theme.fontSize - 2 }
     }
 
-    Rectangle {
+    GridLayout {
         Layout.fillWidth: true
-        implicitHeight: monthContent.implicitHeight + 32
-        radius: 18
-        color: calendar.theme.colors.surface_alt
-        ColumnLayout {
-            id: monthContent
-            anchors { fill: parent; margins: 16 }
-            spacing: 10
-            RowLayout {
-                Layout.fillWidth: true
-                Text {
+        columns: calendar.wide ? 2 : 1
+        columnSpacing: 20
+        rowSpacing: calendar.spacing
+
+        Rectangle {
+            objectName: "calendar-month"
+            Layout.fillWidth: true
+            Layout.preferredWidth: 3
+            Layout.alignment: Qt.AlignTop
+            implicitHeight: monthContent.implicitHeight + 32
+            radius: 18
+            color: calendar.theme.colors.surface_alt
+            ColumnLayout {
+                id: monthContent
+                anchors { fill: parent; margins: 16 }
+                spacing: 10
+                RowLayout {
                     Layout.fillWidth: true
-                    text: Qt.formatDate(calendar.month, "MMMM yyyy")
-                    color: calendar.theme.colors.foreground
-                    font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize + 3; bold: true }
-                }
-                ShellButton {
-                    objectName: "calendar-today"
-                    label: qsTranslate("Spectrum", "Today")
-                    fontFamily: calendar.theme.fontFamily
-                    fontSize: calendar.theme.fontSize - 1
-                    backgroundColor: calendar.theme.colors.surface
-                    foregroundColor: calendar.theme.colors.foreground
-                    onClicked: calendar.showToday()
-                }
-                Repeater {
-                    model: [-1, 1]
+                    Text {
+                        Layout.fillWidth: true
+                        text: Qt.formatDate(calendar.month, "MMMM yyyy")
+                        color: calendar.theme.colors.foreground
+                        font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize + 3; bold: true }
+                    }
                     ShellButton {
-                        required property int modelData
-                        objectName: modelData < 0 ? "calendar-previous" : "calendar-next"
-                        label: modelData < 0 ? "‹" : "›"
+                        objectName: "calendar-today"
+                        label: qsTranslate("Spectrum", "Today")
                         fontFamily: calendar.theme.fontFamily
-                        fontSize: calendar.theme.fontSize + 2
+                        fontSize: calendar.theme.fontSize - 1
                         backgroundColor: calendar.theme.colors.surface
                         foregroundColor: calendar.theme.colors.foreground
-                        onClicked: calendar.changeMonth(modelData)
+                        onClicked: calendar.showToday()
                     }
-                }
-            }
-            GridLayout {
-                Layout.fillWidth: true
-                columns: 7
-                rowSpacing: 5
-                columnSpacing: 5
-                Repeater {
-                    model: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-                    Text {
-                        required property string modelData
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        text: qsTranslate("Calendar", modelData)
-                        color: calendar.theme.colors.muted
-                        font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize - 2 }
-                    }
-                }
-                Repeater {
-                    model: 42
-                    Rectangle {
-                        id: cell
-                        required property int index
-                        readonly property int day: index - calendar.offset + 1
-                        readonly property bool valid: day > 0 && day <= calendar.daysInMonth
-                        readonly property string key: valid ? calendar.dateKey(new Date(calendar.month.getFullYear(), calendar.month.getMonth(), day, 12)) : ""
-                        readonly property int count: calendar.entries.filter(item => item.date === key).length
-                        readonly property bool selected: valid && key === calendar.selectedDate
-                        readonly property bool isToday: valid && key === calendar.dateKey(calendar.today)
-                        readonly property var markerColors: calendar.dayColors(key)
-                        readonly property color markerColor: markerColors.length ? markerColors[0] : calendar.theme.colors.accent
-                        objectName: "calendar-day-" + key
-                        Layout.fillWidth: true
-                        implicitHeight: Math.max(40, calendar.theme.fontSize + 26)
-                        radius: 9
-                        color: selected ? Qt.alpha(markerColor, 0.3) : count ? Qt.alpha(markerColor, 0.12) : "transparent"
-                        border.width: selected || isToday ? 1 : 0
-                        border.color: selected ? markerColor : calendar.theme.colors.accent
-                        Accessible.role: Accessible.Button
-                        Accessible.name: key + (count ? ", " + count + " due" : "")
-                        Accessible.onPressAction: if (valid) calendar.selectedDate = key
-                        Text {
-                            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 5 }
-                            text: cell.valid ? String(cell.day) : ""
-                            color: cell.count ? cell.markerColor : calendar.theme.colors.foreground
-                            font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize + 1; bold: cell.isToday || cell.count > 0 }
+                    Repeater {
+                        model: [-1, 1]
+                        ShellButton {
+                            required property int modelData
+                            objectName: modelData < 0 ? "calendar-previous" : "calendar-next"
+                            label: modelData < 0 ? "‹" : "›"
+                            fontFamily: calendar.theme.fontFamily
+                            fontSize: calendar.theme.fontSize + 2
+                            backgroundColor: calendar.theme.colors.surface
+                            foregroundColor: calendar.theme.colors.foreground
+                            onClicked: calendar.changeMonth(modelData)
                         }
-                        Row {
-                            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 5 }
-                            spacing: 3
-                            Repeater {
-                                model: cell.markerColors
-                                Rectangle {
-                                    required property string modelData
-                                    width: 5
-                                    height: 4
-                                    radius: 2
-                                    color: modelData
+                    }
+                }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 7
+                    rowSpacing: 5
+                    columnSpacing: 5
+                    Repeater {
+                        model: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+                        Text {
+                            required property string modelData
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: qsTranslate("Calendar", modelData)
+                            color: calendar.theme.colors.muted
+                            font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize - 2 }
+                        }
+                    }
+                    Repeater {
+                        model: 42
+                        Rectangle {
+                            id: cell
+                            required property int index
+                            readonly property int day: index - calendar.offset + 1
+                            readonly property bool valid: day > 0 && day <= calendar.daysInMonth
+                            readonly property string key: valid ? calendar.dateKey(new Date(calendar.month.getFullYear(), calendar.month.getMonth(), day, 12)) : ""
+                            readonly property int count: calendar.entries.filter(item => item.date === key).length
+                            readonly property bool selected: valid && key === calendar.selectedDate
+                            readonly property bool isToday: valid && key === calendar.dateKey(calendar.today)
+                            readonly property var markerColors: calendar.dayColors(key)
+                            readonly property color markerColor: markerColors.length ? markerColors[0] : calendar.theme.colors.accent
+                            objectName: "calendar-day-" + key
+                            Layout.fillWidth: true
+                            implicitHeight: Math.max(40, calendar.theme.fontSize + 26)
+                            radius: 9
+                            color: selected ? Qt.alpha(markerColor, 0.3) : count ? Qt.alpha(markerColor, 0.12) : "transparent"
+                            border.width: selected || isToday ? 1 : 0
+                            border.color: selected ? markerColor : calendar.theme.colors.accent
+                            Accessible.role: Accessible.Button
+                            Accessible.name: key + (count ? ", " + count + " due" : "")
+                            Accessible.onPressAction: if (valid) calendar.selectedDate = key
+                            Text {
+                                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 5 }
+                                text: cell.valid ? String(cell.day) : ""
+                                color: cell.count ? cell.markerColor : calendar.theme.colors.foreground
+                                font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize + 1; bold: cell.isToday || cell.count > 0 }
+                            }
+                            Row {
+                                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 5 }
+                                spacing: 3
+                                Repeater {
+                                    model: cell.markerColors
+                                    Rectangle {
+                                        required property string modelData
+                                        width: 5
+                                        height: 4
+                                        radius: 2
+                                        color: modelData
+                                    }
+                                }
+                            }
+                            KeyboardAction {
+                                anchors.fill: parent
+                                enabled: cell.valid
+                                acceptedButtons: calendar.evolution ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
+                                cursorShape: Qt.PointingHandCursor
+                                onActivated: button => {
+                                    if (button === Qt.RightButton) calendar.openEventEditor(cell.key);
+                                    else calendar.selectedDate = cell.key;
                                 }
                             }
                         }
-                        KeyboardAction {
-                            anchors.fill: parent
-                            enabled: cell.valid
-                            acceptedButtons: calendar.evolution ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
-                            cursorShape: Qt.PointingHandCursor
-                            onActivated: button => {
-                                if (button === Qt.RightButton) calendar.openEventEditor(cell.key);
-                                else calendar.selectedDate = cell.key;
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 14
+                    Repeater {
+                        model: [{label: qsTranslate("Spectrum", "Later"), color: calendar.theme.colors.accent},
+                            {label: qsTranslate("Spectrum", "Within 3 days"), color: calendar.theme.colors.accent_alt || calendar.theme.colors.foreground},
+                            {label: qsTranslate("Spectrum", "Today / overdue"), color: calendar.theme.colors.accent_alt || calendar.theme.colors.foreground}]
+                        RowLayout {
+                            required property var modelData
+                            spacing: 5
+                            Rectangle { width: 5; height: 5; radius: 3; color: modelData.color }
+                            Text {
+                                text: modelData.label
+                                color: calendar.theme.colors.muted
+                                font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize - 3 }
                             }
                         }
                     }
+                    Item { Layout.fillWidth: true }
                 }
             }
-            RowLayout {
+        }
+
+        ColumnLayout {
+            objectName: "calendar-day-details"
+            Layout.fillWidth: true
+            Layout.fillHeight: calendar.wide
+            Layout.preferredWidth: 2
+            Layout.alignment: Qt.AlignTop
+            spacing: calendar.spacing
+
+            Text {
                 Layout.fillWidth: true
-                spacing: 14
-                Repeater {
-                    model: [{label: qsTranslate("Spectrum", "Later"), color: calendar.theme.colors.accent},
-                        {label: qsTranslate("Spectrum", "Within 3 days"), color: calendar.theme.colors.accent_alt || calendar.theme.colors.foreground},
-                        {label: qsTranslate("Spectrum", "Today / overdue"), color: calendar.theme.colors.accent_alt || calendar.theme.colors.foreground}]
+                text: Qt.formatDate(new Date(Number(calendar.selectedDate.slice(0, 4)), Number(calendar.selectedDate.slice(5, 7)) - 1, Number(calendar.selectedDate.slice(8, 10)), 12), "dddd, d MMMM")
+                    + (calendar.selectedEntries.length ? " · " + calendar.selectedEntries.length + (calendar.evolution ? qsTranslate("Spectrum", " items") : qsTranslate("Spectrum", " due")) : "")
+                color: calendar.theme.colors.foreground
+                wrapMode: Text.WordWrap
+                font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize; bold: true }
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: calendar.selectedEntries.length === 0
+                text: calendar.evolution ? qsTranslate("Spectrum", "No appointments or deadlines on this day.") : !calendar.loaded ? qsTranslate("Spectrum", "Loading due dates…") : !calendar.questline.available
+                    ? (calendar.questline.error ? qsTranslate("Spectrum", "Could not load Questline due dates.") : qsTranslate("Spectrum", "Questline due dates are unavailable."))
+                    : calendar.evolution ? qsTranslate("Spectrum", "No appointments or deadlines on this day.") : qsTranslate("Spectrum", "No tasks or steps due on this day.")
+                color: calendar.theme.colors.muted
+                wrapMode: Text.WordWrap
+                font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize - 1 }
+            }
+            ListView {
+                id: agenda
+                objectName: "calendar-agenda"
+                Layout.fillWidth: true
+                // A lo ancho llena la altura del mes y se desplaza por dentro.
+                Layout.fillHeight: calendar.wide
+                Layout.preferredHeight: calendar.wide ? 0 : Math.min(contentHeight, 180)
+                visible: count > 0
+                clip: true
+                spacing: 5
+                boundsBehavior: Flickable.StopAtBounds
+                model: calendar.selectedEntries
+                delegate: Rectangle {
+                    id: entry
+                    required property var modelData
+                    width: agenda.width
+                    implicitHeight: agendaText.implicitHeight + 18
+                    radius: 10
+                    color: calendar.theme.colors.surface_alt
                     RowLayout {
-                        required property var modelData
-                        spacing: 5
-                        Rectangle { width: 5; height: 5; radius: 3; color: modelData.color }
-                        Text {
-                            text: modelData.label
-                            color: calendar.theme.colors.muted
-                            font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize - 3 }
+                        anchors { fill: parent; margins: 9 }
+                        z: 1
+                        spacing: 10
+                        Rectangle { width: 4; Layout.fillHeight: true; radius: 2; color: calendar.entryColor(modelData) }
+                        ColumnLayout {
+                            id: agendaText
+                            Layout.fillWidth: true
+                            spacing: 3
+                            Text {
+                                Layout.fillWidth: true
+                                text: (modelData.kind === "event" ? calendar.wide ? "" : qsTranslate("Spectrum", "Appointment · ") : modelData.stepId ? qsTranslate("Spectrum", "Step · ") : qsTranslate("Spectrum", "Task · ")) + modelData.title
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: calendar.theme.colors.foreground
+                                font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize; bold: true }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: modelData.kind === "event" ? [calendar.eventTime(modelData),modelData.calendar,modelData.location].filter(Boolean).join(" · ") : modelData.context
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: calendar.theme.colors.muted
+                                font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize - 2 }
+                            }
+                        }
+                        ShellButton {
+                            objectName: "calendar-edit-event"
+                            visible: entry.modelData.kind === "event" && calendar.evolution !== null
+                            enabled: calendar.evolution !== null && !calendar.evolution.busy
+                            label: qsTranslate("Spectrum", "Edit")
+                            fontFamily: calendar.theme.fontFamily
+                            fontSize: calendar.theme.fontSize - 1
+                            backgroundColor: calendar.theme.colors.surface
+                            foregroundColor: calendar.theme.colors.foreground
+                            onClicked: calendar.evolution.editEvent(entry.modelData)
+                        }
+                        Text { text: "›"; color: calendar.theme.colors.muted; font.pixelSize: calendar.theme.fontSize + 4 }
+                    }
+                    KeyboardAction {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        acceptedButtons: entry.modelData.kind === "event" ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
+                        onActivated: button => {
+                            if (entry.modelData.kind !== "event") calendar.itemRequested(entry.modelData.taskId, entry.modelData.stepId);
+                            else if (button === Qt.RightButton || !calendar.evolution) calendar.eventRequested(entry.modelData);
+                            else calendar.evolution.editEvent(entry.modelData);
                         }
                     }
                 }
-                Item { Layout.fillWidth: true }
             }
-        }
-    }
-
-    Text {
-        Layout.fillWidth: true
-        text: Qt.formatDate(new Date(Number(calendar.selectedDate.slice(0, 4)), Number(calendar.selectedDate.slice(5, 7)) - 1, Number(calendar.selectedDate.slice(8, 10)), 12), "dddd, d MMMM")
-            + (calendar.selectedEntries.length ? " · " + calendar.selectedEntries.length + (calendar.evolution ? qsTranslate("Spectrum", " items") : qsTranslate("Spectrum", " due")) : "")
-        color: calendar.theme.colors.foreground
-        wrapMode: Text.WordWrap
-        font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize; bold: true }
-    }
-    Text {
-        Layout.fillWidth: true
-        visible: calendar.selectedEntries.length === 0
-        text: calendar.evolution ? qsTranslate("Spectrum", "No appointments or deadlines on this day.") : !calendar.loaded ? qsTranslate("Spectrum", "Loading due dates…") : !calendar.questline.available
-            ? (calendar.questline.error ? qsTranslate("Spectrum", "Could not load Questline due dates.") : qsTranslate("Spectrum", "Questline due dates are unavailable."))
-            : calendar.evolution ? qsTranslate("Spectrum", "No appointments or deadlines on this day.") : qsTranslate("Spectrum", "No tasks or steps due on this day.")
-        color: calendar.theme.colors.muted
-        wrapMode: Text.WordWrap
-        font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize - 1 }
-    }
-    ListView {
-        id: agenda
-        objectName: "calendar-agenda"
-        Layout.fillWidth: true
-        Layout.preferredHeight: Math.min(contentHeight, 180)
-        visible: count > 0
-        clip: true
-        spacing: 5
-        boundsBehavior: Flickable.StopAtBounds
-        model: calendar.selectedEntries
-        delegate: Rectangle {
-            id: entry
-            required property var modelData
-            width: agenda.width
-            implicitHeight: agendaText.implicitHeight + 18
-            radius: 10
-            color: calendar.theme.colors.surface_alt
-            RowLayout {
-                anchors { fill: parent; margins: 9 }
-                z: 1
-                spacing: 10
-                Rectangle { width: 4; Layout.fillHeight: true; radius: 2; color: calendar.entryColor(modelData) }
-                ColumnLayout {
-                    id: agendaText
-                    Layout.fillWidth: true
-                    spacing: 3
-                    Text {
-                        Layout.fillWidth: true
-                        text: (modelData.kind === "event" ? qsTranslate("Spectrum", "Appointment · ") : modelData.stepId ? qsTranslate("Spectrum", "Step · ") : qsTranslate("Spectrum", "Task · ")) + modelData.title
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        color: calendar.theme.colors.foreground
-                        font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize; bold: true }
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        text: modelData.kind === "event" ? [calendar.eventTime(modelData),modelData.calendar,modelData.location].filter(Boolean).join(" · ") : modelData.context
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        color: calendar.theme.colors.muted
-                        font { family: calendar.theme.fontFamily; pixelSize: calendar.theme.fontSize - 2 }
-                    }
-                }
-                ShellButton {
-                    objectName: "calendar-edit-event"
-                    visible: entry.modelData.kind === "event" && calendar.evolution !== null
-                    enabled: calendar.evolution !== null && !calendar.evolution.busy
-                    label: qsTranslate("Spectrum", "Edit")
-                    fontFamily: calendar.theme.fontFamily
-                    fontSize: calendar.theme.fontSize - 1
-                    backgroundColor: calendar.theme.colors.surface
-                    foregroundColor: calendar.theme.colors.foreground
-                    onClicked: calendar.evolution.editEvent(entry.modelData)
-                }
-                Text { text: "›"; color: calendar.theme.colors.muted; font.pixelSize: calendar.theme.fontSize + 4 }
-            }
-            KeyboardAction {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                acceptedButtons: entry.modelData.kind === "event" ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
-                onActivated: button => {
-                    if (entry.modelData.kind !== "event") calendar.itemRequested(entry.modelData.taskId, entry.modelData.stepId);
-                    else if (button === Qt.RightButton || !calendar.evolution) calendar.eventRequested(entry.modelData);
-                    else calendar.evolution.editEvent(entry.modelData);
-                }
-            }
+            Item { visible: calendar.wide && agenda.count === 0; Layout.fillHeight: true }
         }
     }
 }

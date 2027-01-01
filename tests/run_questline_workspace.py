@@ -51,6 +51,7 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
     source=panel.read_text().replace('PanelWindow {','FloatingWindow {\n    implicitWidth:1280;implicitHeight:900',1)
     for line in ['    WlrLayershell.keyboardFocus: panelFocus.mode\n','    exclusionMode: ExclusionMode.Ignore\n','    WlrLayershell.layer: WlrLayer.Top\n','    WlrLayershell.namespace: "spectrum-widget-utilitypanel"\n','    anchors { top: true; bottom: true; left: true; right: true }\n']:
         source=source.replace(line,'',1)
+    source=source.replace('    WlrLayershell.layer: choosingFile ? WlrLayer.Bottom : WlrLayer.Top\n','',1)
     panel.write_text(source)
     calculator=directory/'configs/spectrum-shell/CalculatorPanel.qml'
     source=calculator.read_text().replace('PanelWindow {','FloatingWindow {\n    implicitWidth:1280;implicitHeight:900',1)

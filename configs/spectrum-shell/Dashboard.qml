@@ -17,6 +17,8 @@ PanelWindow {
     required property var media
     property int topInset: 34
     property int leftInset: 0
+    // Las pantallas bajas (1366×768 y parecidas) reparten el contenido a lo ancho.
+    readonly property bool wide: !!targetScreen && targetScreen.height < 900 && targetScreen.width - leftInset >= 1100
     property bool expanded: false
     property string currentTime: Qt.formatDateTime(new Date(), "HH:mm")
     property string currentDate: Qt.formatDateTime(new Date(), "ddd, d MMMM")
@@ -103,7 +105,7 @@ PanelWindow {
         undockedAttachTop: true
         topAttachmentHeight: dashboard.theme.barStyle === "islands" && dashboard.theme.barPosition === "top"
             ? Math.max(0, y - 8) : 0
-        undockedWidth: Math.min(680, dashboard.width - dashboard.leftInset - 32)
+        undockedWidth: Math.min(dashboard.wide ? 1060 : 680, dashboard.width - dashboard.leftInset - 32)
         undockedHeight: Math.min(content.implicitHeight + 48, dashboard.height - dashboard.topInset - 8)
         undockedX: (dashboard.width + dashboard.leftInset - rightInset - width) / 2
         undockedY: dashboard.topInset
@@ -127,10 +129,14 @@ PanelWindow {
             width: parent.width
             spacing: 14
 
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: 20
+                columns: dashboard.wide ? 3 : 2
+                columnSpacing: 20
+                rowSpacing: content.spacing
                 ColumnLayout {
+                    Layout.row: 0
+                    Layout.column: 0
                     Layout.preferredWidth: 270
                     Layout.maximumWidth: 270
                     Text {
@@ -152,7 +158,10 @@ PanelWindow {
                     }
                 }
                 Item {
-                    Layout.fillWidth: true
+                    Layout.row: 0
+                    Layout.column: dashboard.wide ? 2 : 1
+                    Layout.fillWidth: !dashboard.wide
+                    Layout.preferredWidth: dashboard.wide ? 270 : -1
                     Layout.preferredHeight: weatherContent.implicitHeight
                     ColumnLayout {
                         id: weatherContent
@@ -181,76 +190,78 @@ PanelWindow {
                     }
                 }
 
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 14
-                MediaArtwork {
-                    implicitWidth: 72
-                    implicitHeight: 72
-                    artUrl: dashboard.media.artUrl || ""
-                    vinyl: true
-                    spinning: !!dashboard.media.playing
-                    animationActive: dashboard.expanded
-                    backgroundColor: dashboard.theme.colors.surface_alt
-                    foregroundColor: ShellPalette.accent(dashboard.theme.colors, "media")
-                }
-                ColumnLayout {
+                RowLayout {
+                    Layout.row: dashboard.wide ? 0 : 1
+                    Layout.column: dashboard.wide ? 1 : 0
+                    Layout.columnSpan: dashboard.wide ? 1 : 2
                     Layout.fillWidth: true
-                    spacing: 6
-                    Item {
-                        id: mediaViewport
-                        Layout.fillWidth: true
-                        implicitHeight: mediaLabel.implicitHeight
-                        clip: true
-                        Text {
-                            id: mediaLabel
-                            text: dashboard.media.available ? dashboard.media.artist + " - " + dashboard.media.title : qsTranslate("Spectrum", "No media playing")
-                            color: dashboard.media.available ? ShellPalette.accent(dashboard.theme.colors, "media") : dashboard.theme.colors.muted
-                            font { family: dashboard.theme.fontFamily; pixelSize: dashboard.theme.fontSize }
-                        }
-                        SequentialAnimation {
-                            id: mediaMarquee
-                            running: dashboard.theme.animationsEnabled !== false && dashboard.expanded && dashboard.media.playing && mediaLabel.implicitWidth > mediaViewport.width
-                            loops: Animation.Infinite
-                            onRunningChanged: { if (!running) mediaLabel.x = 0; }
-                            PauseAnimation { duration: 1000 }
-                            NumberAnimation {
-                                target: mediaLabel
-                                property: "x"
-                                from: 0
-                                to: -Math.max(0, mediaLabel.implicitWidth - mediaViewport.width)
-                                duration: Math.max(2200, Math.round((mediaLabel.implicitWidth - mediaViewport.width) * 32))
-                            }
-                            PauseAnimation { duration: 1000 }
-                            NumberAnimation {
-                                target: mediaLabel
-                                property: "x"
-                                from: -Math.max(0, mediaLabel.implicitWidth - mediaViewport.width)
-                                to: 0
-                                duration: 400
-                            }
-                        }
+                    spacing: 14
+                    MediaArtwork {
+                        implicitWidth: 72
+                        implicitHeight: 72
+                        artUrl: dashboard.media.artUrl || ""
+                        vinyl: true
+                        spinning: !!dashboard.media.playing
+                        animationActive: dashboard.expanded
+                        backgroundColor: dashboard.theme.colors.surface_alt
+                        foregroundColor: ShellPalette.accent(dashboard.theme.colors, "media")
                     }
-                    RowLayout {
-                        Layout.alignment: Qt.AlignHCenter
+                    ColumnLayout {
+                        Layout.fillWidth: true
                         spacing: 6
-                        Repeater {
-                            model: [
-                                { label: "⏮", action: "mediaPrevious" },
-                                { label: dashboard.media.playing ? "⏸" : "⏵", action: "mediaToggle" },
-                                { label: "⏭", action: "mediaNext" }
-                            ]
-                            ShellButton {
-                                required property var modelData
-                                label: modelData.label
-                                enabled: dashboard.media.available
-                                fontFamily: dashboard.theme.fontFamily
-                                fontSize: dashboard.theme.fontSize + 2
-                                backgroundColor: dashboard.theme.colors.surface_alt
-                                foregroundColor: dashboard.theme.colors.foreground
-                                onClicked: dashboard.actionRequested(modelData.action)
+                        Item {
+                            id: mediaViewport
+                            Layout.fillWidth: true
+                            implicitHeight: mediaLabel.implicitHeight
+                            clip: true
+                            Text {
+                                id: mediaLabel
+                                text: dashboard.media.available ? dashboard.media.artist + " - " + dashboard.media.title : qsTranslate("Spectrum", "No media playing")
+                                color: dashboard.media.available ? ShellPalette.accent(dashboard.theme.colors, "media") : dashboard.theme.colors.muted
+                                font { family: dashboard.theme.fontFamily; pixelSize: dashboard.theme.fontSize }
+                            }
+                            SequentialAnimation {
+                                id: mediaMarquee
+                                running: dashboard.theme.animationsEnabled !== false && dashboard.expanded && dashboard.media.playing && mediaLabel.implicitWidth > mediaViewport.width
+                                loops: Animation.Infinite
+                                onRunningChanged: { if (!running) mediaLabel.x = 0; }
+                                PauseAnimation { duration: 1000 }
+                                NumberAnimation {
+                                    target: mediaLabel
+                                    property: "x"
+                                    from: 0
+                                    to: -Math.max(0, mediaLabel.implicitWidth - mediaViewport.width)
+                                    duration: Math.max(2200, Math.round((mediaLabel.implicitWidth - mediaViewport.width) * 32))
+                                }
+                                PauseAnimation { duration: 1000 }
+                                NumberAnimation {
+                                    target: mediaLabel
+                                    property: "x"
+                                    from: -Math.max(0, mediaLabel.implicitWidth - mediaViewport.width)
+                                    to: 0
+                                    duration: 400
+                                }
+                            }
+                        }
+                        RowLayout {
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 6
+                            Repeater {
+                                model: [
+                                    { label: "⏮", action: "mediaPrevious" },
+                                    { label: dashboard.media.playing ? "⏸" : "⏵", action: "mediaToggle" },
+                                    { label: "⏭", action: "mediaNext" }
+                                ]
+                                ShellButton {
+                                    required property var modelData
+                                    label: modelData.label
+                                    enabled: dashboard.media.available
+                                    fontFamily: dashboard.theme.fontFamily
+                                    fontSize: dashboard.theme.fontSize + 2
+                                    backgroundColor: dashboard.theme.colors.surface_alt
+                                    foregroundColor: dashboard.theme.colors.foreground
+                                    onClicked: dashboard.actionRequested(modelData.action)
+                                }
                             }
                         }
                     }
@@ -264,6 +275,7 @@ PanelWindow {
                 requested: dashboard.expanded
                 Layout.fillWidth: true
                 sourceComponent: QuestlineCalendar {
+                    wide: dashboard.wide
                     objectName: "dashboard-calendar"
                     theme: dashboard.theme
                     questline: dashboard.questline

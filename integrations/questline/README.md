@@ -173,3 +173,12 @@ The calendar bridge runs while Igor Shell is active. Linking copies new items
 and retains their identities across refreshes. Changes to existing titles,
 notes, and dates belong to the app where they were made. Unlinking stops new
 copies and keeps the events and tasks already created.
+
+## Long profile recovery (not built yet)
+
+`recovery-long-history.patch` applies to Questline 2.0.5, whose source matches the
+bundled engine. Transfer Code recovery stops only when the download no longer
+advances, instead of after 100 pages, and reports its progress to the widget. The
+Linux build targets baseline x86-64, because the published 2.0.5 binary crashes on
+processors without BMI1. The patch has not been compiled or tested: run the
+Questline tests before building a new engine bundle from it.

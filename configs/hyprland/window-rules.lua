@@ -39,6 +39,13 @@ hl.window_rule({ name = "spectrum-file-dialog-border", match = { title = fileDia
 -- propia ventana GTK no queda opaca se ve como un marco translucido y borroso enorme alrededor
 -- de un dialogo chico.
 hl.window_rule({ name = "spectrum-portal-file-chooser-blur", match = { class = "^(xdg-desktop-portal-gtk)$" }, no_blur = true })
+-- En pantallas pequeñas el selector abre más alto que el monitor y esconde Abrir y Cancelar.
+hl.window_rule({
+    name = "spectrum-portal-file-chooser-fit",
+    match = { class = "^(xdg-desktop-portal-gtk)$" },
+    size = { "min(window_w, monitor_w * 0.9)", "min(window_h, monitor_h * 0.8)" },
+    center = true,
+})
 hl.window_rule({
     name = "spectrum-file-tools-dialogs",
     match = { class = "^(zenity|org.gnome.Zenity)$", title = "^(SpectrumOS file tools|Destination folder)$" },

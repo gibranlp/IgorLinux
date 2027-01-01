@@ -6086,10 +6086,7 @@ msgstr ""
 
 #: configs/spectrum-shell/UtilityPanel.qml:1963
 msgctxt "Spectrum"
-msgid ""
-"On the old PC, use Sync → Export Profile and wait for the backup. Here, "
-"choose Continue the Adventure in Questline and paste its Transfer Code. Keep"
-" the code private."
+msgid "On the old PC, open Questline → Sync, choose Export profile, and wait for it to finish. Paste its Transfer Code here, or choose the exported file. Keep both private."
 msgstr ""
 
 #: configs/spectrum-shell/AndroidMirror.qml:305

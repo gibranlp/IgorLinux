@@ -3,7 +3,7 @@ import QtTest
 import "../../configs/spectrum-shell" as Shell
 
 Item {
-    width: 680
+    width: 1060
     height: 1000
     Shell.QuestlineCalendar {
         id: calendar
@@ -26,6 +26,7 @@ Item {
             calendar.selectedDate = "2026-10-18";
             calendar.loaded = true;
             calendar.width = 620;
+            calendar.wide = false;
             calendar.questline = {available: true, tasks: [
                 {id: "task", title: "Submit work", campaign: "Alpha", due_date: "2026-10-18"},
                 {id: "later", title: "Later work", due_date: "2026-11-01"},
@@ -104,6 +105,34 @@ Item {
             compare(Array.from(requested.signalArguments[0]),["task","step"]);
             calendar.questline={available:false};
             compare(calendar.entries.length,1);
+        }
+        function test_wide_layout_puts_the_day_beside_the_month() {
+            const month = findChild(calendar,"calendar-month");
+            const details = findChild(calendar,"calendar-day-details");
+            const agenda = findChild(calendar,"calendar-agenda");
+            verify(details.y >= month.y + month.height);
+            calendar.width = 1012;
+            calendar.wide = true;
+            calendar.questline = {available: true, tasks: Array.from({length: 30}, (_, i) => ({
+                id: "task-" + i, title: "Task " + i, due_date: "2026-10-18"}))};
+            tryCompare(agenda,"count",30);wait(50);
+            verify(details.x >= month.x + month.width);
+            compare(details.y,month.y);
+            compare(details.height,month.height);
+            verify(details.x + details.width <= calendar.width);
+            verify(agenda.height > 250);
+            verify(agenda.contentHeight > agenda.height);
+            verify(calendar.implicitHeight < 500);
+            mouseWheel(agenda,100,60,0,-120);wait(60);
+            verify(agenda.contentY > 0);
+            agenda.contentY = 0;
+            mouseClick(agenda.itemAtIndex(1));
+            compare(requested.count,1);
+            calendar.selectedDate = "2026-10-02";wait(50);
+            compare(agenda.visible,false);
+            compare(details.y,month.y);
+            calendar.wide = false;calendar.width = 620;wait(50);
+            verify(details.y >= month.y + month.height);
         }
         function test_busy_day_scrolls_and_narrow_calendar_fits() {
             calendar.width = 440;

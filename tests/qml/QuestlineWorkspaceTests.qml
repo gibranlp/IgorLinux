@@ -436,6 +436,57 @@ Scope {
                     open_tasks:1,completed_tasks:1,scroll_count:1,members:[{name:"Elena",role:role,identity:"key-elena",me:true,waiting:false},
                     {name:"Ravi",role:"Companion",identity:"key-ravi",me:false,waiting:false},waiting]}]});
         }
+        function budgeted() {
+            return Object.assign({}, panel.questline, {currencies:["USD","MXN","EUR"], budgets:{"campaign-a":{budget_minor:100000,currency_code:"USD"}},
+                categories:[{id:"food",campaign_id:"campaign-a",name:"Food",entry_type:"Expense",budget_minor:20000,spent_minor:25000},
+                            {id:"travel",campaign_id:"campaign-a",name:"Travel",entry_type:"Expense",budget_minor:0,spent_minor:0},
+                            {id:"salary",campaign_id:"campaign-a",name:"Salary",entry_type:"Income",budget_minor:0,spent_minor:0}],
+                entries:[{id:"lunch",title:"Lunch",campaign:"Alpha",campaign_id:"campaign-a",currency_code:"USD",entry_type:"Expense",status:"Paid",amount_minor:25000,category_id:"food"},
+                         {id:"idea",title:"Idea",campaign:"Alpha",campaign_id:"campaign-a",currency_code:"USD",entry_type:"Expense",status:"Planned",amount_minor:9000,category_id:"food"}]});
+        }
+        function test_budget_categories_and_currency() {
+            panel.questline = budgeted();
+            panel.switchQuestlineTab("Treasury"); panel.selectQuestlineProject("campaign-a"); wait(80);
+            verify(field("open-budget").label.endsWith("25%"));
+            press("open-budget"); wait(80);
+            verify(field("budget").visible && !field("edit-item").visible);
+            verify(!field("budget-save").enabled);
+            snapshot("budget");
+            field("budget-amount").text = "12x";
+            verify(!field("budget-save").enabled);
+            field("budget-amount").text = "1250.50";
+            press("budget-save"); finishAction();
+            panel.questline = budgeted(); wait(80);
+            compare(field("category-list").count, 2);
+            press("category-edit-food");
+            compare(field("category-amount-food").text, "200.00");
+            field("category-amount-food").text = "";
+            press("category-save-food"); finishAction();
+            panel.questline = budgeted(); wait(80);
+            field("category-type").activated(1); wait(50);
+            compare(field("category-list").count, 1);
+            verify(!field("category-edit-salary").visible);
+            field("category-name").text = "Lottery";
+            press("category-add"); finishAction();
+            panel.questline = budgeted(); wait(80);
+            field("currency").activated(1); wait(50);
+            snapshot("currency");
+            press("currency-save"); finishAction();
+            panel.questline = budgeted(); wait(50);
+            field("budget-amount").text = "77"; panel.selectQuestlineProject("campaign-b"); wait(50);
+            compare(field("budget-amount").text, "");
+            field("budget-amount").text = "50000000.10";
+            verify(field("budget-save").enabled);
+            compare(field("budget").amount("50000000.10"), 5000000010);
+            panel.selectQuestlineProject("campaign-a"); wait(50);
+            compare(field("budget-amount").text, "1000.00");
+            press("open-budget");
+            verify(!field("budget").visible);
+            panel.questline = Object.assign(budgeted(), team("Companion"), {currencies:["USD"]});
+            panel.questlineBudgetOpen = true; panel.selectQuestlineProject("shared"); wait(50);
+            verify(!field("budget-save").visible && !field("category-add").visible && !field("currency").visible);
+            panel.questlineBudgetOpen = false;
+        }
         function foldered() {
             return Object.assign({}, panel.questline, {scroll_folders:true,
                 folders:[{id:"outer",project_id:"campaign-a",name:"Ideas",parent_id:""},{id:"inner",project_id:"campaign-a",name:"Someday",parent_id:"outer"},

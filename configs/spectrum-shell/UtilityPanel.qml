@@ -116,6 +116,11 @@ PanelWindow {
     property date questlineCalendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1)
     property string questlineScrollProjectId: ""
     property string questlineFolderId: ""
+    property bool questlineBudgetOpen: false
+    readonly property bool questlineBudgetShown: questlineBudgetOpen && questlineTab === "Treasury" && !!questline.currencies && questline.currencies.length > 0
+    readonly property var questlineBudget: (questline.budgets || {})[questlineCampaignId] || {budget_minor:0, currency_code:"USD"}
+    readonly property real questlineBudgetUsed: (questline.entries || []).filter(item => item.campaign_id === questlineCampaignId
+        && item.entry_type === "Expense" && ["Approved", "Paid"].includes(item.status)).reduce((total, item) => total + item.amount_minor, 0)
     readonly property var questlineFolder: questlineFolders(questlineScrollProjectId).find(folder => folder.id === questlineFolderId) || null
     QuestlineTasks {
         id: questlineTasks
@@ -629,6 +634,7 @@ PanelWindow {
         switchQuestlineTab(tab);
         selectQuestlineProject((task || item).project_id || item.campaign_id || (result.kind === "Campaigns" ? item.id : ""));
         questlineQuickScrollPicker = false;
+        questlineBudgetOpen = false;
         if (result.kind === "Scrolls") questlineFolderId = questlineScrollFolder(item);
         if (result.kind !== "Campaigns" && result.kind !== "Accounts") questlineSelected = task || item;
         if (task) beginQuestlineStepEdit(item);
@@ -2261,6 +2267,17 @@ PanelWindow {
                             onClicked: panel.beginQuestlineEdit(null)
                         }
                         ShellButton {
+                            objectName: "questline-open-budget"
+                            visible: panel.questlineTab === "Treasury" && !!panel.questline.currencies && panel.questline.currencies.length > 0
+                            label: panel.questlineBudgetShown ? qsTranslate("Spectrum", "Show entries") : qsTranslate("Spectrum", "Budget and categories")
+                                + (panel.questlineBudget.budget_minor > 0 ? "  ·  " + Math.round(panel.questlineBudgetUsed * 100 / panel.questlineBudget.budget_minor) + "%" : "")
+                            fontFamily: panel.theme.fontFamily
+                            fontSize: panel.theme.fontSize
+                            backgroundColor: panel.theme.colors.surface_alt
+                            foregroundColor: panel.theme.colors.foreground
+                            onClicked: panel.questlineBudgetOpen = !panel.questlineBudgetOpen
+                        }
+                        ShellButton {
                             objectName: "questline-new-folder"
                             visible: panel.questlineTab === "Scrolls" && !panel.questlineReadOnly && !!panel.questline.scroll_folders && !!panel.questlineScrollProjectId
                             label: qsTranslate("Spectrum", "+ New folder")
@@ -2281,7 +2298,7 @@ PanelWindow {
                             onClicked: viewFolderEditor.begin(panel.questlineScrollProjectId, panel.questlineFolder, panel.questlineFolder.parent_id)
                         }
                         ShellButton {
-                            visible: panel.questlineItemEditable && ["Tasks", "Scrolls", "Treasury", "Chronicles"].includes(panel.questlineTab)
+                            visible: panel.questlineItemEditable && !panel.questlineBudgetShown && ["Tasks", "Scrolls", "Treasury", "Chronicles"].includes(panel.questlineTab)
                             enabled: !!panel.questline.actions_available && (panel.questlineTab !== "Sidequests" || !!panel.questline.sidequests_available) && (panel.questlineTab !== "Chronicles" || !!panel.questline.chronicles_available)
                             objectName: "questline-edit-item"
                             label: qsTranslate("Spectrum", "Edit")
@@ -3083,7 +3100,7 @@ PanelWindow {
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        visible: panel.page === "questline" && panel.questlineTab === "Treasury" && !panel.questlineEditing
+                        visible: panel.page === "questline" && panel.questlineTab === "Treasury" && !panel.questlineEditing && !panel.questlineBudgetShown
                         spacing: 6
                         Repeater {
                             objectName: "questline-treasury-summary"
@@ -3171,10 +3188,32 @@ PanelWindow {
                             }
                         }
                     }
+                    QuestlineBudget {
+                        id: viewBudget
+                        objectName: "questline-budget"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        visible: panel.page === "questline" && panel.questline.available && panel.questlineBudgetShown && !panel.questlineEditing && !panel.questlineQuickScrollPicker
+                        theme: panel.theme
+                        accent: panel.featureAccent
+                        campaignId: panel.questlineCampaignId
+                        budget: panel.questlineBudget
+                        usedMinor: panel.questlineBudgetUsed
+                        categories: (panel.questline.categories || []).filter(item => item.campaign_id === panel.questlineCampaignId)
+                        currencies: panel.questline.currencies || []
+                        canGovern: panel.questlineEditableCampaigns().some(campaign => campaign.id === panel.questlineCampaignId) && (!panel.questlineSharedView || panel.questlineGoverns)
+                        canSwitchCurrency: canGovern && (!panel.questlineSharedView || panel.questlineRole(panel.questlineCampaignId) === "Owner")
+                        busy: panel.questlineWorkspace.busy || panel.questlineWorkspace.externalActions > 0
+                        onActionRequested: payload => panel.runQuestlineAction(payload)
+                        Connections {
+                            target: panel
+                            function onQuestlineActionFinished(action) { if (["set_budget", "create_category", "set_currency"].includes(action)) viewBudget.reset(); }
+                        }
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        visible: panel.page === "questline" && panel.questline.available && panel.questlineTab !== "Sidequests" && panel.questlineTab !== "Tree" && panel.questlineTab !== "Overview" && panel.questlineTab !== "Focus" && panel.questlineTab !== "Hero" && panel.questlineTab !== "Sync" && panel.questlineTab !== "Settings" && !panel.questlineArchiveTab && !panel.questlineEditing && !panel.questlineQuickScrollPicker
+                        visible: panel.page === "questline" && panel.questline.available && panel.questlineTab !== "Sidequests" && panel.questlineTab !== "Tree" && panel.questlineTab !== "Overview" && panel.questlineTab !== "Focus" && panel.questlineTab !== "Hero" && panel.questlineTab !== "Sync" && panel.questlineTab !== "Settings" && !panel.questlineArchiveTab && !panel.questlineBudgetShown && !panel.questlineEditing && !panel.questlineQuickScrollPicker
                         spacing: 14
 
                         Rectangle {

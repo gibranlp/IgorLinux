@@ -223,7 +223,7 @@ class QuestlineAccountTests(unittest.TestCase):
         self.assertEqual(entry["notes"], "Keep notes")
         self.assertEqual(entry["attachment_ref"], "receipt.pdf")
         self.assertEqual(entry["recurrence"], "Monthly")
-        self.assertEqual(snapshot["categories"], [{"id":"food","campaign_id":"older","name":"Food","entry_type":"Expense"}])
+        self.assertEqual(snapshot["categories"], [{"id":"food","campaign_id":"older","name":"Food","entry_type":"Expense","budget_minor":0,"spent_minor":0}])
 
     def test_uninitialized_campaign_choices_are_read_only_and_stable(self):
         self.connection.execute('DELETE FROM campaign_treasury')

@@ -52,6 +52,16 @@ class QuestlineManagementTests(unittest.TestCase):
         self.action(action='create_task',project_id=campaign,title='Quest',description='',priority='Medium')
         self.action(action='create_scroll',project_id=campaign,title='Scroll',content='Text')
 
+        fuel=self.action(action='create_category',project_id=campaign,name='Fuel',entry_type='Expense')['category_id']
+        self.action(action='set_budget',project_id=campaign,category_id=fuel,amount_minor=5000)
+        self.action(action='set_budget',project_id=campaign,amount_minor=90000)
+        self.action(action='set_currency',project_id=campaign,currency='MXN')
+        self.action(action='create_entry',project_id=campaign,title='Trip',amount_minor=700,entry_type='Expense',category_id=fuel,status='Paid')
+        money=self.snapshot()
+        self.assertIn('MXN',money['currencies'])
+        self.assertEqual(money['budgets'][campaign],{'budget_minor':90000,'currency_code':'MXN'})
+        self.assertEqual([(item['budget_minor'],item['spent_minor']) for item in money['categories'] if item['id']==fuel],[(5000,700)])
+
         folder=self.action(action='create_folder',project_id=campaign,name='Maps',parent_id='')['folder_id']
         scroll=next(item for item in self.snapshot()['scrolls'] if item['project_id']==campaign)
         self.assertEqual(scroll['folder_id'],'')

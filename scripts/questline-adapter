@@ -388,7 +388,17 @@ def snapshot(connection):
         ORDER BY ledger_entries.created_at DESC
     """)
     category_columns = {row[1] for row in connection.execute("PRAGMA table_info(ledger_categories)")}
-    categories = rows(connection, "SELECT id, campaign_id, name, entry_type FROM ledger_categories ORDER BY name COLLATE NOCASE") if category_columns else []
+    tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    planned = "COALESCE((SELECT amount_minor FROM category_budgets WHERE category_id = ledger_categories.id), 0)" if "category_budgets" in tables else "0"
+    spent = """COALESCE((SELECT SUM(amount_minor) FROM ledger_entries WHERE category_id = ledger_categories.id
+        AND entry_type = 'Expense' AND status IN ('Approved', 'Paid')), 0)""" if "category_id" in entry_columns else "0"
+    categories = rows(connection, f"""
+        SELECT id, campaign_id, name, entry_type, {planned} AS budget_minor, {spent} AS spent_minor
+        FROM ledger_categories ORDER BY name COLLATE NOCASE
+    """) if category_columns else []
+    budgets = {row["campaign_id"]: {"budget_minor": row["overall_budget_minor"], "currency_code": row["currency_code"]}
+               for row in rows(connection, "SELECT campaign_id, overall_budget_minor, currency_code FROM campaign_treasury")
+               } if "overall_budget_minor" in {row[1] for row in connection.execute("PRAGMA table_info(campaign_treasury)")} else {}
     tree_row = connection.execute("""
         SELECT stage, growth, health, water_today, last_watered, total_waterings
         FROM zen_tree LIMIT 1
@@ -425,6 +435,7 @@ def snapshot(connection):
         "finances": finances,
         "accounts": account_balances(connection),
         "categories": categories,
+        "budgets": budgets,
         "entries": entries,
         "chronicles": chronicles(connection),
         "tree": tree,
@@ -510,6 +521,7 @@ def main():
             result["savings_accounts_available"] = capabilities.get("savings_accounts") is True
             result["fellowship_management"] = capabilities.get("fellowship_management") is True
             result["scroll_folders"] = capabilities.get("scroll_folders") is True
+            result["currencies"] = capabilities.get("currencies", [])
             result["profile_management"] = capabilities.get("profile_management") is True
             result["classes"] = capabilities.get("classes", [])
             result["task_recurrence_available"] = capabilities.get("task_recurrence") is True

@@ -52,6 +52,14 @@ class QuestlineManagementTests(unittest.TestCase):
         self.action(action='create_task',project_id=campaign,title='Quest',description='',priority='Medium')
         self.action(action='create_scroll',project_id=campaign,title='Scroll',content='Text')
 
+        folder=self.action(action='create_folder',project_id=campaign,name='Maps',parent_id='')['folder_id']
+        scroll=next(item for item in self.snapshot()['scrolls'] if item['project_id']==campaign)
+        self.assertEqual(scroll['folder_id'],'')
+        self.action(action='move_scroll',id=scroll['id'],project_id=campaign,folder_id=folder)
+        filed=self.snapshot()
+        self.assertEqual([item['folder_id'] for item in filed['scrolls'] if item['id']==scroll['id']],[folder])
+        self.assertIn({'id':folder,'project_id':campaign,'name':'Maps','parent_id':''},filed['folders'])
+
         self.action(action='create_account',project_id=campaign,name='Cash box',kind='Cash')
         account=next(item for item in self.snapshot()['accounts'] if item['name']=='Cash box')
         self.action(action='update_account',id=account['id'],version=account['version'],name='Reserve',kind='Savings',

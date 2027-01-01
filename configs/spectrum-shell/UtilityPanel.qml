@@ -115,6 +115,8 @@ PanelWindow {
     property bool questlineCalendarOpen: false
     property date questlineCalendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1)
     property string questlineScrollProjectId: ""
+    property string questlineFolderId: ""
+    readonly property var questlineFolder: questlineFolders(questlineScrollProjectId).find(folder => folder.id === questlineFolderId) || null
     QuestlineTasks {
         id: questlineTasks
         campaigns: panel.questline.campaigns || []
@@ -627,6 +629,7 @@ PanelWindow {
         switchQuestlineTab(tab);
         selectQuestlineProject((task || item).project_id || item.campaign_id || (result.kind === "Campaigns" ? item.id : ""));
         questlineQuickScrollPicker = false;
+        if (result.kind === "Scrolls") questlineFolderId = questlineScrollFolder(item);
         if (result.kind !== "Campaigns" && result.kind !== "Accounts") questlineSelected = task || item;
         if (task) beginQuestlineStepEdit(item);
         questlineSearchQuery = "";
@@ -636,7 +639,7 @@ PanelWindow {
                 const list = questlineView.questlineAccountList;
                 list.positionViewAtIndex(list.model.findIndex(account => account.id === item.id), ListView.Contain);
             } else if (!task && questlineView) {
-                questlineView.questlineItemList.positionViewAtIndex(questlineItems().findIndex(row => row.id === item.id), ListView.Contain);
+                questlineView.questlineItemList.positionViewAtIndex(questlineRows().findIndex(row => !row.folder && row.id === item.id), ListView.Contain);
                 questlineView.questlineDetailFlick.contentY = 0;
             }
         });
@@ -651,11 +654,69 @@ PanelWindow {
             }
             return questlineTasks.items;
         }
-        if (questlineTab === "Scrolls") return (questline.scrolls || []).filter(item => (item.project_id || "") === questlineScrollProjectId);
+        if (questlineTab === "Scrolls") {
+            const open = questlineFolder ? questlineFolder.id : "";
+            return (questline.scrolls || []).filter(item => (item.project_id || "") === questlineScrollProjectId && questlineScrollFolder(item) === open);
+        }
         if (questlineTab === "Treasury") return questlineTreasury.items;
         if (questlineTab === "Chronicles") return (questline.chronicles || []).filter(item => item.project_id === questlineCampaignId);
         if (questlineTab === "Sidequests") return questline.sidequests || [];
         return [];
+    }
+
+    function questlineFolders(projectId) {
+        return (questline.folders || []).filter(folder => folder.project_id === projectId);
+    }
+    function questlineScrollFolder(scroll): string {
+        return scroll && scroll.folder_id && questlineFolders(scroll.project_id).some(folder => folder.id === scroll.folder_id) ? scroll.folder_id : "";
+    }
+    // Los ciclos pueden llegar por sincronización; el límite evita recorrerlos sin fin.
+    function questlineFolderPath(folder): string {
+        const folders = questlineFolders(folder.project_id), names = [];
+        for (let current = folder; current && names.length <= folders.length; current = folders.find(item => item.id === current.parent_id)) names.unshift(current.name);
+        return names.join(" / ");
+    }
+    function questlineFolderInside(folder, outerId): bool {
+        const folders = questlineFolders(folder.project_id);
+        let current = folder;
+        for (let steps = 0; current && steps <= folders.length; ++steps) {
+            if (current.id === outerId) return true;
+            current = folders.find(item => item.id === current.parent_id);
+        }
+        return false;
+    }
+    // Carpetas primero y luego los pergaminos de la carpeta abierta.
+    function questlineRows() {
+        const items = questlineItems();
+        if (questlineTab !== "Scrolls") return items;
+        const folders = questlineFolders(questlineScrollProjectId), open = questlineFolder ? questlineFolder.id : "";
+        const scrolls = (questline.scrolls || []).filter(item => item.project_id === questlineScrollProjectId);
+        const row = folder => ({folder:true, id:folder.id, title:folder.name,
+            count:scrolls.filter(item => item.folder_id && folders.some(inner => inner.id === item.folder_id && questlineFolderInside(inner, folder.id))).length});
+        const back = questlineFolder ? [{folder:true, back:true, id:folders.some(folder => folder.id === questlineFolder.parent_id) ? questlineFolder.parent_id : "", title:questlineFolderPath(questlineFolder)}] : [];
+        return back.concat(folders.filter(folder => open ? folder.parent_id === open
+            : !folders.some(parent => parent.id === folder.parent_id)).map(row), items);
+    }
+    function openQuestlineFolder(id): void {
+        questlineDeleteTarget = null;
+        questlineFolderId = id;
+        questlineSelected = null;
+        selectQuestlineItem();
+        if (questlineView) questlineView.questlineItemList.positionViewAtBeginning();
+        rememberQuestline();
+    }
+    // Destinos posibles: las carpetas de la campaña y, si es privada, las demás campañas privadas.
+    readonly property var questlineScrollPlaces: {
+        if (questlineTab !== "Scrolls" || !questline.scroll_folders || !questlineSelected) return [];
+        const own = questlineSelected.project_id || "", campaigns = questlineEditableCampaigns();
+        const allowed = campaigns.filter(campaign => campaign.id === own || (!questlineIsShared(own) && !questlineIsShared(campaign.id)));
+        allowed.sort((a, b) => (b.id === own) - (a.id === own));
+        const places = [];
+        for (const campaign of allowed) {
+            places.push({project_id:campaign.id, folder_id:"", label:campaign.name});
+            for (const folder of questlineFolders(campaign.id)) places.push({project_id:campaign.id, folder_id:folder.id, label:campaign.name + " / " + questlineFolderPath(folder)});
+        }
+        return places.filter(place => place.project_id !== own || place.folder_id !== questlineScrollFolder(questlineSelected));
     }
 
     function questlineSteps() {
@@ -705,6 +766,7 @@ PanelWindow {
     }
 
     function syncQuestlineCampaign(id): void {
+        if (questlineScrollProjectId !== id) questlineFolderId = "";
         questlineCampaignId = id;
         questlineTreasuryCampaignId = id;
         questlineScrollProjectId = id;
@@ -921,6 +983,7 @@ PanelWindow {
                 || Number.isNaN(date.getTime()) || Qt.formatDate(date,"yyyy-MM-dd") !== payload.due_date)) reason = "Enter a valid date as YYYY-MM-DD.";
         } else if (kind === "scroll") {
             payload.content = questlineView.questlineBody.text;
+            if (!selected && questline.scroll_folders && questlineFolder && questlineFolder.project_id === payload.project_id) payload.folder_id = questlineFolder.id;
             if (!payload.content.trim() || payload.content.trim().length > 100000) reason = "Add scroll content (up to 100,000 characters).";
         } else if (kind === "chronicle") {
             payload.content = questlineView.questlineBody.text;
@@ -966,7 +1029,7 @@ PanelWindow {
         }
         const view = {selected:questlineSelected,editing:questlineEditing,key:questlineDraftKey,quickScrollPicker:questlineQuickScrollPicker,
             stepParent:questlineStepParent,stepSelected:questlineStepSelected,campaignId:questlineCampaignId,
-            treasuryCampaignId:questlineTreasuryCampaignId,scrollProjectId:questlineScrollProjectId,
+            treasuryCampaignId:questlineTreasuryCampaignId,scrollProjectId:questlineScrollProjectId,folderId:questlineFolderId,
             campaignIndex:questlineCampaignIndex,editCampaignId:questlineEditCampaignId,title:questlineView.questlineTitle.text,body:questlineView.questlineBody.text,
             date:questlineView.questlineDate.text,taskPriority:questlineTaskPriority,taskRecurrence:questlineTaskRecurrence,amount:questlineView.questlineAmount.text,frequency:questlineSidequestFrequency,
             reward:questlineSidequestReward,entryType:questlineEntryType,entryStatus:questlineEntryStatus,entryFields:questlineEntryFields,
@@ -994,6 +1057,7 @@ PanelWindow {
             if (!suppliedView && questlineWorkspace.projectForView(questlineTab,view)!==project.id) view = {};
             syncQuestlineCampaign(project.id);
         }
+        questlineFolderId = view.folderId || "";
         questlineSelected = view.selected || null;
         questlineQuickScrollPicker = !!view.quickScrollPicker;
         questlineEditing = !!view.editing;
@@ -2197,6 +2261,26 @@ PanelWindow {
                             onClicked: panel.beginQuestlineEdit(null)
                         }
                         ShellButton {
+                            objectName: "questline-new-folder"
+                            visible: panel.questlineTab === "Scrolls" && !panel.questlineReadOnly && !!panel.questline.scroll_folders && !!panel.questlineScrollProjectId
+                            label: qsTranslate("Spectrum", "+ New folder")
+                            fontFamily: panel.theme.fontFamily
+                            fontSize: panel.theme.fontSize
+                            backgroundColor: panel.theme.colors.surface_alt
+                            foregroundColor: panel.theme.colors.foreground
+                            onClicked: viewFolderEditor.begin(panel.questlineScrollProjectId, null, panel.questlineFolder ? panel.questlineFolder.id : "")
+                        }
+                        ShellButton {
+                            objectName: "questline-edit-folder"
+                            visible: panel.questlineTab === "Scrolls" && !panel.questlineReadOnly && !!panel.questline.scroll_folders && !!panel.questlineFolder
+                            label: qsTranslate("Spectrum", "Edit folder")
+                            fontFamily: panel.theme.fontFamily
+                            fontSize: panel.theme.fontSize
+                            backgroundColor: panel.theme.colors.surface_alt
+                            foregroundColor: panel.theme.colors.foreground
+                            onClicked: viewFolderEditor.begin(panel.questlineScrollProjectId, panel.questlineFolder, panel.questlineFolder.parent_id)
+                        }
+                        ShellButton {
                             visible: panel.questlineItemEditable && ["Tasks", "Scrolls", "Treasury", "Chronicles"].includes(panel.questlineTab)
                             enabled: !!panel.questline.actions_available && (panel.questlineTab !== "Sidequests" || !!panel.questline.sidequests_available) && (panel.questlineTab !== "Chronicles" || !!panel.questline.chronicles_available)
                             objectName: "questline-edit-item"
@@ -2227,6 +2311,23 @@ PanelWindow {
                             backgroundColor: panel.featureAccent
                             foregroundColor: panel.theme.colors.background
                             onClicked: panel.runQuestlineAction({ action: panel.questlineTab === "Sidequests" ? "complete_sidequest" : "complete_task", id: panel.questlineSelected.id })
+                        }
+                    }
+                    QuestlineFolderEditor {
+                        id: viewFolderEditor
+                        Layout.fillWidth: true
+                        visible: editing && panel.page === "questline" && panel.questlineTab === "Scrolls" && !panel.questlineEditing && projectId === panel.questlineScrollProjectId
+                        theme: panel.theme
+                        accent: panel.featureAccent
+                        busy: panel.questlineWorkspace.busy || panel.questlineWorkspace.externalActions > 0
+                        places: [{id:"", label:qsTranslate("Spectrum", "Top of the campaign")}].concat(panel.questlineFolders(projectId)
+                            .filter(item => !folder || !panel.questlineFolderInside(item, folder.id)).map(item => ({id:item.id, label:panel.questlineFolderPath(item)})))
+                        onActionRequested: payload => panel.runQuestlineAction(payload)
+                        Connections {
+                            target: panel
+                            function onQuestlineActionFinished(action) { if (["create_folder", "update_folder", "delete_folder"].includes(action)) viewFolderEditor.editing = false; }
+                            function onQuestlineFolderIdChanged() { viewFolderEditor.editing = false; }
+                            function onQuestlineScrollProjectIdChanged() { viewFolderEditor.editing = false; }
                         }
                     }
                     RowLayout {
@@ -2861,6 +2962,7 @@ PanelWindow {
                                 onItemChosen: item => {
                                     panel.switchQuestlineTab("Scrolls");
                                     panel.selectQuestlineProject(item.project_id || "");
+                                    panel.questlineFolderId = panel.questlineScrollFolder(item);
                                     panel.questlineSelected = item;
                                 }
                             }
@@ -3203,7 +3305,7 @@ PanelWindow {
                                 }
                                 Text {
                                     Layout.fillWidth: true
-                                    visible: panel.questlineItems().length === 0
+                                    visible: panel.questlineRows().length === 0
                                     text: panel.questlineTab === "Chronicles" ? qsTranslate("Spectrum", "No chronicles in this campaign yet.")
                                         : panel.questlineTab === "Tasks" && panel.questlineSharedView && panel.questlineAssignedOnly
                                             ? qsTranslate("Spectrum", "No open quests are assigned to you in this campaign.")
@@ -3220,14 +3322,39 @@ PanelWindow {
                                     spacing: 7
                                     id: viewQuestlineItemList
                                     onContentYChanged: panel.queueQuestlineState()
-                                    model: panel.questlineItems()
+                                    model: panel.questlineRows()
                                     delegate: Rectangle {
+                                        objectName: modelData.folder ? "questline-folder-" + (modelData.back ? "back" : modelData.id) : ""
                                         required property var modelData
                                         width: ListView.view.width
-                                        height: 82
+                                        height: modelData.folder ? 40 : 82
                                         radius: 10
                                         color: panel.questlineSelected && panel.questlineSelected.id === modelData.id ? Qt.tint(panel.theme.colors.surface_alt, Qt.rgba(panel.featureAccent.r, panel.featureAccent.g, panel.featureAccent.b, 0.35)) : panel.theme.colors.surface_alt
+                                        RowLayout {
+                                            anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+                                            visible: !!modelData.folder
+                                            Text {
+                                                text: modelData.back ? "‹" : "▸"
+                                                color: panel.featureAccent
+                                                font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize + 2; bold: true }
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                elide: modelData.back ? Text.ElideLeft : Text.ElideRight
+                                                text: modelData.title
+                                                textFormat: Text.PlainText
+                                                color: panel.theme.colors.foreground
+                                                font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize + 1; bold: true }
+                                            }
+                                            Text {
+                                                visible: !modelData.back
+                                                text: modelData.count || 0
+                                                color: panel.theme.colors.muted
+                                                font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
+                                            }
+                                        }
                                         Column {
+                                            visible: !modelData.folder
                                             anchors { fill: parent; margins: 10 }
                                             spacing: 4
                                             Text {
@@ -3249,6 +3376,7 @@ PanelWindow {
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
                                             onActivated: {
+                                                if (parent.modelData.folder) { panel.openQuestlineFolder(parent.modelData.id); return; }
                                                 panel.questlineDeleteTarget = null;
                                                 panel.questlineSelected = parent.modelData;
                                             }
@@ -3291,6 +3419,19 @@ PanelWindow {
                                             + (panel.questlineTab === "Tasks" ? "\n" + qsTranslate("Spectrum", "Due ") + (panel.questlineSelected.due_date || qsTranslate("Spectrum", "anytime")) + "  ·  " + qsTranslate("Spectrum", panel.questlineSelected.priority || "") + qsTranslate("Spectrum", " priority") + (panel.questlineSelected.recurrence ? "  ·  " + qsTranslate("Spectrum", panel.questlineSelected.recurrence) : "") : "")
                                         color: panel.theme.colors.muted
                                         font { family: panel.theme.fontFamily; pixelSize: panel.theme.fontSize }
+                                    }
+                                    FocusChoice {
+                                        objectName: "questline-move-scroll"
+                                        visible: panel.questlineItemEditable && panel.questlineScrollPlaces.length > 0
+                                        enabled: !questlineActionProcess.running && !panel.questlineWorkspace.busy
+                                        Layout.preferredWidth: 240
+                                        theme: panel.theme
+                                        model: panel.questlineScrollPlaces.map(place => place.label)
+                                        displayText: qsTranslate("Spectrum", "Move to…")
+                                        onActivated: index => {
+                                            const place = panel.questlineScrollPlaces[index];
+                                            panel.runQuestlineAction({action:"move_scroll", id:panel.questlineSelected.id, project_id:place.project_id, folder_id:place.folder_id});
+                                        }
                                     }
                                     ShellButton {
                                         visible: panel.questlineSelected !== null

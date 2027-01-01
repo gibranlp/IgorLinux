@@ -1,10 +1,10 @@
 {
   "version": "2.0.5",
   "variant": "igor",
-  "archive": "questline-2.0.5-igor-95c5ff62ea440285.tar.zst",
-  "sha256": "95c5ff62ea440285beb3813b10c27d642d602bec6286fd6f76b8d4e7b4fa460a",
-  "binary_sha256": "ea7fcad101ead55b7b008847d1321859838df6caa554f2eb4145e58aacd97d8e",
-  "base_archive": "questline-2.0.5-igor-ff31300cc09058a6.tar.zst",
+  "archive": "questline-2.0.5-igor-60dfd0d7ec346cf3.tar.zst",
+  "sha256": "60dfd0d7ec346cf3ba7e008154b17fab95a71792f2327b1b6ec0631f5a75a7c1",
+  "binary_sha256": "4538d6763796e7173bf0b2f4c3e24aef86a7214cee51051bb1770634ae450cec",
+  "base_archive": "questline-2.0.5-igor-95c5ff62ea440285.tar.zst",
   "source_modules": {
     "src/app/mod.rs": "1b46b1c8193e506eb9a0705270a325c3a6bb02d671b0111d56dc54106ffa2572",
     "src/background_sync.rs": "f595b53bc2753d9193ffea0afffb84901c25e42c624ef866be6af6ce42bcf38a",
@@ -13,7 +13,7 @@
     "src/screens/editor.rs": "c49f0e8da1b1d126769518ff0a624024c4024969a1156a1de4a6a4b2b42f0e0e",
     "src/services/profile_transfer.rs": "fac27c385de2e613d4975374ecb771a19159c1f232e728d927bf45d76c59e806",
     "src/services/sync_engine.rs": "fada202d56c364cc976ea733412fedb9359fb3791afe40a333800b05d299433e",
-    "src/shell_api.rs": "2dd484bddd7fd70e75543fd20117043e3199dffcebad7d39d45fa35b5088a41f",
+    "src/shell_api.rs": "68db6c84c6066cf367e04724aac22b8c6dc74b1a881153623a70e6037cb50d98",
     "src/sync_control.rs": "09f284cec01bc44d856d5cd2e9021ad7eec6df8c5f31c3b368356dc99cb3f5ed"
   },
   "capabilities": [
@@ -28,6 +28,6 @@
     "deleted_ritual_history_quarantine",
     "sync_warning_text"
   ],
-  "source_commit": "c45dd850bed64507c37fce8c9f9dbefe11784ba9",
+  "source_commit": "b94700a3459acf6b5a700afd784f63a0368198d9",
   "source_repository": "https://github.com/gibranlp/Questline-cli"
 }

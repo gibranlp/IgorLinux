@@ -100,6 +100,11 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
                   {'action':'remove_member','project_id':'shared','identity':'key-ravi'},
                   {'action':'set_stance','id':'shared-task','stance':'Blocked'},
                   {'action':'assign_task','id':'shared-task','identity':'key-elena','assigned':True}],team
+    filed=[{key:value for key,value in p.items() if key!='profile_key'} for p in payloads if p['action'].endswith('_folder') or p['action']=='move_scroll']
+    assert filed==[{'action':'create_folder','name':'Maps','parent_id':'outer','project_id':'campaign-a'},
+                   {'action':'update_folder','id':'inner','name':'Later','parent_id':''},
+                   {'action':'delete_folder','id':'inner'},
+                   {'action':'move_scroll','id':'scroll-a','project_id':'campaign-a','folder_id':'inner'}],filed
     shared=[p for p in payloads if p['action']=='update_scroll' and p['id']=='shared-scroll']
     assert shared and shared[0]['base_title']=='Team notes' and shared[0]['base_content']=='Team decisions' and shared[0]['content']=='Team decisions, revised',shared
     order=lambda item: json.dumps(item,sort_keys=True)

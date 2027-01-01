@@ -343,8 +343,12 @@ def snapshot(connection):
         FROM projects WHERE (archived = 1 OR completed = 1)
         ORDER BY name COLLATE NOCASE
     """)
-    scrolls = rows(connection, """
-        SELECT notes.id, notes.project_id, notes.title, notes.markdown_content,
+    folders = rows(connection, """
+        SELECT id, project_id, name, COALESCE(parent_codex_id, '') AS parent_id FROM codices ORDER BY name COLLATE NOCASE
+    """) if "parent_codex_id" in {row[1] for row in connection.execute("PRAGMA table_info(codices)")} else []
+    filed = "COALESCE(notes.codex_id, '')" if "codex_id" in {row[1] for row in connection.execute("PRAGMA table_info(notes)")} else "''"
+    scrolls = rows(connection, f"""
+        SELECT notes.id, notes.project_id, notes.title, notes.markdown_content, {filed} AS folder_id,
                COALESCE(projects.name, 'Unfiled') AS campaign
         FROM notes LEFT JOIN projects ON projects.id = notes.project_id
         ORDER BY notes.updated_at DESC
@@ -426,6 +430,7 @@ def snapshot(connection):
         "tree": tree,
         "hero": hero_profile(connection),
         "sidequests": sidequests(connection),
+        "folders": folders,
         **team,
     }
 
@@ -504,6 +509,7 @@ def main():
             result["treasury_fields_available"] = capabilities.get("treasury_fields") is True
             result["savings_accounts_available"] = capabilities.get("savings_accounts") is True
             result["fellowship_management"] = capabilities.get("fellowship_management") is True
+            result["scroll_folders"] = capabilities.get("scroll_folders") is True
             result["profile_management"] = capabilities.get("profile_management") is True
             result["classes"] = capabilities.get("classes", [])
             result["task_recurrence_available"] = capabilities.get("task_recurrence") is True

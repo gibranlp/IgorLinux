@@ -107,6 +107,7 @@ Run `questline` for the terminal adventure, or press **Super + Shift + Q** for i
 
 - **Overview, Tasks, Scrolls, Treasury, Chronicles, Tree, Focus, Hero, Sidequests, and Sync** in one workspace.
 - Create your character, choose a specialization at level 10, and manage campaigns and Treasury accounts without leaving the widget.
+- Keep Scrolls in folders inside folders, and move them between campaigns.
 - Accept or decline Fellowship invitations, manage members, and work on shared campaigns according to your role, with quest stances and assignments.
 - Campaign buttons above the navigation stay available across tabs and editors. Switch campaigns without losing an unfinished draft.
 - **Markdown reading and plain-text editing:** Scrolls render headings, emphasis, lists, links, quotes, code blocks, and tables in the reading view. Edit shows the original Markdown source; links open in the default application.

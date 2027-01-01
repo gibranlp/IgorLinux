@@ -436,6 +436,56 @@ Scope {
                     open_tasks:1,completed_tasks:1,scroll_count:1,members:[{name:"Elena",role:role,identity:"key-elena",me:true,waiting:false},
                     {name:"Ravi",role:"Companion",identity:"key-ravi",me:false,waiting:false},waiting]}]});
         }
+        function foldered() {
+            return Object.assign({}, panel.questline, {scroll_folders:true,
+                folders:[{id:"outer",project_id:"campaign-a",name:"Ideas",parent_id:""},{id:"inner",project_id:"campaign-a",name:"Someday",parent_id:"outer"},
+                         {id:"lost",project_id:"campaign-a",name:"Orphan",parent_id:"gone"},{id:"elsewhere",project_id:"campaign-b",name:"Work notes",parent_id:""}],
+                scrolls:[{id:"scroll-a",project_id:"campaign-a",title:"Scroll",markdown_content:"original scroll",campaign:"Alpha",folder_id:""},
+                         {id:"deep",project_id:"campaign-a",title:"Deep scroll",markdown_content:"deep",campaign:"Alpha",folder_id:"inner"}]});
+        }
+        function test_scrolls_are_organized_in_folders() {
+            panel.questline = foldered();
+            panel.switchQuestlineTab("Scrolls"); panel.selectQuestlineProject("campaign-a"); wait(80);
+            const rows = () => panel.questlineRows().map(row => (row.back ? "<" : row.folder ? "/" : "") + row.title + (row.folder && !row.back ? row.count : "")).join(",");
+            compare(rows(), "/Ideas1,/Orphan0,Scroll");
+            snapshot("folders");
+            panel.openQuestlineFolder("outer"); wait(50);
+            compare(rows(), "<Ideas,/Someday1");
+            compare(panel.questlineSelected, null);
+            press("new-folder");
+            verify(!field("folder-save").enabled);
+            field("folder-name").text = "Maps";
+            press("folder-save"); finishAction();
+            panel.questline = foldered(); wait(50);
+            panel.openQuestlineFolder("inner"); wait(50);
+            compare(rows(), "<Ideas / Someday,Deep scroll");
+            press("edit-folder");
+            compare(field("folder-parent").model.join(","), "Top of the campaign,Ideas,Orphan");
+            field("folder-name").text = "Later";
+            field("folder-parent").activated(0);
+            snapshot("folder-editor");
+            press("folder-save"); finishAction();
+            panel.questline = foldered(); panel.openQuestlineFolder("inner"); wait(50);
+            press("edit-folder"); press("folder-delete");
+            compare(workspace.externalActions, 0);
+            press("folder-delete"); finishAction();
+
+            panel.questline = foldered(); panel.openQuestlineFolder(""); wait(50);
+            compare(panel.questlineSelected.id, "scroll-a");
+            compare(field("move-scroll").model.join(","), "Alpha / Ideas,Alpha / Ideas / Someday,Alpha / Orphan,Beta,Beta / Work notes");
+            field("move-scroll").activated(1); finishAction();
+
+            panel.questline = foldered();
+            panel.openQuestlineSearchResult({kind:"Scrolls",item:panel.questline.scrolls[1]}); wait(50);
+            compare(panel.questlineFolderId, "inner");
+            compare(panel.questlineSelected.id, "deep");
+            panel.beginQuestlineEdit(null);
+            field("title").text = "Inside"; field("body").text = "";
+            compare(panel.questlineDraftPayload().payload.folder_id, "inner");
+            panel.leaveQuestlineEditor();
+            panel.selectQuestlineProject("campaign-b");
+            compare(panel.questlineFolderId, "");
+        }
         function test_fellowship_answers_invitations_and_manages_members() {
             panel.questline = team("Owner");
             panel.switchQuestlineTab("Fellowship");

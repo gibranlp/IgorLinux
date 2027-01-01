@@ -108,6 +108,7 @@ Run `questline` for the terminal adventure, or press **Super + Shift + Q** for i
 - **Overview, Tasks, Scrolls, Atlas, Treasury, Chronicles, Tree, Focus, Hero, Sidequests, and Sync** in one workspace.
 - Create your character, choose a specialization at level 10, and manage campaigns and Treasury accounts without leaving the widget.
 - Set a budget and currency for each campaign, add categories, and see how much of each budget is used.
+- See today's adventures in **Hero**, write a daily reflection, wear the titles you earn, and review your relics.
 - Choose milestones for a campaign, follow each requirement, and claim the XP when they are met.
 - Draw campaign maps in **Atlas**: connected branches you can color, star, mark, number, fold, hide, and export.
 - Keep Scrolls in folders inside folders, and move them between campaigns.

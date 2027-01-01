@@ -617,7 +617,7 @@ PanelWindow {
         const words = questlineSearchQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
         if (!words.length) return [];
         const results = [];
-        for (const pair of [["Tasks","search_tasks"],["Steps","steps"],["Scrolls","scrolls"],["Treasury","entries"],["Accounts","accounts"],["Chronicles","chronicles"],["Sidequests","sidequests"],["Atlas","branches"],["Milestones","milestones"],["Campaigns","campaigns"]]) {
+        for (const pair of [["Tasks","search_tasks"],["Steps","steps"],["Scrolls","scrolls"],["Treasury","entries"],["Accounts","accounts"],["Chronicles","chronicles"],["Sidequests","sidequests"],["Atlas","branches"],["Milestones","milestones"],["Reflections","reflections"],["Campaigns","campaigns"]]) {
             for (const item of (pair[1] === "search_tasks" ? questline.search_tasks || questline.tasks : questline[pair[1]]) || []) {
                 const text = Object.values(item).join(" ").toLowerCase();
                 if (words.every(word => text.includes(word))) results.push({kind:pair[0],item:item});
@@ -632,9 +632,11 @@ PanelWindow {
             questlineError = qsTranslate("Spectrum", "This step's task is no longer available.");
             return;
         }
-        const tab = result.kind === "Steps" ? "Tasks" : result.kind === "Accounts" ? "Treasury" : result.kind === "Campaigns" || result.kind === "Milestones" ? "Overview" : result.kind;
+        const tab = result.kind === "Steps" ? "Tasks" : result.kind === "Accounts" ? "Treasury" : result.kind === "Campaigns" || result.kind === "Milestones" ? "Overview" : result.kind === "Reflections" ? "Hero" : result.kind;
         switchQuestlineTab(tab);
-        selectQuestlineProject((task || item).project_id || item.campaign_id || (result.kind === "Campaigns" ? item.id : ""));
+        if (result.kind !== "Reflections") selectQuestlineProject((task || item).project_id || item.campaign_id || (result.kind === "Campaigns" ? item.id : ""));
+        // Elegir campaña regresa a Tareas cuando la pestaña no depende de una.
+        questlineTab = tab;
         questlineQuickScrollPicker = false;
         questlineBudgetOpen = false;
         questlineMilestonesOpen = result.kind === "Milestones";
@@ -646,6 +648,10 @@ PanelWindow {
             atlas.showHidden = atlas.showHidden || !!item.hidden;
             atlas.branchId = item.id;
             Qt.callLater(() => atlas.reveal(item.id));
+        } else if (result.kind === "Reflections") {
+            questlineView.questlineHeroPage.ensureLoaded();
+            questlineView.questlineHeroPage.item.section = "reflections";
+            questlineView.questlineHeroPage.item.journey.reflectionId = item.id;
         } else if (!["Campaigns", "Accounts", "Milestones"].includes(result.kind)) questlineSelected = task || item;
         if (task) beginQuestlineStepEdit(item);
         questlineSearchQuery = "";
@@ -654,7 +660,7 @@ PanelWindow {
             if (result.kind === "Accounts") {
                 const list = questlineView.questlineAccountList;
                 list.positionViewAtIndex(list.model.findIndex(account => account.id === item.id), ListView.Contain);
-            } else if (!task && !["Atlas", "Milestones"].includes(result.kind) && questlineView) {
+            } else if (!task && !["Atlas", "Milestones", "Reflections"].includes(result.kind) && questlineView) {
                 questlineView.questlineItemList.positionViewAtIndex(questlineRows().findIndex(row => !row.folder && row.id === item.id), ListView.Contain);
                 questlineView.questlineDetailFlick.contentY = 0;
             }
@@ -1938,6 +1944,7 @@ PanelWindow {
                     property alias questlineAccountList: questlineAccountList
                     property alias questlineItemList: viewQuestlineItemList
                     property alias questlineAtlas: atlasContent
+                    property alias questlineHeroPage: heroContent
                     property alias questlineDetailFlick: viewQuestlineDetailFlick
                     property alias questlineFocusEditor: viewQuestlineFocusEditor
                     RowLayout {
@@ -3884,7 +3891,15 @@ PanelWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         sourceComponent: QuestlineHero {
+                            id: heroPage
+                            objectName: "questline-hero-page"
                             theme: panel.theme
+                            snapshot: panel.questline
+                            onActionRequested: payload => panel.runQuestlineAction(payload)
+                            Connections {
+                                target: panel
+                                function onQuestlineActionFinished(action) { heroPage.journey.finished(action); }
+                            }
                             hero: panel.questline.hero || null
                             manageable: !!panel.questline.profile_management
                             busy: panel.questlineWorkspace.busy || panel.questlineWorkspace.externalActions > 0

@@ -25,6 +25,7 @@ ColumnLayout {
         objectName: "questline-character-class"
         Layout.fillWidth: true
         text: (header.profile.class || qsTranslate("Spectrum", "Class unavailable")) + qsTranslate("Spectrum", " · Level ") + (header.profile.level || 1)
+            + (header.profile.legend ? " · " + qsTranslate("Spectrum", header.profile.legend) : "")
         textFormat: Text.PlainText
         elide: Text.ElideRight
         color: header.classColor

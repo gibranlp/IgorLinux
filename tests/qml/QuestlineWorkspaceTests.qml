@@ -436,6 +436,48 @@ Scope {
                     open_tasks:1,completed_tasks:1,scroll_count:1,members:[{name:"Elena",role:role,identity:"key-elena",me:true,waiting:false},
                     {name:"Ravi",role:"Companion",identity:"key-ravi",me:false,waiting:false},waiting]}]});
         }
+        function test_hero_journey() {
+            const adventure = (id, title, current, target) => ({id:id,title:title,quest_type:id,target_count:target,current_count:current,completed:current >= target ? 1 : 0});
+            const staged = Object.assign({}, panel.questline, {hero_journey:true, today:"2027-01-01",
+                hero:{username:"Tester",class:"Code Warlock",level:5,xp:10,xp_next_level:900,legend:"The Archivist",powers:[],specializations:[]},
+                daily_adventures:[adventure("a","Complete 3 Tasks",1,3),adventure("b","Complete 2 Focus Sessions",0,2),adventure("c","Hydrate Fully",0,1),adventure("d","Write 1 Scroll",1,1),adventure("e","Water Your Tree",1,1)],
+                reflections:[{id:"2026-12-30",title:"2026-12-30",what_went_well:"Finished the map.",what_can_improve:"Sleep earlier."},{id:"2026-12-28",title:"2026-12-28",what_went_well:"Rested.",what_can_improve:""}],
+                titles:[{id:"archivist",name:"The Archivist",description:"Amass 50 journal entries or scrolls of thought.",unlocked:1,equipped:1},{id:"focused",name:"The Focused",description:"Complete 100 deep work focus sessions.",unlocked:1,equipped:0},{id:"relentless",name:"The Relentless",description:"Achieve a 30-day streak of questing.",unlocked:0,equipped:0}],
+                relics:[{id:"ancient_quill",name:"Ancient Quill",description:"It writes with invisible ink.",unlocked:1,unlocked_at:""},{id:"rune_tablet",name:"Rune Tablet",description:"An ancient stone slab.",unlocked:0,unlocked_at:""}]});
+            panel.questline = staged;
+            panel.switchQuestlineTab("Hero");
+            tryVerify(() => !!field("journey")); wait(80);
+            compare(field("character-class").text, "Code Warlock · Level 5 · The Archivist");
+            verify(!field("journey").visible);
+            press("hero-today"); verify(field("journey").visible);
+            compare(field("adventures").count, 5); compare(field("journey").adventuresDone, 2);
+            verify(!field("reflection-save").enabled);
+            field("reflection-well").text = " Good day ";
+            wait(50); snapshot("today");
+            press("reflection-save"); finishAction();
+            compare(field("reflection-well").text, "");
+            panel.questline = staged; wait(50);
+            press("hero-honors"); snapshot("honors");
+            verify(!field("wear-relentless").visible); verify(!field("wear-ancient_quill").visible);
+            press("wear-focused"); finishAction();
+            panel.questline = staged; wait(50);
+            press("wear-archivist"); finishAction();
+            panel.questline = staged; wait(50);
+            press("hero-reflections"); press("reflection-2026-12-28");
+            compare(field("journey").reflection.what_went_well, "Rested.");
+            press("hero-class");
+            for (const found of [["Sidequests",{id:"side",name:"Stretch"}],["Chronicles",{id:"log",title:"Log",project_id:"campaign-a"}]]) {
+                panel.switchQuestlineTab("Tasks");
+                panel.openQuestlineSearchResult({kind:found[0],item:found[1]}); wait(40);
+                compare(panel.questlineTab, found[0]); compare(panel.questlineSelected.id, found[1].id);
+            }
+            panel.switchQuestlineTab("Tasks");
+            panel.openQuestlineSearchResult({kind:"Reflections",item:staged.reflections[0]}); wait(80);
+            compare(panel.questlineTab, "Hero"); compare(field("journey").reflection.id, "2026-12-30"); snapshot("reflections");
+            panel.questline = Object.assign({}, staged, {today:"2026-12-30"}); press("hero-today");
+            verify(!field("reflection-save").visible); verify(field("todays-reflection").visible);
+            press("hero-class");
+        }
         function test_campaign_milestones() {
             const tasks = count => ({kind:"tasks",target:count}), scrolls = count => ({kind:"scrolls",target:count}), age = count => ({kind:"age_days",target:count});
             const staged = Object.assign({}, panel.questline, {

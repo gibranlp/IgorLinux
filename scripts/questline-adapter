@@ -93,6 +93,9 @@ def hero_profile(connection):
             hero.update(dict(streak))
     if "tasks" in tables:
         hero["tasks_completed"] = connection.execute("SELECT COUNT(*) FROM tasks WHERE completed = 1 AND parent_task_id IS NULL").fetchone()[0]
+    if "legendary_titles" in tables:
+        legend = connection.execute("SELECT title_name FROM legendary_titles WHERE equipped = 1 LIMIT 1").fetchone()
+        hero["legend"] = legend[0] if legend else ""
     if "notes" in tables:
         hero["scrolls_written"] = connection.execute("SELECT COUNT(*) FROM notes").fetchone()[0]
     return hero
@@ -108,6 +111,32 @@ def enrich_hero(binary, hero):
                 hero.update(metadata)
     except (OSError, subprocess.TimeoutExpired, ValueError):
         return
+
+
+def journey(connection, tables):
+    """Aventuras de hoy, reflexiones, títulos y reliquias."""
+    hero = connection.execute("SELECT class FROM users LIMIT 1").fetchone() if "users" in tables else None
+    own_class = "class_capstone_" + (hero[0] if hero else "").lower().replace(" ", "_")
+    titles = rows(connection, """
+        SELECT title_id AS id, title_name AS name, description, unlocked, equipped FROM legendary_titles
+        ORDER BY unlocked DESC, title_name COLLATE NOCASE
+    """) if "legendary_titles" in tables else []
+    return {
+        "today": date.today().isoformat(),
+        "daily_adventures": [dict(row) for row in connection.execute("""
+            SELECT id, title, quest_type, target_count, current_count, completed FROM daily_adventures
+            WHERE created_date = ? ORDER BY completed, title
+        """, (date.today().isoformat(),))] if "daily_adventures" in tables else [],
+        "reflections": rows(connection, """
+            SELECT created_date AS id, created_date AS title, what_went_well, what_can_improve
+            FROM reflections ORDER BY created_date DESC
+        """) if "reflections" in tables else [],
+        "titles": [title for title in titles if title["unlocked"] or not title["id"].startswith("class_capstone_") or title["id"] == own_class],
+        "relics": rows(connection, """
+            SELECT id, name, description, unlocked, COALESCE(unlocked_at, '') AS unlocked_at FROM relics
+            ORDER BY unlocked DESC, name COLLATE NOCASE
+        """) if "relics" in tables else [],
+    }
 
 
 def milestone_progress(connection, tables):
@@ -480,6 +509,7 @@ def snapshot(connection):
         "accounts": account_balances(connection),
         "categories": categories,
         "budgets": budgets,
+        **journey(connection, tables),
         "milestones": milestones,
         "milestone_progress": milestone_progress(connection, tables),
         "maps": maps,
@@ -571,6 +601,7 @@ def main():
             result["scroll_folders"] = capabilities.get("scroll_folders") is True
             result["currencies"] = capabilities.get("currencies", [])
             result["milestone_templates"] = capabilities.get("milestone_templates", [])
+            result["hero_journey"] = capabilities.get("daily_reflections") is True and capabilities.get("legendary_titles") is True
             result["campaign_atlas"] = capabilities.get("campaign_atlas") is True
             result["profile_management"] = capabilities.get("profile_management") is True
             result["classes"] = capabilities.get("classes", [])

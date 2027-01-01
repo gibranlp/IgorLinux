@@ -62,6 +62,15 @@ class QuestlineManagementTests(unittest.TestCase):
         self.assertEqual(money['budgets'][campaign],{'budget_minor':90000,'currency_code':'MXN'})
         self.assertEqual([(item['budget_minor'],item['spent_minor']) for item in money['categories'] if item['id']==fuel],[(5000,700)])
 
+        self.action(action='write_reflection',what_went_well='Started',what_can_improve='')
+        journey=self.snapshot()
+        self.assertTrue(journey['hero_journey'])
+        self.assertEqual(len(journey['daily_adventures']),5)
+        self.assertEqual(journey['reflections'],[dict(id=journey['today'],title=journey['today'],what_went_well='Started',what_can_improve='')])
+        self.assertEqual(len(journey['relics']),5)
+        self.assertEqual([item['name'] for item in journey['titles'] if item['id'].startswith('class_capstone_')],['Avatar of Completion'])
+        self.assertEqual(journey['hero']['legend'],'')
+
         milestone=self.action(action='add_milestone',project_id=campaign,template_id='chronicle_keeper')['milestone_id']
         goals=self.snapshot()
         self.assertEqual(len(goals['milestone_templates']),9)

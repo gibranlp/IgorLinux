@@ -8,10 +8,16 @@ ColumnLayout {
     property var hero: null
     property bool manageable: false
     property bool busy: false
+    property var snapshot: ({})
+    property string section: "class"
+    readonly property bool hasJourney: !!snapshot.hero_journey
+    property alias journey: journeyView
+    signal actionRequested(var payload)
     property string choice: ""
     property bool postponed: false
     readonly property bool canChoose: manageable && (profile.level || 1) >= 10 && !profile.specialization
-    readonly property bool choosing: canChoose && !postponed
+    readonly property bool choosing: canChoose && !postponed && shownSection === "class"
+    readonly property string shownSection: hasJourney ? section : "class"
     signal specializationChosen(string name)
     readonly property var profile: hero || ({})
     readonly property color classColor: ClassColors.forClass(profile.class, theme.colors)
@@ -22,7 +28,44 @@ ColumnLayout {
     readonly property real progress: maximumLevel ? 1 : profile.xp_next_level > 0 ? Math.max(0, Math.min(1, (profile.xp || 0) / profile.xp_next_level)) : 0
     spacing: 14
 
+    Flow {
+        Layout.fillWidth: true
+        visible: heroView.hasJourney
+        spacing: 6
+        Repeater {
+            model: [
+                {key: "class", label: qsTranslate("Spectrum", "Class")},
+                {key: "today", label: qsTranslate("Spectrum", "Today")},
+                {key: "reflections", label: qsTranslate("Spectrum", "Reflections")},
+                {key: "honors", label: qsTranslate("Spectrum", "Titles and relics")}
+            ]
+            ShellButton {
+                required property var modelData
+                objectName: "questline-hero-" + modelData.key
+                label: modelData.label
+                fontFamily: heroView.theme.fontFamily
+                fontSize: heroView.theme.fontSize
+                backgroundColor: heroView.section === modelData.key ? heroView.theme.colors.accent : heroView.theme.colors.surface_alt
+                foregroundColor: heroView.section === modelData.key ? heroView.theme.colors.background : heroView.theme.colors.foreground
+                onClicked: heroView.section = modelData.key
+            }
+        }
+    }
+    QuestlineJourney {
+        id: journeyView
+        objectName: "questline-journey"
+        visible: heroView.shownSection !== "class"
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        theme: heroView.theme
+        accent: heroView.theme.colors.accent
+        section: heroView.shownSection
+        snapshot: heroView.snapshot
+        busy: heroView.busy
+        onActionRequested: payload => heroView.actionRequested(payload)
+    }
     Rectangle {
+        visible: heroView.shownSection === "class"
         Layout.fillWidth: true
         implicitHeight: header.implicitHeight + 40
         radius: 16
@@ -96,7 +139,7 @@ ColumnLayout {
     }
     ShellButton {
         objectName: "questline-open-specialization"
-        visible: heroView.canChoose && heroView.postponed
+        visible: heroView.canChoose && heroView.postponed && heroView.shownSection === "class"
         label: qsTranslate("Spectrum", "Choose a specialization")
         fontFamily: heroView.theme.fontFamily
         fontSize: heroView.theme.fontSize
@@ -188,7 +231,7 @@ ColumnLayout {
         }
     }
     RowLayout {
-        visible: !heroView.choosing
+        visible: !heroView.choosing && heroView.shownSection === "class"
         Layout.fillWidth: true
         Layout.fillHeight: true
         spacing: 14

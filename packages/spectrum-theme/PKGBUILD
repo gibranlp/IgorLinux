@@ -6,7 +6,7 @@ provides=("spectrum-theme=$pkgver-$pkgrel")
 conflicts=(spectrum-theme)
 replaces=(spectrum-theme)
 arch=(any)
-url="https://spectrum.gibranlp.dev"
+url="https://igor.gibranlp.dev"
 license=(MIT)
 depends=(python ffmpeg imagemagick)
 optdepends=('matugen: Material color extraction backend')

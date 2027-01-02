@@ -47,7 +47,7 @@ _source_root="spectrumos-source-$_source_version"
 _questline_version=2.0.5
 _stash_version=1.0.8
 source=("spectrumos-source-$_source_version-$_source_revision.tar.zst"
-        "questline-2.0.5-igor-be92f61ae127715c.tar.zst::https://spectrum.gibranlp.dev/sources/questline-2.0.5-igor-be92f61ae127715c.tar.zst"
+        "questline-2.0.5-igor-be92f61ae127715c.tar.zst::https://igor.gibranlp.dev/sources/questline-2.0.5-igor-be92f61ae127715c.tar.zst"
         'questline.LICENSE'
         "stash-$_stash_version-linux-x86_64::https://github.com/gibranlp/stash/releases/download/v$_stash_version/stash-linux-x86_64")
 sha256sums=('3a67ae1d6e98e2cd7ab170ab55259991fa885457ac4587c81d6e2869f4c3e60e'

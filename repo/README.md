@@ -16,7 +16,7 @@ Packages and databases are signed by the designated subkey `0F4B4D2D8AE036D1972B
 export SPECTRUM_REPO_GNUPGHOME=/var/lib/spectrumos-signing/gnupg
 ```
 
-The current production-signed clean snapshot is published to Stable at `https://spectrum.gibranlp.dev/repo/stable/x86_64`. Configure a machine with:
+The current production-signed clean snapshot is published to Stable at `https://igor.gibranlp.dev/repo/stable/x86_64`. Configure a machine with:
 
 ```bash
 scripts/spectrum-repo-client --channel stable
@@ -24,7 +24,7 @@ sudo scripts/spectrum-repo-client --channel stable --apply
 sudo pacman -Syu
 ```
 
-Compare the complete fingerprint shown by the client with an independently published copy before approving trust. The public key is also available at `https://spectrum.gibranlp.dev/repo/spectrumos-production.asc`.
+Compare the complete fingerprint shown by the client with an independently published copy before approving trust. The public key is also available at `https://igor.gibranlp.dev/repo/spectrumos-production.asc`.
 
 ## Building the repository
 

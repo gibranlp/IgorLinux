@@ -355,7 +355,7 @@ lua tests/test_window_actions.lua configs/hyprland/window-actions.lua
 
 The root installer is a development tool for an existing Arch system; the ISO installer is the fresh-install path. Applying development phases changes managed system/session files, so read its options before using `--apply`. Hardware and package profiles are explicit selections.
 
-Package recipes pin immutable source archives and checksums. Those release archives live at [spectrum.gibranlp.dev/sources](https://spectrum.gibranlp.dev/sources/), not in Git. **Do not build or resume an ISO unless explicitly requested**; publishing source does not require rebuilding packages or the ISO.
+Package recipes pin immutable source archives and checksums. Those release archives live at [igor.gibranlp.dev/sources](https://igor.gibranlp.dev/sources/), not in Git. **Do not build or resume an ISO unless explicitly requested**; publishing source does not require rebuilding packages or the ISO.
 
 ## Help translate Igor Linux
 

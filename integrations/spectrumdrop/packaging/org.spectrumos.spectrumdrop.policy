@@ -15,7 +15,7 @@
 -->
 <policyconfig>
   <vendor>spectrumdrop</vendor>
-  <vendor_url>https://spectrum.gibranlp.dev</vendor_url>
+  <vendor_url>https://igor.gibranlp.dev</vendor_url>
 
   <action id="org.spectrumos.spectrumdrop.discover">
     <description>Make this computer visible to nearby Apple devices</description>

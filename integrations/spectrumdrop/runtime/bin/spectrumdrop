@@ -222,7 +222,7 @@ Examples:
   spectrumdrop on 10m
   spectrumdrop on forever
   spectrumdrop send ~/photo.jpg
-  spectrumdrop send "Studio Mac" https://spectrum.gibranlp.dev/
+  spectrumdrop send "Studio Mac" https://igor.gibranlp.dev/
   spectrumdrop name "Spectrum"
   spectrumdrop limit 30
 EOF

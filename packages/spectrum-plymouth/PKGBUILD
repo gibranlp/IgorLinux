@@ -6,7 +6,7 @@ provides=("spectrum-plymouth=$pkgver-$pkgrel")
 conflicts=(spectrum-plymouth)
 replaces=(spectrum-plymouth)
 arch=(any)
-url="https://spectrum.gibranlp.dev"
+url="https://igor.gibranlp.dev"
 license=(MIT)
 depends=(plymouth python)
 options=(!strip !debug)

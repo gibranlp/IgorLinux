@@ -6,7 +6,7 @@ provides=("spectrum-sddm=$pkgver-$pkgrel")
 conflicts=(spectrum-sddm)
 replaces=(spectrum-sddm)
 arch=(any)
-url="https://spectrum.gibranlp.dev"
+url="https://igor.gibranlp.dev"
 license=(GPL-3.0-or-later)
 depends=(sddm qt5-quickcontrols2 qt5-graphicaleffects igor-base python pam)
 options=(!strip !debug)

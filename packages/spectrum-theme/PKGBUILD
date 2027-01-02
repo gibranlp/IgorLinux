@@ -1,6 +1,6 @@
 pkgname=igor-theme
 pkgver=1.0.4
-pkgrel=2
+pkgrel=3
 pkgdesc="Semantic palette extraction and atomic theme generation for SpectrumOS"
 provides=("spectrum-theme=$pkgver-$pkgrel")
 conflicts=(spectrum-theme)

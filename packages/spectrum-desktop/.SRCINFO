@@ -1,7 +1,7 @@
 pkgbase = igor-desktop
 	pkgdesc = Integrated Igor Linux desktop frontends and visual defaults
-	pkgver = 1.1.66
-	pkgrel = 2
+	pkgver = 1.1.67
+	pkgrel = 1
 	url = https://igor.gibranlp.dev
 	arch = x86_64
 	license = MIT
@@ -185,7 +185,7 @@ pkgbase = igor-desktop
 	optdepends = base-devel: Building AUR applications in App Store
 	optdepends = cups: Printing (full install)
 	optdepends = tuned: Performance profiles on desktops (full install)
-	provides = spectrum-desktop=1.1.66-2
+	provides = spectrum-desktop=1.1.67-1
 	provides = notification-daemon
 	conflicts = spectrum-desktop
 	conflicts = eww
@@ -206,11 +206,11 @@ pkgbase = igor-desktop
 	backup = etc/xdg/mimeapps.list
 	backup = etc/xdg/xdg-terminals.list
 	backup = etc/xdg/fastfetch/config.jsonc
-	source = spectrumos-source-1.0.0-7f1fb214f062e4ab.tar.zst
+	source = spectrumos-source-1.0.0-30483f31373748a4.tar.zst
 	source = questline-2.0.5-igor-be92f61ae127715c.tar.zst::https://igor.gibranlp.dev/sources/questline-2.0.5-igor-be92f61ae127715c.tar.zst
 	source = questline.LICENSE
 	source = stash-1.0.8-linux-x86_64::https://github.com/gibranlp/stash/releases/download/v1.0.8/stash-linux-x86_64
-	sha256sums = 3a67ae1d6e98e2cd7ab170ab55259991fa885457ac4587c81d6e2869f4c3e60e
+	sha256sums = fb9c1dadf07c46574b21b586f2cf1fc8be2256cc3baf61236268aa73f8c1b269
 	sha256sums = be92f61ae127715c868042e76ad8da5a3037822a11f222ae7748f5b0fb4131b5
 	sha256sums = 3efed6b0e985fae8682a49dce6785d829e37ce858a799e4b201e59fc14df1daa
 	sha256sums = d3c32b45a506de75884cc3a817f71b0ecb901269c320543f8c009ace57ca7644

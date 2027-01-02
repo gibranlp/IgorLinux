@@ -1,6 +1,6 @@
 pkgname=igor-desktop
-pkgver=1.1.66
-pkgrel=2
+pkgver=1.1.67
+pkgrel=1
 pkgdesc="Integrated Igor Linux desktop frontends and visual defaults"
 arch=(x86_64)
 url="https://igor.gibranlp.dev"
@@ -41,7 +41,7 @@ conflicts=(spectrum-desktop eww eww-git wofi waybar dunst)
 replaces=(spectrum-desktop eww eww-git wofi waybar dunst)
 options=(!strip !debug)
 backup=('etc/NetworkManager/conf.d/20-spectrumos.conf' 'etc/samba/smb.conf' 'etc/xdg/mimeapps.list' 'etc/xdg/xdg-terminals.list' 'etc/xdg/fastfetch/config.jsonc')
-_source_revision=7f1fb214f062e4ab
+_source_revision=30483f31373748a4
 _source_version=1.0.0
 _source_root="spectrumos-source-$_source_version"
 _questline_version=2.0.5
@@ -50,7 +50,7 @@ source=("spectrumos-source-$_source_version-$_source_revision.tar.zst"
         "questline-2.0.5-igor-be92f61ae127715c.tar.zst::https://igor.gibranlp.dev/sources/questline-2.0.5-igor-be92f61ae127715c.tar.zst"
         'questline.LICENSE'
         "stash-$_stash_version-linux-x86_64::https://github.com/gibranlp/stash/releases/download/v$_stash_version/stash-linux-x86_64")
-sha256sums=('3a67ae1d6e98e2cd7ab170ab55259991fa885457ac4587c81d6e2869f4c3e60e'
+sha256sums=('fb9c1dadf07c46574b21b586f2cf1fc8be2256cc3baf61236268aa73f8c1b269'
             'be92f61ae127715c868042e76ad8da5a3037822a11f222ae7748f5b0fb4131b5'
             '3efed6b0e985fae8682a49dce6785d829e37ce858a799e4b201e59fc14df1daa'
             'd3c32b45a506de75884cc3a817f71b0ecb901269c320543f8c009ace57ca7644')

@@ -1,6 +1,6 @@
 pkgname=igor-sddm
 pkgver=1.0.3
-pkgrel=3
+pkgrel=4
 pkgdesc="Adaptive SDDM login theme for SpectrumOS"
 provides=("spectrum-sddm=$pkgver-$pkgrel")
 conflicts=(spectrum-sddm)

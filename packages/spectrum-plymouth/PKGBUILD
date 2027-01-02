@@ -1,6 +1,6 @@
 pkgname=igor-plymouth
 pkgver=1.0.2
-pkgrel=4
+pkgrel=5
 pkgdesc="Animated Plymouth boot theme for SpectrumOS"
 provides=("spectrum-plymouth=$pkgver-$pkgrel")
 conflicts=(spectrum-plymouth)

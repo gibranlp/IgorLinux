@@ -1,6 +1,6 @@
 pkgbase = igor-hyprland
 	pkgdesc = Hyprland session defaults for Igor Linux
-	pkgver = 1.0.16
+	pkgver = 1.0.17
 	pkgrel = 1
 	url = https://igor.gibranlp.dev
 	install = spectrum-hyprland.install
@@ -17,12 +17,12 @@ pkgbase = igor-hyprland
 	depends = xdg-desktop-portal-hyprland
 	depends = xdg-desktop-portal-gtk
 	depends = xdg-terminal-exec
-	provides = spectrum-hyprland=1.0.16-1
+	provides = spectrum-hyprland=1.0.17-1
 	conflicts = spectrum-hyprland
 	replaces = spectrum-hyprland
 	options = !strip
 	options = !debug
-	source = spectrumos-source-1.0.0-6e045fcbcacad515.tar.zst
-	sha256sums = d13969bbb7c6fb300c50d8c4a8fcdbb317c68ea9e3f07715da50cfef42ab6fc6
+	source = spectrumos-source-1.0.0-30483f31373748a4.tar.zst
+	sha256sums = fb9c1dadf07c46574b21b586f2cf1fc8be2256cc3baf61236268aa73f8c1b269
 
 pkgname = igor-hyprland

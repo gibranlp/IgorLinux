@@ -1,6 +1,6 @@
 pkgname=igor-base
-pkgver=1.0.7
-pkgrel=3
+pkgver=1.0.8
+pkgrel=1
 pkgdesc="Core identity and shared appearance handoff for Igor Linux"
 provides=("spectrum-base=$pkgver-$pkgrel")
 conflicts=(spectrum-base)
@@ -13,11 +13,11 @@ depends+=(kmod python-pillow curl gnupg)
 optdepends=('linux-lts: backup kernel, added to the boot menu automatically')
 install=spectrum-base.install
 options=(!strip !debug)
-_source_revision=7f1fb214f062e4ab
+_source_revision=30483f31373748a4
 _source_version=1.0.0
 _source_root="spectrumos-source-$_source_version"
 source=("spectrumos-source-$_source_version-$_source_revision.tar.zst")
-sha256sums=('3a67ae1d6e98e2cd7ab170ab55259991fa885457ac4587c81d6e2869f4c3e60e')
+sha256sums=('fb9c1dadf07c46574b21b586f2cf1fc8be2256cc3baf61236268aa73f8c1b269')
 
 check() {
     local _project="$srcdir/$_source_root"

@@ -117,7 +117,7 @@ class StashIntegrationTests(unittest.TestCase):
 
     def test_iso_preflight_checks_indexed_package_for_both_apps(self):
         required = ("usr/bin/stash", "usr/bin/questline", "usr/lib/spectrumos/stash-open",
-                    "usr/lib/spectrumos/questline-open", "usr/share/applications/stash.desktop",
+                    "usr/share/applications/stash.desktop",
                     "usr/lib/spectrumos/magnet-open", "usr/lib/spectrumos/magnet-adapter",
                     "usr/share/applications/magnet.desktop",
                     "usr/share/spectrumos/spectrum-shell/MagnetDownloads.qml")

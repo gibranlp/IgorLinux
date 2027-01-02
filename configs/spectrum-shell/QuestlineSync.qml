@@ -163,7 +163,7 @@ Flickable {
             }
             Label {
                 visible:!!sync.state.recovery_hold
-                text:qsTranslate("Spectrum", "Sync is paused to protect a copied, imported, or recovered profile. Turning Cloud Sync on does not clear this hold. Close the Questline terminal, then preview Restore cloud backup below. If this PC has changes that are missing on your other PC, export this profile first. Check the restore preview before confirming; restoring replaces this PC's local profile. After restoring, review your data and enable Auto Sync.")
+                text:qsTranslate("Spectrum", "Sync is paused to protect a copied, imported, or recovered profile. Turning Cloud Sync on does not clear this hold. Preview Restore cloud backup below. If this PC has changes that are missing on your other PC, export this profile first. Check the restore preview before confirming; restoring replaces this PC's local profile. After restoring, review your data and enable Auto Sync.")
                 color:sync.theme.colors.accent
             }
             Label {text:(sync.state.queued||0)+qsTranslate("Spectrum", " pending · ")+(sync.state.deferred||0)+qsTranslate("Spectrum", " waiting · ")+(sync.state.quarantined||0)+qsTranslate("Spectrum", " quarantined")}
@@ -216,7 +216,7 @@ Flickable {
             Button {objectName:"questline-setup-restore-file";visible:sync.setup;label:qsTranslate("Spectrum", "Restore file…");onClicked:sync.run("restore_backup")}
             Button {objectName:"questline-setup-cloud";visible:sync.setup && sync.state.account!==undefined && !sync.state.cloud_enabled;label:qsTranslate("Spectrum", "Cloud Sync: Off");onClicked:sync.run("set_cloud_sync",{enabled:true})}
         }
-        Label {visible:!sync.setup;text:qsTranslate("Spectrum", "Restore operations replace this PC's local profile after a preview and confirmation. Close the Questline terminal first. The current profile and widget drafts are backed up; Auto Sync remains off after restoring.");color:sync.theme.colors.muted}
+        Label {visible:!sync.setup;text:qsTranslate("Spectrum", "Restore operations replace this PC's local profile after a preview and confirmation. The current profile and widget drafts are backed up; Auto Sync remains off after restoring.");color:sync.theme.colors.muted}
         Rectangle {
             id:confirmationCard
             visible:sync.preview!==null

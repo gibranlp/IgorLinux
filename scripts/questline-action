@@ -67,7 +67,23 @@ def main():
         if request.get("action") == "configure_settings":
             print(json.dumps(configure_settings(request)))
             return 0
-        if request.get("action") == "export_map":
+        if request.get("action") == "choose_campaign_file":
+            picked = subprocess.run(["zenity", "--file-selection", "--title=Import a Questline campaign",
+                                     "--file-filter=Questline campaigns | *.json", "--file-filter=All files | *"],
+                                    capture_output=True, text=True, timeout=600)
+            if picked.returncode == 1 or not picked.stdout.strip():
+                print(json.dumps({"cancelled": True}))
+                return 0
+            if picked.returncode:
+                raise ValueError("The file chooser could not open.")
+            path = picked.stdout.strip()
+            result = subprocess.run([binary, "shell-action", json.dumps({**request, "action": "preview_campaign_file", "path": path})],
+                                    capture_output=True, text=True, timeout=20)
+            if result.returncode:
+                raise ValueError(result.stderr.strip().removeprefix("Error: ") or "Questline action failed")
+            print(json.dumps({**json.loads(result.stdout), "path": path}))
+            return 0
+        if request.get("action") in {"export_map", "export_campaign", "export_treasury"}:
             try:
                 documents = subprocess.run(["xdg-user-dir", "DOCUMENTS"], capture_output=True, text=True, timeout=5).stdout.strip()
             except (OSError, subprocess.TimeoutExpired):

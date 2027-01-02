@@ -16,11 +16,17 @@ ColumnLayout {
     readonly property var selected: projects.find(item => item.id === selectedId) || projects[0] || null
     readonly property bool owner: !!selected && selected.role === "Owner"
     readonly property bool open: !!selected && !selected.archived && !selected.completed
+    property string section: "team"
+    signal taskChosen(var task)
     signal campaignChosen(string id, string tab)
     signal inviteRequested(string id)
     signal syncRequested()
     signal actionRequested(var payload)
     onSelectedIdChanged: removing = ""
+    function finished(action): void {
+        if (action === "remove_member") removing = "";
+        chat.finished(action);
+    }
     spacing: 10
 
     function roleName(role): string {
@@ -47,6 +53,7 @@ ColumnLayout {
 
     Flow {
         Layout.fillWidth: true
+        visible: fellowship.section === "team"
         spacing: 6
         ActionButton {
             objectName: "questline-fellowship-copy-key"
@@ -168,9 +175,57 @@ ColumnLayout {
             Layout.fillHeight: true
             radius: 16
             color: fellowship.theme.colors.background
+            Flow {
+                id: sections
+                visible: !!fellowship.snapshot.fellowship_chat
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
+                height: visible ? implicitHeight : 0
+                spacing: 6
+                Repeater {
+                    model: [{key:"team", label:qsTranslate("Spectrum", "Team")}, {key:"chat", label:qsTranslate("Spectrum", "Chat")}, {key:"summary", label:qsTranslate("Spectrum", "Summary")}]
+                    ActionButton {
+                        required property var modelData
+                        objectName: "questline-fellowship-section-" + modelData.key
+                        main: fellowship.section === modelData.key
+                        label: modelData.label
+                        onClicked: fellowship.section = modelData.key
+                    }
+                }
+            }
+            QuestlineChat {
+                id: chat
+                objectName: "questline-chat"
+                visible: fellowship.section === "chat"
+                anchors { left: parent.left; right: parent.right; top: sections.bottom; bottom: parent.bottom; margins: 14; topMargin: 10 }
+                theme: fellowship.theme
+                accent: fellowship.accent
+                campaignId: fellowship.selected ? fellowship.selected.id : ""
+                messages: (fellowship.snapshot.messages || {})[campaignId] || []
+                members: fellowship.selected ? fellowship.selected.members.filter(item => !item.me) : []
+                reactions: fellowship.snapshot.reactions || []
+                myName: fellowship.snapshot.hero ? fellowship.snapshot.hero.username || "" : ""
+                canWrite: fellowship.open && !!fellowship.selected.role
+                canReact: canWrite && fellowship.selected.role !== "Observer"
+                busy: fellowship.busy
+                onActionRequested: payload => fellowship.actionRequested(payload)
+            }
+            QuestlineBriefing {
+                objectName: "questline-briefing"
+                visible: fellowship.section === "summary"
+                anchors { left: parent.left; right: parent.right; top: sections.bottom; bottom: parent.bottom; margins: 14; topMargin: 10 }
+                theme: fellowship.theme
+                accent: fellowship.accent
+                campaignId: fellowship.selected ? fellowship.selected.id : ""
+                tasks: fellowship.snapshot.search_tasks || []
+                details: fellowship.snapshot.shared_task_details || ({})
+                blockers: fellowship.snapshot.task_blockers || ({})
+                members: fellowship.selected ? fellowship.selected.members : []
+                onTaskChosen: task => fellowship.taskChosen(task)
+            }
             ThinScrollView {
                 id: detail
-                anchors { fill: parent; margins: 14 }
+                visible: fellowship.section === "team"
+                anchors { left: parent.left; right: parent.right; top: sections.visible ? sections.bottom : parent.top; bottom: parent.bottom; margins: 14; topMargin: sections.visible ? 10 : 14 }
                 clip: true
                 contentWidth: availableWidth
                 thumbColor: fellowship.theme.colors.muted

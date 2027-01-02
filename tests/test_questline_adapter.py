@@ -311,25 +311,10 @@ class QuestlineBinarySelectionTests(unittest.TestCase):
                 result = json.loads(subprocess.check_output(
                     [sys.executable, str(ROOT / "scripts/questline-action"), '{"action":"probe"}'], env=environment, text=True))
                 self.assertEqual(result["source"], "local" if expected == local else "packaged")
-                opened = json.loads(subprocess.check_output(
-                    [str(ROOT / "scripts/questline-open")], env=environment, text=True))
-                self.assertEqual(opened, ["--class=com.spectrumos.questline", "-e", "/usr/bin/env", "SPECTRUM_STASH_PLAYER=1", str(expected)])
-            environment.pop("SPECTRUM_QUESTLINE_BINARY")
-            default_open = subprocess.run(
-                [str(ROOT / "scripts/questline-open")], env=environment, capture_output=True, text=True)
-            if Path("/usr/bin/questline").is_file() and os.access("/usr/bin/questline", os.X_OK):
-                self.assertEqual(default_open.returncode, 0)
-                self.assertEqual(json.loads(default_open.stdout), ["--class=com.spectrumos.questline", "-e", "/usr/bin/env", "SPECTRUM_STASH_PLAYER=1", "/usr/bin/questline"])
-            else:
-                self.assertEqual(default_open.returncode, 1)
-                self.assertIn("Questline is not installed.", default_open.stderr)
             environment["SPECTRUM_QUESTLINE_BINARY"] = str(home / "missing")
             state = json.loads(subprocess.check_output(
                 [str(ROOT / "scripts/questline-adapter"), "--json"], env=environment, text=True))
             self.assertFalse(state["installed"])
-            result = subprocess.run(
-                [str(ROOT / "scripts/questline-open")], env=environment, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 1)
 
 
 class QuestlineHeroTests(unittest.TestCase):

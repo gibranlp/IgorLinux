@@ -127,6 +127,44 @@ class QuestlineManagementTests(unittest.TestCase):
         final=self.snapshot()
         self.assertNotIn(campaign,[item['id'] for item in final['campaigns']+final['archived_campaigns']+final['scrolls']]+[item.get('project_id') for item in final['tasks']])
 
+    def test_tasks_are_ordered_costed_and_moved_between_files(self):
+        if not self.snapshot().get('campaign_files') and 'QUESTLINE_TEST_BINARY' not in os.environ:
+            self.skipTest('the Questline engine has no campaign files')
+        self.action(action='create_character',name='Planner',**{'class':'Task Paladin'})
+        ready=self.snapshot()
+        self.assertTrue(ready['task_planning'] and ready['fellowship_chat'])
+        self.assertEqual([item['category'] for item in ready['story']],['Story','Story'])
+        template=ready['campaign_templates'][0]
+        campaign=self.action(action='create_from_template',template_id=template['id'])['campaign_id']
+        tasks=[item for item in self.snapshot()['tasks'] if item['project_id']==campaign]
+        self.assertEqual(sorted(item['title'] for item in tasks),sorted(template['quests']))
+
+        first,second=tasks[:2]
+        self.action(action='set_blocker',id=second['id'],blocker_id=first['id'],blocked=True)
+        self.action(action='set_task_cost',id=first['id'],estimated_minor=1500,actual_minor=1250)
+        planned=self.snapshot()
+        self.assertEqual(planned['task_blockers'],{second['id']:[{'id':first['id'],'title':first['title'],'completed':False}]})
+        cost=planned['task_costs'][first['id']]
+        self.assertEqual((cost['estimated_minor'],cost['actual_minor'],cost['recorded']),(1500,1250,False))
+        self.action(action='record_task_cost',id=first['id'])
+        self.assertTrue(self.snapshot()['task_costs'][first['id']]['recorded'])
+
+        exported=self.action(action='export_campaign',project_id=campaign)['files'][0]
+        self.assertEqual(len(self.action(action='export_treasury',project_id=campaign)['files']),2)
+        tools=Path(self.env['HOME'])/'tools'
+        tools.mkdir()
+        picker=tools/'zenity'
+        picker.write_text('#!/bin/sh\nprintf "%s\\n" "$PICKED"\n')
+        picker.chmod(0o755)
+        self.env['PATH']=f"{tools}:{self.env['PATH']}"
+        self.env['PICKED']=exported
+        chosen=self.action(action='choose_campaign_file')
+        self.assertEqual((chosen['path'],chosen['name'],chosen['tasks']),(exported,template['name'],len(tasks)))
+        imported=self.action(action='import_campaign',path=chosen['path'])['campaign_id']
+        self.assertEqual(len([item for item in self.snapshot()['tasks'] if item['project_id']==imported]),len(tasks))
+        picker.write_text('#!/bin/sh\nexit 1\n')
+        self.assertEqual(self.action(action='choose_campaign_file'),{'cancelled':True})
+
 
 if __name__=='__main__':
     unittest.main()

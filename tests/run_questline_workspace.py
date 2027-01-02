@@ -46,6 +46,8 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
       {'id':'shared-complete','project_id':'shared','title':'Finished quest','campaign':'Shared','completed':True}]
     (directory/'catalog.json').write_text(json.dumps(catalog))
     source=(root/'tests/qml/QuestlineWorkspaceTests.qml').read_text().replace('../../configs/','configs/')
+    only=os.environ.get('SPECTRUM_QUESTLINE_ONLY')
+    if only: source=re.sub(r'function test_(?!(?:'+only+r')\b)(?!.*_data\()','function skip_',source)
     (directory/'Test.qml').write_text(source)
     panel=directory/'configs/spectrum-shell/UtilityPanel.qml'
     source=panel.read_text().replace('PanelWindow {','FloatingWindow {\n    implicitWidth:%s;implicitHeight:%s' % tuple(os.environ.get('SPECTRUM_QUESTLINE_SIZE','1280x900').split('x')),1)
@@ -73,6 +75,9 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
     if "qsTranslate(): second argument" in output:
         raise SystemExit("Questline emitted an invalid translation binding")
     if result.returncode or not re.search(r'Questline workspace: \d+ passed 0 failed',output):raise SystemExit(1)
+    if only:
+        print((directory/'actions.jsonl').read_text() if (directory/'actions.jsonl').exists() else '')
+        raise SystemExit(0)
     payloads=[json.loads(line) for line in (directory/'actions.jsonl').read_text().splitlines()]
     creates=[p for p in payloads if p['action']=='create_scroll' and not p['title'].startswith('Quick note')]
     assert len(creates)==1,payloads
@@ -101,6 +106,18 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
                   {'action':'set_stance','id':'shared-task','stance':'Blocked'},
                   {'action':'assign_task','id':'shared-task','identity':'key-elena','assigned':True}],team
     assert [p['action'] for p in payloads].count('refresh_realm')==2
+    teamwork=[{key:value for key,value in p.items() if key!='profile_key'} for p in payloads if p['action'] in ('set_blocker','move_task','set_task_cost','record_task_cost','add_comment','edit_comment',
+        'delete_comment','post_message','react_to_message','seal_scroll','set_chronicle_visibility','create_from_template','export_campaign','export_treasury','import_campaign')]
+    assert teamwork==[{'action':'export_campaign','project_id':'campaign-a'},{'action':'create_from_template','template_id':'launch'},{'action':'import_campaign','path':'/tmp/trip.json'},
+        {'action':'export_treasury','project_id':'campaign-a'},
+        {'action':'post_message','project_id':'shared','content':'Hi @Elena'},{'action':'react_to_message','project_id':'shared','id':'m2','emoji':'🔥'},
+        {'action':'seal_scroll','id':'shared-scroll','sealed':True},{'action':'set_chronicle_visibility','id':'log','visible':False},
+        {'action':'set_blocker','id':'task-a','blocker_id':'task-c','blocked':True},{'action':'set_blocker','id':'task-a','blocker_id':'task-b','blocked':False},
+        {'action':'move_task','id':'step-a','parent_id':''},
+        {'action':'set_task_cost','id':'task-a','estimated_minor':1500,'actual_minor':1250,'billable_minor':None,'payment_status':'NotBillable'},
+        {'action':'record_task_cost','id':'task-a'},
+        {'action':'edit_comment','id':'shared-task','comment_id':'c1','content':'Almost'},{'action':'delete_comment','id':'shared-task','comment_id':'c1'},
+        {'action':'add_comment','id':'shared-task','content':'Ready'}],teamwork
     honored=[{key:value for key,value in p.items() if key!='profile_key'} for p in payloads if p['action'] in ('write_reflection','equip_title')]
     assert honored==[{'action':'write_reflection','what_went_well':'Good day','what_can_improve':''},
                      {'action':'equip_title','id':'focused'},{'action':'equip_title','id':''}],honored

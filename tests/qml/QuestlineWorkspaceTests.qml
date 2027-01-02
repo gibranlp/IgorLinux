@@ -458,6 +458,54 @@ Scope {
             panel.questline = staged; wait(50);
             press("archive-section-lore"); verify(!field("history-page").visible);
         }
+        function test_campaign_files_and_templates() {
+            const staged = Object.assign({}, panel.questline, {campaign_files:true, profile_management:true,
+                campaign_templates:[{id:"launch",name:"Event Launch",description:"Coordinate a workshop.",quests:["Define the audience","Book a place"]}]});
+            panel.questline = staged;
+            panel.switchQuestlineTab("Overview"); panel.selectQuestlineProject("campaign-a");
+            const manager = findChild(panel, "questline-campaign-manager") || field("campaign-manager");
+            manager.openForm(panel.questline.campaigns[0]); wait(50);
+            verify(!field("template-launch") || !field("template-launch").visible);
+            press("campaign-export"); finishAction(); panel.questline = staged;
+            manager.openForm(null); wait(50);
+            press("template-launch"); verify(field("campaign-preview").text.includes("Book a place")); verify(!field("campaign-name").visible);
+            snapshot("templates");
+            press("campaign-use"); finishAction(); compare(manager.mode, ""); panel.questline = staged;
+            manager.openForm(null); wait(50);
+            manager.importing = {path:"/tmp/trip.json",name:"Trip",description:"",tasks:4,steps:9}; wait(50);
+            verify(field("campaign-preview").text.includes("4"));
+            press("campaign-use"); finishAction(); panel.questline = staged;
+            panel.switchQuestlineTab("Treasury"); panel.selectQuestlineProject("campaign-a"); wait(50);
+            press("export-treasury"); finishAction();
+        }
+        function test_fellowship_chat_and_summary() {
+            const staged = Object.assign({}, panel.questline, {fellowship_chat:true, fellowship_management:true, hero:{username:"Ravi",level:3,xp:0}, reactions:["👍","🔥"],
+                messages:{shared:[{id:"m1",author:"Ravi",mine:true,text:"We leave at dawn.",day:"2026-12-31",time:"08:00",reactions:[]},
+                    {id:"m2",author:"Elena",mine:false,text:"@Ravi the map is ready.",day:"2026-12-31",time:"08:10",reactions:["👍"]}]},
+                shared_projects:[Object.assign({}, panel.questline.shared_projects[0], {role:"Owner",members:[{name:"Ravi",role:"Owner",identity:"key-ravi",me:true},{name:"Elena",role:"Companion",identity:"key-elena"}]})],
+                chronicles:[{id:"log",project_id:"shared",title:"2026-12-31",description:"We camped.",author_username:"Ravi",visible:true,campaign:"Shared"}],
+                scrolls:[{id:"shared-scroll",project_id:"shared",title:"Team notes",markdown_content:"Team decisions",campaign:"Shared",mine:true,only_mine:false,sealed:false}]});
+            panel.questline = staged;
+            panel.switchQuestlineTab("Fellowship"); tryVerify(() => !!field("fellowship-section-chat")); wait(80);
+            press("fellowship-section-chat");
+            compare(field("chat-messages").count, 2); verify(field("chat").mentionsMe(staged.messages.shared[1])); verify(!field("chat").mentionsMe(staged.messages.shared[0]));
+            field("chat-input").text = "Hi @el"; wait(50);
+            press("chat-mention-Elena"); compare(field("chat-input").text, "Hi @Elena ");
+            press("chat-react-m2"); snapshot("chat");
+            press("chat-send"); finishAction(); panel.questline = staged; wait(50);
+            compare(field("chat-input").text, "");
+            press("chat-reaction-1"); finishAction(); panel.questline = staged; wait(50);
+            press("fellowship-section-summary"); wait(50);
+            compare(field("briefing").groups[1].items.length, 1); compare(field("briefing").groups[0].items.length, 0);
+            mouseClick(field("briefing-review")); wait(50); compare(field("briefing-tasks").count, 1);
+            snapshot("summary");
+            field("briefing").taskChosen(staged.search_tasks.find(item => item.id === "shared-task")); wait(50);
+            compare(panel.questlineTab, "Tasks"); compare(panel.questlineSelected.id, "shared-task");
+            panel.switchQuestlineTab("Scrolls"); panel.selectQuestlineProject("shared"); panel.questlineSelected = staged.scrolls[0]; wait(50);
+            press("seal-scroll"); finishAction(); panel.questline = staged;
+            panel.switchQuestlineTab("Chronicles"); panel.questlineCampaignId = "shared"; panel.questlineSelected = staged.chronicles[0]; wait(50);
+            press("chronicle-visibility"); finishAction();
+        }
         function test_hero_journey() {
             const adventure = (id, title, current, target) => ({id:id,title:title,quest_type:id,target_count:target,current_count:current,completed:current >= target ? 1 : 0});
             const staged = Object.assign({}, panel.questline, {hero_journey:true, today:"2027-01-01",
@@ -768,7 +816,7 @@ Scope {
             verify(!panel.questlineInvitePending);
         }
         function test_overview_scopes_records_and_sharing_to_selected_campaign() {
-            panel.questline = Object.assign({}, panel.questline, {invite_launch_available: true});
+            panel.questline = Object.assign({}, panel.questline, {widget_campaign_invite: true});
             panel.switchQuestlineTab("Overview");
             panel.selectQuestlineProject("campaign-a");
             compare(panel.questlineTab, "Overview");
@@ -1119,6 +1167,32 @@ Scope {
             panel.questline=Object.assign({},panel.questline,{hero:null});wait(30);
             verify(!field("character-header").visible);
             } catch(error) {console.warn("character_header",error.message,String(error.stack));throw error;}
+        }
+        function test_plan_order_cost_and_comments() {
+            const task = id => ({id:id,project_id:"campaign-a",title:"Task " + id.slice(-1).toUpperCase(),description:"",priority:"Medium",campaign:"Alpha",completed:false});
+            const staged = Object.assign({}, panel.questline, {task_planning:true, fellowship_management:true, tasks:[task("task-a"),task("task-b"),task("task-c")],
+                search_tasks:[task("task-a"),task("task-b"),task("task-c")].concat(panel.questline.search_tasks.filter(item => item.project_id === "shared")),
+                task_blockers:{"task-a":[{id:"task-b",title:"Task B",completed:false}]},
+                task_costs:{"task-a":{estimated_minor:1500,actual_minor:null,billable_minor:null,payment_status:"NotBillable",currency_code:"MXN",recorded:false}},
+                task_comments:{"shared-task":[{id:"c1",author:"Ravi",mine:true,text:"Almost there",edited:false,day:"2026-12-31",time:"08:00"},{id:"c2",author:"Elena",mine:false,text:"Great",edited:true,day:"2026-12-31",time:"08:05"}]}});
+            const pick = (campaign, id) => { panel.questline = staged; panel.switchQuestlineTab("Tasks"); panel.selectQuestlineProject(campaign); panel.questlineSelected = staged.search_tasks.find(item => item.id === id); wait(60); };
+            pick("campaign-a", "task-a");
+            press("task-section-order"); verify(!field("become-step").visible); snapshot("order");
+            field("blocker-add").activated(0); finishAction(); pick("campaign-a", "task-a");
+            press("blocker-remove-task-b"); finishAction(); pick("campaign-a", "task-a");
+            press("task-section-steps"); press("step-promote-step-a"); finishAction(); pick("campaign-a", "task-a");
+            press("task-section-cost"); compare(field("cost-estimated").text, "15.00");
+            field("cost-actual").text = "x"; verify(!field("cost-save").enabled);
+            field("cost-actual").text = "12.50"; snapshot("cost");
+            press("cost-save"); finishAction(); pick("campaign-a", "task-a");
+            press("cost-record"); finishAction();
+            pick("shared", "shared-task");
+            press("task-section-comments"); compare(field("comments").count, 2); verify(!field("comment-edit-c2").visible); snapshot("comments");
+            press("comment-edit-c1"); compare(field("comment-input").text, "Almost there"); field("comment-input").text = "Almost";
+            press("comment-send"); finishAction(); pick("shared", "shared-task"); compare(field("comment-input").text, "");
+            press("comment-delete-c1"); finishAction(); pick("shared", "shared-task");
+            field("comment-input").text = "Ready"; press("comment-send"); finishAction();
+            panel.questlineTaskSection = "steps";
         }
         function test_new_task_shortcut_campaign_buttons_preserve_the_draft() {
             panel.selectQuestlineProject("campaign-b");panel.switchQuestlineTab("Chronicles");

@@ -12,7 +12,7 @@ ColumnLayout {
     property string section: "lore"
     property string selectedId: ""
     readonly property bool timeline: section === "history" || section === "realm"
-    readonly property var items: timeline ? [] : snapshot[section] || []
+    readonly property var items: timeline ? [] : (section === "lore" ? snapshot.story || [] : []).concat(snapshot[section] || [])
     property bool busy: false
     signal actionRequested(var payload)
     readonly property var selected: items.find(item => item.id === selectedId) || items[0] || null
@@ -35,6 +35,7 @@ ColumnLayout {
                 + (item.status === "Completed" ? qsTranslate("Spectrum", "Completed") : item.progress + "/" + item.target);
         if (section === "achievements") return (item.unlocked_at || "").slice(0, 10);
         return ({
+            Story: qsTranslate("Spectrum", "The story"),
             Class: qsTranslate("Spectrum", "Class Stories"),
             World: qsTranslate("Spectrum", "World History"),
             Achievement: qsTranslate("Spectrum", "Achievement Lore"),

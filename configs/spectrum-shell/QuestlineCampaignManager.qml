@@ -12,6 +12,10 @@ ColumnLayout {
     property bool shared: false
     property bool canClose: true
     property string confirming: ""
+    property var templates: []
+    property bool filesAvailable: false
+    property var template: null
+    property var importing: null
     signal actionRequested(var payload)
     spacing: 12
     visible: mode !== ""
@@ -23,11 +27,13 @@ ColumnLayout {
         shared = !!campaign && !!campaign.is_shared;
         canClose = !shared || campaign.role === "Owner";
         confirming = "";
+        template = null;
+        importing = null;
         mode = "form";
         Qt.callLater(() => nameField.forceActiveFocus());
     }
     function openArchive(): void { confirming = ""; mode = "archive"; }
-    function close(): void { mode = ""; confirming = ""; }
+    function close(): void { mode = ""; confirming = ""; template = null; importing = null; }
     function save(): void {
         if (!saveButton.enabled) return;
         const payload = {action:campaignId ? "update_campaign" : "create_campaign", name:nameField.text.trim(), description:descriptionField.text};
@@ -60,12 +66,62 @@ ColumnLayout {
             id: nameField
             objectName: "questline-campaign-name"
             Layout.fillWidth: true
+            visible: !manager.template && !manager.importing
             theme: manager.theme
             maximumLength: 80
             placeholderText: qsTranslate("Spectrum", "Campaign name")
             onAccepted: manager.save()
         }
+        Flow {
+            Layout.fillWidth: true
+            visible: manager.filesAvailable && !manager.campaignId
+            spacing: 6
+            Repeater {
+                model: manager.templates
+                ActionButton {
+                    required property var modelData
+                    objectName: "questline-template-" + modelData.id
+                    main: !!manager.template && manager.template.id === modelData.id
+                    label: qsTranslate("Spectrum", modelData.name)
+                    onClicked: { manager.importing = null; manager.template = main ? null : modelData; }
+                }
+            }
+            ActionButton {
+                objectName: "questline-campaign-import"
+                label: qsTranslate("Spectrum", "Import file…")
+                onClicked: { manager.template = null; manager.actionRequested({action:"choose_campaign_file"}); }
+            }
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: !!manager.template || !!manager.importing
+            spacing: 6
+            Heading { Layout.fillWidth: true; wrapMode: Text.Wrap; text: manager.template ? qsTranslate("Spectrum", manager.template.name) : manager.importing ? manager.importing.name : "" }
+            Text {
+                objectName: "questline-campaign-preview"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                wrapMode: Text.Wrap
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+                text: manager.template ? qsTranslate("Spectrum", manager.template.description) + "\n\n" + manager.template.quests.map(title => "· " + title).join("\n")
+                    : manager.importing ? (manager.importing.description ? manager.importing.description + "\n\n" : "") + qsTranslate("Spectrum", "%1 tasks · %2 steps").arg(manager.importing.tasks).arg(manager.importing.steps) : ""
+                color: manager.theme.colors.muted
+                font { family: manager.theme.fontFamily; pixelSize: manager.theme.fontSize }
+            }
+            RowLayout {
+                ActionButton {
+                    objectName: "questline-campaign-use"
+                    main: true
+                    label: qsTranslate("Spectrum", "Create campaign")
+                    onClicked: manager.actionRequested(manager.template ? {action:"create_from_template", template_id:manager.template.id} : {action:"import_campaign", path:manager.importing.path})
+                }
+                ActionButton { label: qsTranslate("Spectrum", "Back"); onClicked: { manager.template = null; manager.importing = null; } }
+            }
+        }
         Controls.ScrollView {
+            visible: !manager.template && !manager.importing
             Layout.fillWidth: true
             Layout.fillHeight: true
             background: Rectangle { radius: 8; color: manager.theme.colors.background }
@@ -88,7 +144,7 @@ ColumnLayout {
         }
         RowLayout {
             Layout.fillWidth: true
-            visible: manager.confirming === ""
+            visible: manager.confirming === "" && !manager.template && !manager.importing
             ActionButton {
                 id: saveButton
                 objectName: "questline-campaign-save"
@@ -99,6 +155,12 @@ ColumnLayout {
             }
             ActionButton { label: qsTranslate("Spectrum", "Cancel"); onClicked: manager.close() }
             Item { Layout.fillWidth: true }
+            ActionButton {
+                objectName: "questline-campaign-export"
+                visible: !!manager.campaignId && manager.filesAvailable
+                label: qsTranslate("Spectrum", "Export file")
+                onClicked: manager.actionRequested({action:"export_campaign", project_id:manager.campaignId})
+            }
             ActionButton {
                 objectName: "questline-campaign-complete"
                 visible: !!manager.campaignId && manager.canClose

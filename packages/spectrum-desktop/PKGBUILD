@@ -47,11 +47,11 @@ _source_root="spectrumos-source-$_source_version"
 _questline_version=2.0.5
 _stash_version=1.0.8
 source=("spectrumos-source-$_source_version-$_source_revision.tar.zst"
-        "questline-2.0.5-igor-f7bc5967747eb249.tar.zst::https://spectrum.gibranlp.dev/sources/questline-2.0.5-igor-f7bc5967747eb249.tar.zst"
+        "questline-2.0.5-igor-be92f61ae127715c.tar.zst::https://spectrum.gibranlp.dev/sources/questline-2.0.5-igor-be92f61ae127715c.tar.zst"
         'questline.LICENSE'
         "stash-$_stash_version-linux-x86_64::https://github.com/gibranlp/stash/releases/download/v$_stash_version/stash-linux-x86_64")
 sha256sums=('3a67ae1d6e98e2cd7ab170ab55259991fa885457ac4587c81d6e2869f4c3e60e'
-            'f7bc5967747eb24904202be22f2db57999bc8144370eebfcdc9bd6a106dfa490'
+            'be92f61ae127715c868042e76ad8da5a3037822a11f222ae7748f5b0fb4131b5'
             '3efed6b0e985fae8682a49dce6785d829e37ce858a799e4b201e59fc14df1daa'
             'd3c32b45a506de75884cc3a817f71b0ecb901269c320543f8c009ace57ca7644')
 
@@ -85,7 +85,7 @@ check() {
     desktop-file-validate "$_project/system/spectrum-appimages.desktop"
     desktop-file-validate "$_project/system/spectrum-breaks.desktop" "$_project/system/spectrum-services.desktop" "$_project/system/spectrum-default-apps.desktop" "$_project/system/spectrum-webapps.desktop"
     python "$_project/scripts/check-default-apps-ui"
-    for script in "$_project"/scripts/{volume,brightness,theme-menu,waybar-menu,panel,hyprland-menu,font-size-menu,font-family-menu,calculator-menu,network-menu,bluetooth-menu,recorder-menu,waybar-cava,session-menu,keyboard-layout,spectrum-update-run,spectrum-shell,spectrum-shell-launcher,spectrum-shell-open,spectrum-shell-session,spectrum-user-avatar,media-control,questline-open,stash-open,magnet-open,package-cache-clean,gaming-tools-install}; do
+    for script in "$_project"/scripts/{volume,brightness,theme-menu,waybar-menu,panel,hyprland-menu,font-size-menu,font-family-menu,calculator-menu,network-menu,bluetooth-menu,recorder-menu,waybar-cava,session-menu,keyboard-layout,spectrum-update-run,spectrum-shell,spectrum-shell-launcher,spectrum-shell-open,spectrum-shell-session,spectrum-user-avatar,media-control,stash-open,magnet-open,package-cache-clean,gaming-tools-install}; do
         bash -n "$script"
     done
     python -m py_compile "$_project/scripts/favorites-adapter" "$_project/scripts/appimage-adapter" "$_project/scripts/network-adapter" "$_project/scripts/theme-adapter" "$_project/scripts/application-adapter" "$_project/scripts/idle-adapter" "$_project/scripts/lock-ascii" "$_project/scripts/media-adapter" "$_project/scripts/spectrum-shell-tools" "$_project/scripts/spectrum-shell-picker" "$_project/scripts/time-region-adapter" "$_project/scripts/mouse-adapter" "$_project/scripts/audio-recorder" "$_project/scripts/hotkey-adapter" "$_project/scripts/spectrumdrop-adapter" "$_project/scripts/spectrum-breaks" "$_project/scripts/local-services-adapter" "$_project/scripts/default-apps-adapter" "$_project/scripts/thunar-productivity"
@@ -239,7 +239,7 @@ package() {
         volume brightness theme-menu waybar-menu panel hyprland-menu font-size-menu font-family-menu application-menu calculator-menu \
         network-menu bluetooth-menu recorder-menu display-menu appearance-sync legion-rgb-sync keychron-rgb-sync win60-rgb-sync waybar-widgets \
         waybar-cava wallpaper-restore session-menu keyboard-layout spectrum-update-run window-pin-toggle spectrum-browser-defaults \
-        calendar-adapter calendar-questline-sync update-risk health-adapter package-cache-clean clipboard-adapter night-color-adapter unified-search-adapter android-mirror webapps-adapter spectrum-webapp spectrumdrop-adapter hotkey-adapter network-adapter system-adapter brightness-adapter control-adapter theme-adapter time-region-adapter mouse-adapter audio-recorder application-adapter app-store-adapter app-store-privileged app-store-paru-bridge idle-adapter screensaver-adapter lock-ascii appimage-adapter favorites-adapter media-adapter media-control weather-adapter workspace-layout waybar-workspace-icons performance-mode resource-monitor spectrum-shell spectrum-shell-launcher spectrum-shell-open spectrum-shell-session spectrum-shell-layout spectrum-gaming-session gaming-system-tune gaming-adapter gaming-benchmark gaming-tools-install spectrum-shell-tools spectrum-shell-picker thunar-actions thunar-productivity spectrum-desktop-cleanup spectrum-terminal spectrum-terminal-config spectrum-user-avatar questline-adapter questline-open questline-action questline-sound questline-widget-state questline-notifications questline-sync questline-sync-control spectrum-update-check stash-update stash-open magnet-open magnet-adapter spectrum-sleep spectrum-focus spectrum-breaks local-services-adapter default-apps-adapter spectrum-session-profile; do
+        calendar-adapter calendar-questline-sync update-risk health-adapter package-cache-clean clipboard-adapter night-color-adapter unified-search-adapter android-mirror webapps-adapter spectrum-webapp spectrumdrop-adapter hotkey-adapter network-adapter system-adapter brightness-adapter control-adapter theme-adapter time-region-adapter mouse-adapter audio-recorder application-adapter app-store-adapter app-store-privileged app-store-paru-bridge idle-adapter screensaver-adapter lock-ascii appimage-adapter favorites-adapter media-adapter media-control weather-adapter workspace-layout waybar-workspace-icons performance-mode resource-monitor spectrum-shell spectrum-shell-launcher spectrum-shell-open spectrum-shell-session spectrum-shell-layout spectrum-gaming-session gaming-system-tune gaming-adapter gaming-benchmark gaming-tools-install spectrum-shell-tools spectrum-shell-picker thunar-actions thunar-productivity spectrum-desktop-cleanup spectrum-terminal spectrum-terminal-config spectrum-user-avatar questline-adapter  questline-action questline-sound questline-widget-state questline-notifications questline-sync questline-sync-control spectrum-update-check stash-update stash-open magnet-open magnet-adapter spectrum-sleep spectrum-focus spectrum-breaks local-services-adapter default-apps-adapter spectrum-session-profile; do
         install -m 0755 "$_project/scripts/$script" "$pkgdir/usr/lib/spectrumos/$script"
     done
     ln -s ../lib/spectrumos/gaming-benchmark "$pkgdir/usr/bin/igor-benchmark"

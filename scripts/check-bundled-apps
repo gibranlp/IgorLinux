@@ -11,13 +11,13 @@ filename=$(bsdtar -xOf "$database" "$entry" | awk '/^%FILENAME%$/ { getline; pri
     exit 1
 }
 contents=$(bsdtar -tf "$repository/$filename")
-for required in usr/bin/stash usr/bin/questline usr/lib/spectrumos/stash-open usr/lib/spectrumos/questline-open usr/share/applications/stash.desktop usr/lib/spectrumos/magnet-open usr/lib/spectrumos/magnet-adapter usr/share/applications/magnet.desktop usr/share/spectrumos/spectrum-shell/MagnetDownloads.qml; do
+for required in usr/bin/stash usr/bin/questline usr/lib/spectrumos/stash-open usr/share/applications/stash.desktop usr/lib/spectrumos/magnet-open usr/lib/spectrumos/magnet-adapter usr/share/applications/magnet.desktop usr/share/spectrumos/spectrum-shell/MagnetDownloads.qml; do
     if ! printf '%s\n' "$contents" | grep -Fx "$required" >/dev/null; then
         printf 'The offline desktop package is missing %s. Rebuild and sign it before creating an ISO.\n' "$required" >&2
         exit 1
     fi
 done
-printf 'Offline desktop package includes Stash, Questline-cli, and their launchers.\n'
+printf 'Offline desktop package includes Stash with its launcher, and the Questline engine.\n'
 magnet_entry=$(bsdtar -tf "$database" | awk '/^igor-magnet-[^/]+\/desc$/ { print; exit }')
 [[ -n $magnet_entry ]] || { printf 'The offline repository has no igor-magnet package.\n' >&2; exit 1; }
 magnet_filename=$(bsdtar -xOf "$database" "$magnet_entry" | awk '/^%FILENAME%$/ { getline; print; exit }')

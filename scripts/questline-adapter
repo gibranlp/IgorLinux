@@ -189,6 +189,41 @@ def history(connection, tables):
     }
 
 
+def planning(connection, tables, identity):
+    """Orden y costo de las tareas, comentarios y conversaciones de las campañas compartidas."""
+    blockers, costs, comments, messages = {}, {}, {}, {}
+    if "task_dependencies" in tables:
+        for row in connection.execute("""
+                SELECT d.task_id, t.id, t.title, t.completed FROM task_dependencies d JOIN tasks t ON t.id = d.depends_on_task_id ORDER BY d.created_at"""):
+            blockers.setdefault(row[0], []).append({"id": row[1], "title": row[2], "completed": bool(row[3])})
+    if "task_financials" in tables:
+        for row in connection.execute("""
+                SELECT task_id, estimated_cost_minor, actual_cost_minor, billable_amount_minor, payment_status, currency_code,
+                       EXISTS(SELECT 1 FROM ledger_entries WHERE related_task_id = task_financials.task_id AND entry_type = 'Expense' AND status != 'Cancelled')
+                FROM task_financials"""):
+            costs[row[0]] = {"estimated_minor": row[1], "actual_minor": row[2], "billable_minor": row[3],
+                             "payment_status": row[4] or "NotBillable", "currency_code": row[5], "recorded": bool(row[6])}
+    if "task_comments" in tables:
+        for row in connection.execute("""
+                SELECT id, task_id, author_identity, author_username, content, edited_at, created_at FROM task_comments
+                WHERE deleted_at IS NULL ORDER BY created_at"""):
+            comments.setdefault(row[1], []).append({"id": row[0], "mine": bool(identity) and row[2] == identity, "author": row[3],
+                                                    "text": row[4], "edited": bool(row[5]), **moment(row[6])})
+    if {"chronicle_messages", "projects"} <= tables:
+        reactions = {}
+        if "message_reactions" in tables:
+            for message, who, emoji in connection.execute("SELECT message_id, user_identity, emoji FROM message_reactions ORDER BY emoji"):
+                if who == identity:
+                    reactions.setdefault(message, []).append(emoji)
+        for project, in connection.execute("SELECT id FROM projects WHERE is_shared = 1").fetchall():
+            recent = connection.execute("""
+                SELECT id, sender_identity, sender_username, content, timestamp FROM chronicle_messages
+                WHERE project_id = ? ORDER BY timestamp DESC LIMIT 200""", (project,)).fetchall()
+            messages[project] = [{"id": row[0], "mine": bool(identity) and row[1] == identity, "author": row[2], "text": row[3],
+                                  "reactions": reactions.get(row[0], []), **moment(row[4])} for row in reversed(recent)]
+    return {"task_blockers": blockers, "task_costs": costs, "task_comments": comments, "messages": messages}
+
+
 def milestone_progress(connection, tables):
     """Mismos conteos que usa Questline para decidir si un hito ya se puede reclamar."""
     if not {"milestones", "xp_events", "focus_sessions", "journal_entries", "streaks"} <= tables:
@@ -286,13 +321,14 @@ def chronicles(connection):
     if not columns:
         return []
     author = "journal_entries.author_username" if "author_username" in columns else "''"
+    visible = "journal_entries.visibility != 'Private'" if "visibility" in columns else "0"
     # Las crónicas marcadas como privadas por otra persona también llegan al perfil: no se muestran.
     others_private = """WHERE NOT (COALESCE(projects.is_shared, 0) = 1 AND journal_entries.visibility = 'Private'
         AND journal_entries.author_username != (SELECT username FROM users LIMIT 1))""" if {"visibility", "author_username"} <= columns else ""
     return rows(connection, f"""
         SELECT journal_entries.id, journal_entries.project_id,
                journal_entries.entry_date AS title, journal_entries.content AS description,
-               {author} AS author_username, COALESCE(projects.name, 'Unfiled') AS campaign
+               {author} AS author_username, {visible} AS visible, COALESCE(projects.name, 'Unfiled') AS campaign
         FROM journal_entries LEFT JOIN projects ON projects.id = journal_entries.project_id
         {others_private}
         ORDER BY journal_entries.created_at DESC, journal_entries.id
@@ -539,7 +575,11 @@ def snapshot(connection):
     locked = {row[0] for row in connection.execute("""
         SELECT id FROM notes WHERE sharing_permission = 'read_only' AND COALESCE(owner_identity, '') != ?
     """, (identity,))} if {"sharing_permission", "owner_identity"} <= {row[1] for row in connection.execute("PRAGMA table_info(notes)")} else set()
+    owned = {row[0]: row[1] == "read_only" for row in connection.execute("SELECT id, sharing_permission FROM notes WHERE owner_identity = ?", (identity,))
+             } if identity and {"sharing_permission", "owner_identity"} <= {row[1] for row in connection.execute("PRAGMA table_info(notes)")} else {}
     for scroll in scrolls:
+        scroll["mine"] = scroll["id"] in owned
+        scroll["only_mine"] = owned.get(scroll["id"], False)
         scroll["sealed"] = scroll["project_id"] in roles and scroll["id"] in locked
     authored = {row[0] for row in connection.execute("SELECT id FROM ledger_entries WHERE created_by_identity = ?", (identity,))} if "created_by_identity" in entry_columns else set()
     for entry in entries:
@@ -561,6 +601,7 @@ def snapshot(connection):
         "budgets": budgets,
         **journey(connection, tables),
         **history(connection, tables),
+        **planning(connection, tables, identity),
         "milestones": milestones,
         "milestone_progress": milestone_progress(connection, tables),
         "maps": maps,
@@ -635,8 +676,6 @@ def main():
             result["hero_available"] = help_result.returncode == 0 and "shell-hero" in help_result.stdout
             result["chronicles_available"] = help_result.returncode == 0 and "and chronicles" in help_result.stdout
             result["sidequests_available"] = help_result.returncode == 0 and "including sidequests" in help_result.stdout
-            result["invite_launch_available"] = help_result.returncode == 0 and "invite-to-campaign" in help_result.stdout
-            result["fellowship_launch_available"] = help_result.returncode == 0 and "open-fellowship" in help_result.stdout
         except (OSError, subprocess.TimeoutExpired):
             result["actions_available"] = False
     defaults = {}
@@ -653,6 +692,12 @@ def main():
             result["currencies"] = capabilities.get("currencies", [])
             result["milestone_templates"] = capabilities.get("milestone_templates", [])
             result["hero_journey"] = capabilities.get("daily_reflections") is True and capabilities.get("legendary_titles") is True
+            for name in ("task_planning", "campaign_files", "fellowship_chat"):
+                result[name] = capabilities.get(name) is True
+            result["campaign_templates"] = capabilities.get("campaign_templates", [])
+            result["reactions"] = capabilities.get("reactions", [])
+            result["story"] = [{"id": "story-" + str(index), "category": "Story", "title": page["title"], "description": "\n\n".join(page["paragraphs"])}
+                               for index, page in enumerate(capabilities.get("story", []))]
             result["chapter"] = capabilities.get("chapter")
             result["campaign_atlas"] = capabilities.get("campaign_atlas") is True
             result["profile_management"] = capabilities.get("profile_management") is True

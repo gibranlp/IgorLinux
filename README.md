@@ -103,7 +103,7 @@ Open Stash from the launcher or run `stash`. Even `track_07_FINAL.mp3` deserves 
 
 Projects become **Campaigns**, tasks become **Quests**, and notes become **Scrolls**. Finish real work, earn XP, grow your Zen Tree, and give your hero a story worth telling. Behind the RPG are priorities, deadlines, steps, Markdown notes, focus sessions, ambient soundscapes, and a Treasury for project money. Work offline by default, with optional device and Fellowship sync.
 
-Run `questline` for the terminal adventure, or press **Super + Shift + Q** for its native shell widget:
+Press **Super + Shift + Q** for the whole adventure in one shell widget. The Questline engine works behind it; [Questline CLI](https://questlinecli.com) brings the same profile to other operating systems.
 
 - **Overview, Tasks, Scrolls, Atlas, Treasury, Chronicles, Tree, Focus, Hero, Sidequests, and Sync** in one workspace.
 - Create your character, choose a specialization at level 10, and manage campaigns and Treasury accounts without leaving the widget.
@@ -112,6 +112,9 @@ Run `questline` for the terminal adventure, or press **Super + Shift + Q** for i
 - Look back at everything you did, day by day, and follow the shared realm from **Lore Library**. The widget never publishes your activity.
 - Choose milestones for a campaign, follow each requirement, and claim the XP when they are met.
 - Draw campaign maps in **Atlas**: connected branches you can color, star, mark, number, fold, hide, and export.
+- Start a campaign from a template or a file, and export campaigns and Treasury records to share or keep.
+- Decide what has to be finished first, turn tasks into steps and back, and send the cost of a task to the Treasury.
+- Talk with your companions in **Fellowship**, mention them in messages and task comments, and see what is blocked, overdue, or unassigned.
 - Keep Scrolls in folders inside folders, and move them between campaigns.
 - Accept or decline Fellowship invitations, manage members, and work on shared campaigns according to your role, with quest stances and assignments.
 - Campaign buttons above the navigation stay available across tabs and editors. Switch campaigns without losing an unfinished draft.
@@ -121,7 +124,7 @@ Run `questline` for the terminal adventure, or press **Super + Shift + Q** for i
 - Press **Super + N** for a quick Scroll in your selected project. When a project choice is needed, choose one and start writing.
 - Review sync status, create backups, and preview supported restore operations from **Sync**.
 
-Questline 2.0.2 adds desktop alerts for actual XP gains, level-ups and unlocked achievements. A background service keeps Swarm and water reminders alive when the terminal is closed, following your existing Questline preferences.
+Questline 2.0.2 adds desktop alerts for actual XP gains, level-ups and unlocked achievements. A background service keeps Swarm and water reminders alive when the widget is closed, following your existing Questline preferences.
 
 Capture the idea before it escapes into the Forest of Forgotten Thoughts. The Save Button has retired from active duty.
 

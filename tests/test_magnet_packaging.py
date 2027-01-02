@@ -65,7 +65,7 @@ class MagnetPackagingTests(unittest.TestCase):
                     entry = tarfile.TarInfo(path)
                     entry.size = len(data)
                     output.addfile(entry, io.BytesIO(data))
-        desktop_paths = ['usr/bin/stash', 'usr/bin/questline', 'usr/lib/spectrumos/stash-open', 'usr/lib/spectrumos/questline-open', 'usr/share/applications/stash.desktop', 'usr/lib/spectrumos/magnet-open', 'usr/lib/spectrumos/magnet-adapter', 'usr/share/applications/magnet.desktop']
+        desktop_paths = ['usr/bin/stash', 'usr/bin/questline', 'usr/lib/spectrumos/stash-open', 'usr/share/applications/stash.desktop', 'usr/lib/spectrumos/magnet-open', 'usr/lib/spectrumos/magnet-adapter', 'usr/share/applications/magnet.desktop']
         if widget:
             desktop_paths.append('usr/share/spectrumos/spectrum-shell/MagnetDownloads.qml')
         archive('igor-desktop.pkg.tar.zst', dict.fromkeys(desktop_paths, 'fixture'))

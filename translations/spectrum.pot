@@ -531,6 +531,11 @@ msgctxt "Spectrum"
 msgid "%1 of %2"
 msgstr ""
 
+#: configs/spectrum-shell/QuestlineHistory.qml:215
+msgctxt "Spectrum"
+msgid "%1 of your actions"
+msgstr ""
+
 #: configs/spectrum-shell/QuestlineBudget.qml:88
 msgctxt "Spectrum"
 msgid "%1 spent, no budget set"
@@ -855,12 +860,12 @@ msgctxt "Spectrum"
 msgid "Achieved"
 msgstr ""
 
-#: configs/spectrum-shell/QuestlineArchive.qml:37
+#: configs/spectrum-shell/QuestlineArchive.qml:40
 msgctxt "Spectrum"
 msgid "Achievement Lore"
 msgstr ""
 
-#: configs/spectrum-shell/QuestlineArchive.qml:51
+#: configs/spectrum-shell/QuestlineArchive.qml:54
 msgctxt "Spectrum"
 msgid "Achievements"
 msgstr ""
@@ -1022,6 +1027,11 @@ msgstr ""
 #: configs/spectrum-shell/QuestlineHero.qml:256
 msgctxt "Spectrum"
 msgid "All class powers unlocked"
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:47
+msgctxt "Spectrum"
+msgid "All daily adventures"
 msgstr ""
 
 #: configs/spectrum-shell/QuestlineCalendar.qml:104
@@ -1865,6 +1875,12 @@ msgctxt "Spectrum"
 msgid "Campaign budget"
 msgstr ""
 
+#: configs/spectrum-shell/QuestlineHistory.qml:52
+#: configs/spectrum-shell/QuestlineHistory.qml:52
+msgctxt "Spectrum"
+msgid "Campaign completed"
+msgstr ""
+
 #: configs/spectrum-shell/QuestlineCampaignManager.qml:65
 msgctxt "Spectrum"
 msgid "Campaign name"
@@ -2049,6 +2065,11 @@ msgstr ""
 #: configs/spectrum-shell/ClipboardHistory.qml:85
 msgctxt "Spectrum"
 msgid "Changing persistence clears existing history."
+msgstr ""
+
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Chapter One: The Notification Swarm"
 msgstr ""
 
 #: configs/spectrum-shell/QuestlineCreateCharacter.qml:26
@@ -2392,12 +2413,12 @@ msgctxt "Spectrum"
 msgid "Class"
 msgstr ""
 
-#: configs/spectrum-shell/QuestlineArchive.qml:50
+#: configs/spectrum-shell/QuestlineArchive.qml:53
 msgctxt "Spectrum"
 msgid "Class Quests"
 msgstr ""
 
-#: configs/spectrum-shell/QuestlineArchive.qml:35
+#: configs/spectrum-shell/QuestlineArchive.qml:38
 msgctxt "Spectrum"
 msgid "Class Stories"
 msgstr ""
@@ -2427,6 +2448,11 @@ msgctxt "Spectrum"
 msgid "Class progression details are unavailable in this Questline version."
 msgstr ""
 
+#: configs/spectrum-shell/QuestlineHistory.qml:51
+msgctxt "Spectrum"
+msgid "Class quest"
+msgstr ""
+
 #: configs/spectrum-shell/QuestlineCharacterHeader.qml:27
 #: configs/spectrum-shell/QuestlineHero.qml:89
 msgctxt "Spectrum"
@@ -2439,7 +2465,7 @@ msgid "Clean old downloads"
 msgstr ""
 
 #: configs/spectrum-shell/HotKeyEditor.qml:197
-#: configs/spectrum-shell/UtilityPanel.qml:4094
+#: configs/spectrum-shell/UtilityPanel.qml:4096
 msgctxt "Spectrum"
 msgid "Clear"
 msgstr ""
@@ -2449,7 +2475,7 @@ msgctxt "Spectrum"
 msgid "Clear all"
 msgstr ""
 
-#: configs/spectrum-shell/UtilityPanel.qml:4095
+#: configs/spectrum-shell/UtilityPanel.qml:4097
 msgctxt "Spectrum"
 msgid "Clear all saved colors"
 msgstr ""
@@ -2641,6 +2667,21 @@ msgctxt "Spectrum"
 msgid "Complete Questline setup to start."
 msgstr ""
 
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Complete Quests"
+msgstr ""
+
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Complete Sidequests"
+msgstr ""
+
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Complete Steps"
+msgstr ""
+
 #: configs/spectrum-shell/QuestlineCampaignManager.qml:105
 #: configs/spectrum-shell/QuestlineCampaignManager.qml:134
 msgctxt "Spectrum"
@@ -2699,7 +2740,7 @@ msgctxt "Spectrum"
 msgid "Complete this campaign? You earn 200 XP and it moves to Archived."
 msgstr ""
 
-#: configs/spectrum-shell/QuestlineArchive.qml:32
+#: configs/spectrum-shell/QuestlineArchive.qml:35
 #: configs/spectrum-shell/QuestlineCampaignManager.qml:185
 #: configs/spectrum-shell/QuestlineFellowship.qml:31
 #: configs/spectrum-shell/UtilityPanel.qml:3559
@@ -2868,7 +2909,7 @@ msgstr ""
 #: configs/spectrum-shell/Calculator.qml:476
 #: configs/spectrum-shell/ClipboardHistory.qml:154
 #: configs/spectrum-shell/SpectrumDrop.qml:218
-#: configs/spectrum-shell/UtilityPanel.qml:4247
+#: configs/spectrum-shell/UtilityPanel.qml:4249
 msgctxt "Spectrum"
 msgid "Copy"
 msgstr ""
@@ -3200,6 +3241,11 @@ msgctxt "Spectrum"
 msgid "Country code (US, MX); empty = fastest"
 msgstr ""
 
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Create Scrolls"
+msgstr ""
+
 #: configs/spectrum-shell/UtilityPanel.qml:2190
 msgctxt "Spectrum"
 msgid "Create a campaign in Overview first, then try the shortcut again."
@@ -3355,6 +3401,11 @@ msgstr ""
 #: translations/messages.json:1
 msgctxt "Spectrum"
 msgid "Daily"
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:47
+msgctxt "Spectrum"
+msgid "Daily adventure"
 msgstr ""
 
 #: configs/spectrum-shell/QuestlineMilestones.qml:35
@@ -4150,6 +4201,11 @@ msgctxt "Spectrum"
 msgid "Everyone nearby"
 msgstr ""
 
+#: configs/spectrum-shell/QuestlineHistory.qml:129
+msgctxt "Spectrum"
+msgid "Everyone's last 24 hours"
+msgstr ""
+
 #: configs/spectrum-shell/SystemHealth.qml:107
 msgctxt "Spectrum"
 msgid "Everything looks good."
@@ -4420,9 +4476,19 @@ msgctxt "Spectrum"
 msgid "Focus 25 min"
 msgstr ""
 
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Focus Sessions"
+msgstr ""
+
 #: configs/spectrum-shell/QuestlineFocus.qml:18
 msgctxt "Spectrum"
 msgid "Focus on the campaign"
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:49
+msgctxt "Spectrum"
+msgid "Focus session"
 msgstr ""
 
 #: translations/messages.json:1
@@ -4645,7 +4711,7 @@ msgctxt "Spectrum"
 msgid "Gaps"
 msgstr ""
 
-#: configs/spectrum-shell/UtilityPanel.qml:4237
+#: configs/spectrum-shell/UtilityPanel.qml:4239
 msgctxt "Spectrum"
 msgid "Generate"
 msgstr ""
@@ -5462,6 +5528,11 @@ msgctxt "Spectrum"
 msgid "Lap"
 msgstr ""
 
+#: configs/spectrum-shell/QuestlineHistory.qml:86
+msgctxt "Spectrum"
+msgid "Last seven days"
+msgstr ""
+
 #: configs/spectrum-shell/QuestlineSync.qml:170
 msgctxt "Spectrum"
 msgid "Last successful sync: "
@@ -5527,7 +5598,7 @@ msgctxt "Spectrum"
 msgid "Length"
 msgstr ""
 
-#: configs/spectrum-shell/UtilityPanel.qml:4158
+#: configs/spectrum-shell/UtilityPanel.qml:4160
 msgctxt "Spectrum"
 msgid "Length: "
 msgstr ""
@@ -5542,7 +5613,7 @@ msgctxt "Spectrum"
 msgid "Let the calculator remember"
 msgstr ""
 
-#: configs/spectrum-shell/UtilityPanel.qml:4188
+#: configs/spectrum-shell/UtilityPanel.qml:4190
 msgctxt "Spectrum"
 msgid "Letters"
 msgstr ""
@@ -5553,7 +5624,7 @@ msgctxt "Spectrum"
 msgid "Level "
 msgstr ""
 
-#: configs/spectrum-shell/QuestlineArchive.qml:31
+#: configs/spectrum-shell/QuestlineArchive.qml:34
 msgctxt "Spectrum"
 msgid "Level %1"
 msgstr ""
@@ -5854,7 +5925,7 @@ msgctxt "Spectrum"
 msgid "Memory"
 msgstr ""
 
-#: configs/spectrum-shell/QuestlineArchive.qml:38
+#: configs/spectrum-shell/QuestlineArchive.qml:41
 msgctxt "Spectrum"
 msgid "Memory Fragments"
 msgstr ""
@@ -5862,6 +5933,11 @@ msgstr ""
 #: configs/spectrum-shell/RecorderPanel.qml:312
 msgctxt "Spectrum"
 msgid "Microphone input"
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:50
+msgctxt "Spectrum"
+msgid "Milestone"
 msgstr ""
 
 #: configs/spectrum-shell/UtilityPanel.qml:2895
@@ -6282,7 +6358,7 @@ msgctxt "Spectrum"
 msgid "No Igor Linux packages found."
 msgstr ""
 
-#: configs/spectrum-shell/QuestlineArchive.qml:72
+#: configs/spectrum-shell/QuestlineArchive.qml:78
 msgctxt "Spectrum"
 msgid "No achievements unlocked yet."
 msgstr ""
@@ -6550,7 +6626,7 @@ msgctxt "Spectrum"
 msgid "No results found. Try another search or category."
 msgstr ""
 
-#: configs/spectrum-shell/UtilityPanel.qml:4116
+#: configs/spectrum-shell/UtilityPanel.qml:4118
 msgctxt "Spectrum"
 msgid "No saved colors yet. Pick one from the screen to start."
 msgstr ""
@@ -6700,7 +6776,7 @@ msgctxt "Spectrum"
 msgid "Nothing playing"
 msgstr ""
 
-#: configs/spectrum-shell/QuestlineArchive.qml:73
+#: configs/spectrum-shell/QuestlineArchive.qml:79
 msgctxt "Spectrum"
 msgid "Nothing unlocked yet."
 msgstr ""
@@ -6727,7 +6803,7 @@ msgctxt "Spectrum"
 msgid "Number this level"
 msgstr ""
 
-#: configs/spectrum-shell/UtilityPanel.qml:4189
+#: configs/spectrum-shell/UtilityPanel.qml:4191
 msgctxt "Spectrum"
 msgid "Numbers"
 msgstr ""
@@ -7225,7 +7301,7 @@ msgctxt "Spectrum"
 msgid "Password"
 msgstr ""
 
-#: configs/spectrum-shell/UtilityPanel.qml:4247
+#: configs/spectrum-shell/UtilityPanel.qml:4249
 msgctxt "Spectrum"
 msgid "Password copied"
 msgstr ""
@@ -7346,7 +7422,7 @@ msgctxt "Spectrum"
 msgid "Photo saved, but the lock and sign-in screens could not be updated."
 msgstr ""
 
-#: configs/spectrum-shell/UtilityPanel.qml:4085
+#: configs/spectrum-shell/UtilityPanel.qml:4087
 #: configs/spectrum-shell/WidgetActions.qml:29
 msgctxt "Spectrum"
 msgid "Pick colors"
@@ -7791,6 +7867,11 @@ msgctxt "Spectrum"
 msgid "Ready to receive"
 msgstr ""
 
+#: configs/spectrum-shell/QuestlineArchive.qml:57
+msgctxt "Spectrum"
+msgid "Realm"
+msgstr ""
+
 #: translations/messages.json:1
 msgctxt "Spectrum"
 msgid "Realm Builder"
@@ -7888,6 +7969,11 @@ msgctxt "Spectrum"
 msgid "Recurrence"
 msgstr ""
 
+#: configs/spectrum-shell/QuestlineHistory.qml:50
+msgctxt "Spectrum"
+msgid "Reflection"
+msgstr ""
+
 #: configs/spectrum-shell/QuestlineHero.qml:39
 #: configs/spectrum-shell/QuestlineJourney.qml:190
 msgctxt "Spectrum"
@@ -7917,6 +8003,11 @@ msgstr ""
 #: translations/messages.json:1
 msgctxt "Spectrum"
 msgid "Refresh purchases"
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:164
+msgctxt "Spectrum"
+msgid "Refresh realm"
 msgstr ""
 
 #: installer/spectrum-installer:336
@@ -8349,7 +8440,7 @@ msgctxt "Spectrum"
 msgid "SAMPLE RATE"
 msgstr ""
 
-#: configs/spectrum-shell/UtilityPanel.qml:4109
+#: configs/spectrum-shell/UtilityPanel.qml:4111
 msgctxt "Spectrum"
 msgid "SAVED COLORS · NEWEST FIRST"
 msgstr ""
@@ -8562,6 +8653,16 @@ msgstr ""
 #: configs/spectrum-shell/UtilityPanel.qml:329
 msgctxt "Spectrum"
 msgid "Screenshot menu"
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:46
+msgctxt "Spectrum"
+msgid "Scroll edited"
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:46
+msgctxt "Spectrum"
+msgid "Scroll written"
 msgstr ""
 
 #: translations/messages.json:1
@@ -9018,6 +9119,12 @@ msgctxt "Spectrum"
 msgid "Shrink hydration reminders to an icon"
 msgstr ""
 
+#: configs/spectrum-shell/QuestlineHistory.qml:48
+#: configs/spectrum-shell/QuestlineHistory.qml:48
+msgctxt "Spectrum"
+msgid "Sidequest"
+msgstr ""
+
 #: translations/messages.json:1
 msgctxt "Spectrum"
 msgid "Sidequests"
@@ -9339,6 +9446,17 @@ msgctxt "Spectrum"
 msgid "Steady Hero"
 msgstr ""
 
+#: configs/spectrum-shell/QuestlineHistory.qml:44
+#: configs/spectrum-shell/QuestlineHistory.qml:44
+msgctxt "Spectrum"
+msgid "Step created"
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:45
+msgctxt "Spectrum"
+msgid "Step finished"
+msgstr ""
+
 #: installer/spectrum-installer:203
 msgctxt "Spectrum"
 msgid "Step {step} of {total} · {title}"
@@ -9352,6 +9470,11 @@ msgstr ""
 #: configs/spectrum-shell/UtilityPanel.qml:3684
 msgctxt "Spectrum"
 msgid "Steps  ·  "
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:45
+msgctxt "Spectrum"
+msgid "Steps bonus"
 msgstr ""
 
 #: configs/spectrum-shell/AudioRecorderPanel.qml:276
@@ -9447,6 +9570,12 @@ msgstr ""
 #: scripts/health-adapter:90
 msgctxt "Spectrum"
 msgid "Storage is almost full"
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:53
+#: configs/spectrum-shell/QuestlineHistory.qml:53
+msgctxt "Spectrum"
+msgid "Streak"
 msgstr ""
 
 #: configs/spectrum-shell/QuestlineSettings.qml:72
@@ -9618,7 +9747,7 @@ msgctxt "Spectrum"
 msgid "Switch workspace"
 msgstr ""
 
-#: configs/spectrum-shell/UtilityPanel.qml:4190
+#: configs/spectrum-shell/UtilityPanel.qml:4192
 msgctxt "Spectrum"
 msgid "Symbols"
 msgstr ""
@@ -9768,6 +9897,20 @@ msgstr ""
 #: configs/spectrum-shell/FocusControls.qml:131
 msgctxt "Spectrum"
 msgid "Task"
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:41
+#: configs/spectrum-shell/QuestlineHistory.qml:41
+msgctxt "Spectrum"
+msgid "Task created"
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:42
+#: configs/spectrum-shell/QuestlineHistory.qml:42
+#: configs/spectrum-shell/QuestlineHistory.qml:43
+#: configs/spectrum-shell/QuestlineHistory.qml:43
+msgctxt "Spectrum"
+msgid "Task finished"
 msgstr ""
 
 #: configs/spectrum-shell/QuestlineCalendar.qml:780
@@ -9953,6 +10096,11 @@ msgctxt "Spectrum"
 msgid ""
 "The phone blocked input. Enable USB debugging (Security settings) in "
 "Developer options, then restart the phone."
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:131
+msgctxt "Spectrum"
+msgid "The realm is quiet right now."
 msgstr ""
 
 #: scripts/health-adapter:273
@@ -10353,6 +10501,11 @@ msgctxt "Spectrum"
 msgid "Tree"
 msgstr ""
 
+#: configs/spectrum-shell/QuestlineHistory.qml:51
+msgctxt "Spectrum"
+msgid "Tree watered"
+msgstr ""
+
 #: configs/spectrum-shell/BluetoothWidgetContent.qml:116
 msgctxt "Spectrum"
 msgid "Trust"
@@ -10568,7 +10721,7 @@ msgctxt "Spectrum"
 msgid "Unlock your phone and approve the USB debugging prompt."
 msgstr ""
 
-#: configs/spectrum-shell/QuestlineArchive.qml:49
+#: configs/spectrum-shell/QuestlineArchive.qml:52
 msgctxt "Spectrum"
 msgid "Unlocked lore"
 msgstr ""
@@ -10890,7 +11043,17 @@ msgstr ""
 
 #: translations/messages.json:1
 msgctxt "Spectrum"
+msgid "Water The Evergrowth"
+msgstr ""
+
+#: translations/messages.json:1
+msgctxt "Spectrum"
 msgid "Water Your Tree"
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:49
+msgctxt "Spectrum"
+msgid "Water goal"
 msgstr ""
 
 #: configs/spectrum-shell/shell.qml:162
@@ -11091,7 +11254,7 @@ msgctxt "Spectrum"
 msgid "Workspaces on this display"
 msgstr ""
 
-#: configs/spectrum-shell/QuestlineArchive.qml:36
+#: configs/spectrum-shell/QuestlineArchive.qml:39
 msgctxt "Spectrum"
 msgid "World History"
 msgstr ""
@@ -11109,6 +11272,11 @@ msgstr ""
 #: translations/messages.json:1
 msgctxt "Spectrum"
 msgid "Write 2 Scrolls"
+msgstr ""
+
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Write Reflections"
 msgstr ""
 
 #: configs/spectrum-shell/UtilityPanel.qml:2488
@@ -11171,6 +11339,16 @@ msgstr ""
 #: configs/spectrum-shell/QuestlineHero.qml:82
 msgctxt "Spectrum"
 msgid "Your hero"
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineArchive.qml:56
+msgctxt "Spectrum"
+msgid "Your history"
+msgstr ""
+
+#: configs/spectrum-shell/QuestlineHistory.qml:88
+msgctxt "Spectrum"
+msgid "Your history begins with your first task."
 msgstr ""
 
 #: translations/messages.json:1

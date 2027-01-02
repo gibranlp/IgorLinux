@@ -436,6 +436,28 @@ Scope {
                     open_tasks:1,completed_tasks:1,scroll_count:1,members:[{name:"Elena",role:role,identity:"key-elena",me:true,waiting:false},
                     {name:"Ravi",role:"Companion",identity:"key-ravi",me:false,waiting:false},waiting]}]});
         }
+        function test_history_and_realm() {
+            const staged = Object.assign({}, panel.questline, {week_xp:340,
+                chapter:{id:"chapter_one",title:"Chapter One: The Notification Swarm",call_to_arms:"The Orders call upon all heroes across the Realm.",objectives:[{id:"tasks_completed",name:"Complete Quests",target:1000},{id:"focus_sessions",name:"Focus Sessions",target:500},{id:"tree_waterings",name:"Water The Evergrowth",target:2000}]},
+                chapter_progress:{tasks_completed:132,focus_sessions:51,tree_waterings:293}, chapter_completed:false, chapter_history:[],
+                history:[{id:"1",kind:"xp",type:"Complete Quest",text:"Publish the map",xp:50,day:"2026-12-31",time:"18:20"},{id:"2",kind:"story",type:"",text:"Acquired legendary relic: the Ancient Quill.",xp:0,day:"2026-12-31",time:"17:02"},{id:"3",kind:"xp",type:"Daily Quest",text:"Write 1 Scroll",xp:75,day:"2026-12-30",time:"09:15"}],
+                realm:[{id:"r1",hero:"Ada",text:"completed 1 quest.",day:"2026-12-31",time:"18:00"},{id:"r2",hero:"",text:"A relic was found.",day:"2026-12-31",time:"17:40"}]});
+            panel.questline = staged;
+            panel.switchQuestlineTab("Lore Library");
+            tryVerify(() => !!field("history-page")); wait(80);
+            press("archive-section-history");
+            compare(field("history").count, 3); compare(field("history-page").eventName("Complete Quest"), "Task finished"); compare(field("history-page").eventName("Unknown"), "Unknown");
+            verify(field("history-day-0").visible && !field("history-day-1").visible && field("history-day-2").visible); verify(field("history-day-0").text.includes("2026"));
+            compare(workspace.externalActions, 0); snapshot("history");
+            press("archive-section-realm"); finishAction();
+            panel.questline = staged; wait(50);
+            compare(field("realm").count, 2); compare(field("history-page").chapterPercent, 13);
+            snapshot("realm");
+            press("archive-section-history"); press("archive-section-realm"); compare(workspace.externalActions, 0);
+            press("realm-refresh"); finishAction();
+            panel.questline = staged; wait(50);
+            press("archive-section-lore"); verify(!field("history-page").visible);
+        }
         function test_hero_journey() {
             const adventure = (id, title, current, target) => ({id:id,title:title,quest_type:id,target_count:target,current_count:current,completed:current >= target ? 1 : 0});
             const staged = Object.assign({}, panel.questline, {hero_journey:true, today:"2027-01-01",

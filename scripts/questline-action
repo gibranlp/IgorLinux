@@ -73,7 +73,7 @@ def main():
             except (OSError, subprocess.TimeoutExpired):
                 documents = ""
             request["directory"] = str(Path(documents or Path.home()) / "Questline")
-        network = {"invite_campaign", "refresh_fellowship", "accept_invitation", "decline_invitation", "remove_member"}
+        network = {"invite_campaign", "refresh_fellowship", "refresh_realm", "accept_invitation", "decline_invitation", "remove_member"}
         timeout = 120 if request.get("action") in network else 20
         result = subprocess.run([binary, "shell-action", json.dumps(request)], capture_output=True, text=True, timeout=timeout)
         if result.returncode:

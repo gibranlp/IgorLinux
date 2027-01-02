@@ -3790,6 +3790,8 @@ PanelWindow {
                             theme: panel.theme
                             accent: panel.featureAccent
                             snapshot: panel.questline
+                            busy: panel.questlineWorkspace.busy || panel.questlineWorkspace.externalActions > 0
+                            onActionRequested: payload => panel.runQuestlineAction(payload)
                         }
                     }
 

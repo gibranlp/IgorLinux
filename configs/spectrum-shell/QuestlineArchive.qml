@@ -11,7 +11,10 @@ ColumnLayout {
     readonly property string profileKey: snapshot.profile_key || ""
     property string section: "lore"
     property string selectedId: ""
-    readonly property var items: snapshot[section] || []
+    readonly property bool timeline: section === "history" || section === "realm"
+    readonly property var items: timeline ? [] : snapshot[section] || []
+    property bool busy: false
+    signal actionRequested(var payload)
     readonly property var selected: items.find(item => item.id === selectedId) || items[0] || null
 
     onProfileKeyChanged: {
@@ -49,7 +52,10 @@ ColumnLayout {
                 { key: "lore", label: qsTranslate("Spectrum", "Unlocked lore") },
                 { key: "class_quests", label: qsTranslate("Spectrum", "Class Quests") },
                 { key: "achievements", label: qsTranslate("Spectrum", "Achievements") }
-            ]
+            ].concat(archive.snapshot.chapter ? [
+                { key: "history", label: qsTranslate("Spectrum", "Your history") },
+                { key: "realm", label: qsTranslate("Spectrum", "Realm") }
+            ] : [])
             ShellButton {
                 required property var modelData
                 objectName: "questline-archive-section-" + modelData.key
@@ -68,12 +74,25 @@ ColumnLayout {
 
     Text {
         Layout.fillWidth: true
-        visible: !archive.selected
+        visible: !archive.selected && !archive.timeline
         text: archive.section === "achievements" ? qsTranslate("Spectrum", "No achievements unlocked yet.")
             : qsTranslate("Spectrum", "Nothing unlocked yet.")
         wrapMode: Text.Wrap
         color: archive.theme.colors.muted
         font { family: archive.theme.fontFamily; pixelSize: archive.theme.fontSize }
+    }
+
+    QuestlineHistory {
+        objectName: "questline-history-page"
+        visible: archive.timeline
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        theme: archive.theme
+        accent: archive.accent
+        section: archive.section
+        snapshot: archive.snapshot
+        busy: archive.busy
+        onActionRequested: payload => archive.actionRequested(payload)
     }
 
     RowLayout {

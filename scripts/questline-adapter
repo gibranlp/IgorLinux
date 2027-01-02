@@ -139,6 +139,56 @@ def journey(connection, tables):
     }
 
 
+def moment(stamp):
+    try:
+        local = datetime.fromisoformat(stamp).astimezone()
+    except (TypeError, ValueError):
+        return {"day": "", "time": ""}
+    return {"day": local.date().isoformat(), "time": local.strftime("%H:%M")}
+
+
+def setting_json(connection, tables, key, fallback):
+    row = connection.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone() if "settings" in tables else None
+    try:
+        value = json.loads(row[0]) if row else fallback
+    except (TypeError, ValueError):
+        return fallback
+    return value if isinstance(value, type(fallback)) else fallback
+
+
+def history(connection, tables):
+    """Historia personal, actividad del reino y avance del capítulo compartido."""
+    events = []
+    if "great_chronicle" in tables:
+        events += [dict(id=row[0], kind="story", type="", text=row[1], xp=0, stamp=row[2]) for row in connection.execute(
+            "SELECT id, entry_text, timestamp FROM great_chronicle ORDER BY timestamp DESC LIMIT 300")]
+    week = 0
+    if "xp_events" in tables:
+        for row in connection.execute("""
+                SELECT id, event_type, xp_gained, timestamp FROM xp_events
+                WHERE event_type NOT LIKE 'Passive:%' AND event_type != 'Passive' ORDER BY timestamp DESC LIMIT 300"""):
+            kind, _, text = row[1].partition(": ")
+            events.append(dict(id=row[0], kind="xp", type=kind, text=text, xp=row[2], stamp=row[3]))
+        since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+        week = connection.execute("SELECT COALESCE(SUM(xp_gained), 0) FROM xp_events WHERE timestamp >= ?", (since,)).fetchone()[0]
+    events.sort(key=lambda item: item["stamp"], reverse=True)
+    realm = []
+    if "global_chronicle" in tables:
+        since = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+        realm = [dict(id=row[0], hero="" if row[1] == "The Realm" else row[1], text=row[2], **moment(row[3])) for row in connection.execute(
+            "SELECT id, hero_name, description, timestamp FROM global_chronicle WHERE timestamp >= ? ORDER BY timestamp DESC LIMIT 200", (since,))]
+    progress = setting_json(connection, tables, "chapter_progress_cache", {})
+    return {
+        "history": [{**{key: value for key, value in item.items() if key != "stamp"}, **moment(item["stamp"])} for item in events[:400]],
+        "week_xp": week,
+        "realm": realm,
+        "chapter_progress": {item.get("type"): item.get("current", 0) for item in progress.get("objectives", []) if isinstance(item, dict)},
+        "chapter_completed": bool(progress.get("completed")),
+        "chapter_history": [dict(id=item.get("chapter_id", ""), title=item.get("title", ""), day=moment(item.get("completed_at", ""))["day"], contribution=item.get("personal_contribution") or 0)
+                            for item in setting_json(connection, tables, "chapter_history_cache", []) if isinstance(item, dict)],
+    }
+
+
 def milestone_progress(connection, tables):
     """Mismos conteos que usa Questline para decidir si un hito ya se puede reclamar."""
     if not {"milestones", "xp_events", "focus_sessions", "journal_entries", "streaks"} <= tables:
@@ -510,6 +560,7 @@ def snapshot(connection):
         "categories": categories,
         "budgets": budgets,
         **journey(connection, tables),
+        **history(connection, tables),
         "milestones": milestones,
         "milestone_progress": milestone_progress(connection, tables),
         "maps": maps,
@@ -602,6 +653,7 @@ def main():
             result["currencies"] = capabilities.get("currencies", [])
             result["milestone_templates"] = capabilities.get("milestone_templates", [])
             result["hero_journey"] = capabilities.get("daily_reflections") is True and capabilities.get("legendary_titles") is True
+            result["chapter"] = capabilities.get("chapter")
             result["campaign_atlas"] = capabilities.get("campaign_atlas") is True
             result["profile_management"] = capabilities.get("profile_management") is True
             result["classes"] = capabilities.get("classes", [])

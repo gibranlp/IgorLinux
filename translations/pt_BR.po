@@ -1578,7 +1578,7 @@ msgid "Class unavailable"
 msgstr "Classe indisponível"
 
 #: configs/spectrum-shell/HotKeyEditor.qml:197
-#: configs/spectrum-shell/UtilityPanel.qml:4094
+#: configs/spectrum-shell/UtilityPanel.qml:4096
 msgctxt "Spectrum"
 msgid "Clear"
 msgstr "Limpar"
@@ -1748,7 +1748,7 @@ msgstr "Converter"
 #: configs/spectrum-shell/Calculator.qml:476
 #: configs/spectrum-shell/ClipboardHistory.qml:154
 #: configs/spectrum-shell/SpectrumDrop.qml:218
-#: configs/spectrum-shell/UtilityPanel.qml:4247
+#: configs/spectrum-shell/UtilityPanel.qml:4249
 msgctxt "Spectrum"
 msgid "Copy"
 msgstr "Copiar"
@@ -2360,7 +2360,7 @@ msgctxt "Spectrum"
 msgid "Gaps"
 msgstr "Espaçamento"
 
-#: configs/spectrum-shell/UtilityPanel.qml:4237
+#: configs/spectrum-shell/UtilityPanel.qml:4239
 msgctxt "Spectrum"
 msgid "Generate"
 msgstr "Gerar"
@@ -2573,7 +2573,7 @@ msgctxt "Spectrum"
 msgid "Left bar"
 msgstr "Barra à esquerda"
 
-#: configs/spectrum-shell/UtilityPanel.qml:4158
+#: configs/spectrum-shell/UtilityPanel.qml:4160
 msgctxt "Spectrum"
 msgid "Length: "
 msgstr "Comprimento: "
@@ -2583,7 +2583,7 @@ msgctxt "Spectrum"
 msgid "Less"
 msgstr "Menos"
 
-#: configs/spectrum-shell/UtilityPanel.qml:4188
+#: configs/spectrum-shell/UtilityPanel.qml:4190
 msgctxt "Spectrum"
 msgid "Letters"
 msgstr "Letras"
@@ -2967,7 +2967,7 @@ msgctxt "Spectrum"
 msgid "No paired computers yet."
 msgstr "Ainda não há computadores pareados."
 
-#: configs/spectrum-shell/UtilityPanel.qml:4116
+#: configs/spectrum-shell/UtilityPanel.qml:4118
 msgctxt "Spectrum"
 msgid "No saved colors yet. Pick one from the screen to start."
 msgstr "Ainda não há cores salvas. Selecione uma na tela para começar."
@@ -3042,7 +3042,7 @@ msgctxt "Spectrum"
 msgid "Notifications"
 msgstr "Notificações"
 
-#: configs/spectrum-shell/UtilityPanel.qml:4189
+#: configs/spectrum-shell/UtilityPanel.qml:4191
 msgctxt "Spectrum"
 msgid "Numbers"
 msgstr "Números"
@@ -3331,7 +3331,7 @@ msgctxt "Spectrum"
 msgid "Permanently delete "
 msgstr "Excluir permanentemente "
 
-#: configs/spectrum-shell/UtilityPanel.qml:4085
+#: configs/spectrum-shell/UtilityPanel.qml:4087
 #: configs/spectrum-shell/WidgetActions.qml:29
 msgctxt "Spectrum"
 msgid "Pick colors"
@@ -3731,7 +3731,7 @@ msgctxt "Spectrum"
 msgid "SAMPLE RATE"
 msgstr "TAXA DE AMOSTRAGEM"
 
-#: configs/spectrum-shell/UtilityPanel.qml:4109
+#: configs/spectrum-shell/UtilityPanel.qml:4111
 msgctxt "Spectrum"
 msgid "SAVED COLORS · NEWEST FIRST"
 msgstr "CORES SALVAS · MAIS RECENTES PRIMEIRO"
@@ -4197,7 +4197,7 @@ msgctxt "Spectrum"
 msgid "Stopped · Stop restores Wi-Fi"
 msgstr "Parado · Parar restaura o Wi-Fi"
 
-#: configs/spectrum-shell/UtilityPanel.qml:4190
+#: configs/spectrum-shell/UtilityPanel.qml:4192
 msgctxt "Spectrum"
 msgid "Symbols"
 msgstr "Símbolos"
@@ -5136,7 +5136,7 @@ msgctxt "Spectrum"
 msgid "Compact"
 msgstr "Compacto"
 
-#: configs/spectrum-shell/QuestlineArchive.qml:32
+#: configs/spectrum-shell/QuestlineArchive.qml:35
 #: configs/spectrum-shell/QuestlineCampaignManager.qml:185
 #: configs/spectrum-shell/QuestlineFellowship.qml:31
 #: configs/spectrum-shell/UtilityPanel.qml:3559
@@ -8339,7 +8339,7 @@ msgid "You can install SpectrumOS at any time using the button on the bar."
 msgstr ""
 "Você pode instalar o SpectrumOS a qualquer momento usando o botão na barra."
 
-#: configs/spectrum-shell/UtilityPanel.qml:4247
+#: configs/spectrum-shell/UtilityPanel.qml:4249
 msgctxt "Spectrum"
 msgid "Password copied"
 msgstr "Senha copiada"
@@ -9953,7 +9953,7 @@ msgctxt "Spectrum"
 msgid "Choose photo"
 msgstr "Escolher foto"
 
-#: configs/spectrum-shell/UtilityPanel.qml:4095
+#: configs/spectrum-shell/UtilityPanel.qml:4097
 msgctxt "Spectrum"
 msgid "Clear all saved colors"
 msgstr "Apagar todas as cores salvas"
@@ -10039,12 +10039,12 @@ msgctxt "Spectrum"
 msgid "Zoom"
 msgstr "Zoom"
 
-#: configs/spectrum-shell/QuestlineArchive.qml:37
+#: configs/spectrum-shell/QuestlineArchive.qml:40
 msgctxt "Spectrum"
 msgid "Achievement Lore"
 msgstr "Histórias de conquistas"
 
-#: configs/spectrum-shell/QuestlineArchive.qml:51
+#: configs/spectrum-shell/QuestlineArchive.qml:54
 msgctxt "Spectrum"
 msgid "Achievements"
 msgstr "Conquistas"
@@ -10054,12 +10054,12 @@ msgctxt "Spectrum"
 msgid "Archived"
 msgstr "Arquivada"
 
-#: configs/spectrum-shell/QuestlineArchive.qml:50
+#: configs/spectrum-shell/QuestlineArchive.qml:53
 msgctxt "Spectrum"
 msgid "Class Quests"
 msgstr "Missões de classe"
 
-#: configs/spectrum-shell/QuestlineArchive.qml:35
+#: configs/spectrum-shell/QuestlineArchive.qml:38
 msgctxt "Spectrum"
 msgid "Class Stories"
 msgstr "Histórias de classe"
@@ -10069,7 +10069,7 @@ msgctxt "Spectrum"
 msgid "Fellowship"
 msgstr "Companhia"
 
-#: configs/spectrum-shell/QuestlineArchive.qml:31
+#: configs/spectrum-shell/QuestlineArchive.qml:34
 msgctxt "Spectrum"
 msgid "Level %1"
 msgstr "Nível %1"
@@ -10084,12 +10084,12 @@ msgctxt "Spectrum"
 msgid "Members"
 msgstr "Membros"
 
-#: configs/spectrum-shell/QuestlineArchive.qml:38
+#: configs/spectrum-shell/QuestlineArchive.qml:41
 msgctxt "Spectrum"
 msgid "Memory Fragments"
 msgstr "Fragmentos de memória"
 
-#: configs/spectrum-shell/QuestlineArchive.qml:72
+#: configs/spectrum-shell/QuestlineArchive.qml:78
 msgctxt "Spectrum"
 msgid "No achievements unlocked yet."
 msgstr "Você ainda não desbloqueou conquistas."
@@ -10104,7 +10104,7 @@ msgctxt "Spectrum"
 msgid "No shared campaigns yet."
 msgstr "Ainda não há campanhas compartilhadas."
 
-#: configs/spectrum-shell/QuestlineArchive.qml:73
+#: configs/spectrum-shell/QuestlineArchive.qml:79
 msgctxt "Spectrum"
 msgid "Nothing unlocked yet."
 msgstr "Você ainda não desbloqueou nada."
@@ -10114,7 +10114,7 @@ msgctxt "Spectrum"
 msgid "Owner: %1"
 msgstr "Proprietário: %1"
 
-#: configs/spectrum-shell/QuestlineArchive.qml:49
+#: configs/spectrum-shell/QuestlineArchive.qml:52
 msgctxt "Spectrum"
 msgid "Unlocked lore"
 msgstr "Histórias desbloqueadas"
@@ -10124,7 +10124,7 @@ msgctxt "Spectrum"
 msgid "View tasks"
 msgstr "Ver tarefas"
 
-#: configs/spectrum-shell/QuestlineArchive.qml:36
+#: configs/spectrum-shell/QuestlineArchive.qml:39
 msgctxt "Spectrum"
 msgid "World History"
 msgstr "História do mundo"
@@ -13082,3 +13082,181 @@ msgstr "Escreva 1 pergaminho"
 msgctxt "Spectrum"
 msgid "Write 2 Scrolls"
 msgstr "Escreva 2 pergaminhos"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:215
+msgctxt "Spectrum"
+msgid "%1 of your actions"
+msgstr "%1 ações suas"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:47
+msgctxt "Spectrum"
+msgid "All daily adventures"
+msgstr "Todas as aventuras do dia"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:52
+#: configs/spectrum-shell/QuestlineHistory.qml:52
+msgctxt "Spectrum"
+msgid "Campaign completed"
+msgstr "Campanha concluída"
+
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Chapter One: The Notification Swarm"
+msgstr "Capítulo um: O Enxame de Notificações"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:51
+msgctxt "Spectrum"
+msgid "Class quest"
+msgstr "Missão de classe"
+
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Complete Quests"
+msgstr "Concluir tarefas"
+
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Complete Sidequests"
+msgstr "Concluir missões secundárias"
+
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Complete Steps"
+msgstr "Concluir etapas"
+
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Create Scrolls"
+msgstr "Criar pergaminhos"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:47
+msgctxt "Spectrum"
+msgid "Daily adventure"
+msgstr "Aventura diária"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:129
+msgctxt "Spectrum"
+msgid "Everyone's last 24 hours"
+msgstr "Últimas 24 horas de todos"
+
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Focus Sessions"
+msgstr "Sessões de foco"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:49
+msgctxt "Spectrum"
+msgid "Focus session"
+msgstr "Sessão de foco"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:86
+msgctxt "Spectrum"
+msgid "Last seven days"
+msgstr "Últimos sete dias"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:50
+msgctxt "Spectrum"
+msgid "Milestone"
+msgstr "Marco"
+
+#: configs/spectrum-shell/QuestlineArchive.qml:57
+msgctxt "Spectrum"
+msgid "Realm"
+msgstr "Reino"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:50
+msgctxt "Spectrum"
+msgid "Reflection"
+msgstr "Reflexão"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:164
+msgctxt "Spectrum"
+msgid "Refresh realm"
+msgstr "Atualizar reino"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:46
+msgctxt "Spectrum"
+msgid "Scroll edited"
+msgstr "Pergaminho editado"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:46
+msgctxt "Spectrum"
+msgid "Scroll written"
+msgstr "Pergaminho escrito"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:48
+#: configs/spectrum-shell/QuestlineHistory.qml:48
+msgctxt "Spectrum"
+msgid "Sidequest"
+msgstr "Missão secundária"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:44
+#: configs/spectrum-shell/QuestlineHistory.qml:44
+msgctxt "Spectrum"
+msgid "Step created"
+msgstr "Etapa criada"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:45
+msgctxt "Spectrum"
+msgid "Step finished"
+msgstr "Etapa concluída"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:45
+msgctxt "Spectrum"
+msgid "Steps bonus"
+msgstr "Bônus por etapas"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:53
+#: configs/spectrum-shell/QuestlineHistory.qml:53
+msgctxt "Spectrum"
+msgid "Streak"
+msgstr "Sequência"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:41
+#: configs/spectrum-shell/QuestlineHistory.qml:41
+msgctxt "Spectrum"
+msgid "Task created"
+msgstr "Tarefa criada"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:42
+#: configs/spectrum-shell/QuestlineHistory.qml:42
+#: configs/spectrum-shell/QuestlineHistory.qml:43
+#: configs/spectrum-shell/QuestlineHistory.qml:43
+msgctxt "Spectrum"
+msgid "Task finished"
+msgstr "Tarefa concluída"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:131
+msgctxt "Spectrum"
+msgid "The realm is quiet right now."
+msgstr "O reino está tranquilo no momento."
+
+#: configs/spectrum-shell/QuestlineHistory.qml:51
+msgctxt "Spectrum"
+msgid "Tree watered"
+msgstr "Árvore regada"
+
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Water The Evergrowth"
+msgstr "Regar o Evergrowth"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:49
+msgctxt "Spectrum"
+msgid "Water goal"
+msgstr "Meta de água"
+
+#: translations/messages.json:1
+msgctxt "Spectrum"
+msgid "Write Reflections"
+msgstr "Escrever reflexões"
+
+#: configs/spectrum-shell/QuestlineArchive.qml:56
+msgctxt "Spectrum"
+msgid "Your history"
+msgstr "Sua história"
+
+#: configs/spectrum-shell/QuestlineHistory.qml:88
+msgctxt "Spectrum"
+msgid "Your history begins with your first task."
+msgstr "Sua história começa com a primeira tarefa."

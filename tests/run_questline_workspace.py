@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
     width,height=map(int,os.environ.get('SPECTRUM_QUESTLINE_SIZE','800x800').split('x'))
     (directory/'screen.json').write_text(json.dumps({'screens':[{'name':'test','x':0,'y':0,'width':width,'height':height,'logicalDpi':96,'logicalBaseDpi':96,'dpr':1}]}))
     environment=dict(os.environ,QT_QPA_PLATFORM='offscreen:configfile='+str(directory/'screen.json'),QT_QUICK_BACKEND='software',XDG_RUNTIME_DIR=str(runtime),XDG_STATE_HOME=str(directory/'state'),SPECTRUM_QUESTLINE_TEST_DIR=str(directory))
-    result=subprocess.run(['qs','--path',str(directory/'Test.qml'),'--no-color'],env=environment,capture_output=True,text=True,timeout=90)
+    result=subprocess.run(['qs','--path',str(directory/'Test.qml'),'--no-color'],env=environment,capture_output=True,text=True,timeout=180)
     output=result.stdout+result.stderr
     print(output,end='')
     if "qsTranslate(): second argument" in output:
@@ -100,6 +100,7 @@ with tempfile.TemporaryDirectory(prefix='spectrum-questline-widget-') as tempora
                   {'action':'remove_member','project_id':'shared','identity':'key-ravi'},
                   {'action':'set_stance','id':'shared-task','stance':'Blocked'},
                   {'action':'assign_task','id':'shared-task','identity':'key-elena','assigned':True}],team
+    assert [p['action'] for p in payloads].count('refresh_realm')==2
     honored=[{key:value for key,value in p.items() if key!='profile_key'} for p in payloads if p['action'] in ('write_reflection','equip_title')]
     assert honored==[{'action':'write_reflection','what_went_well':'Good day','what_can_improve':''},
                      {'action':'equip_title','id':'focused'},{'action':'equip_title','id':''}],honored

@@ -71,6 +71,12 @@ class QuestlineManagementTests(unittest.TestCase):
         self.assertEqual([item['name'] for item in journey['titles'] if item['id'].startswith('class_capstone_')],['Avatar of Completion'])
         self.assertEqual(journey['hero']['legend'],'')
 
+        self.assertEqual(journey['chapter']['id'],'chapter_one')
+        self.assertIn(('Daily Reflection Logged',25),[(item['type'],item['xp']) for item in journey['history']])
+        self.assertTrue(all(item['day'] and item['time'] for item in journey['history']))
+        self.assertGreaterEqual(journey['week_xp'],25)
+        self.assertEqual(journey['realm'],[])
+
         milestone=self.action(action='add_milestone',project_id=campaign,template_id='chronicle_keeper')['milestone_id']
         goals=self.snapshot()
         self.assertEqual(len(goals['milestone_templates']),9)
